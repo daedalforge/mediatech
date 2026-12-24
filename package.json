@@ -1,0 +1,20 @@
+{
+  "name": "mediatech",
+  "version": "0.1.0",
+  "description": "Personal library manager — catalog books, media, and collections in one place.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --ext .ts",
+    "test": "node --test dist/"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
