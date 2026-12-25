@@ -23,7 +23,7 @@ Workflow and rules for developing this project. **All rules live here — AGENTS
 | Install | `npm ci` |
 | Typecheck | `npm run typecheck` |
 | Build | `npm run build` |
-| Test | `npm test` (builds then runs `node --test dist/`) |
+| Test | `npm test` (builds then runs `node --test "dist/**/*.test.js"`) |
 
 CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24. CI must be green before merging.
 

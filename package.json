@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "npm run build && node --test dist/"
+    "test": "npm run build && node --test \"dist/**/*.test.js\""
   },
   "license": "MIT",
   "devDependencies": {
