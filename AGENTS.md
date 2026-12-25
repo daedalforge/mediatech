@@ -1,6 +1,6 @@
 # AGENTS.md — mediatech
 
-Personal reading tracker: books, reading status (to read / reading / read), ratings and notes. Business rules live in [docs/BUSINESS.md](docs/BUSINESS.md).
+Personal reading tracker: books, reading status (to read / reading / read), ratings, notes, tags, descriptions and ISBN search. Business rules live in [docs/BUSINESS.md](docs/BUSINESS.md).
 
 **All workflow rules live in [PLAYBOOK.md](PLAYBOOK.md) — read it before working on this project.**
 

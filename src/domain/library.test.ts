@@ -5,9 +5,13 @@ import {
   isBookType,
   isRating,
   isReadingStatus,
+  matchesSearch,
+  normalizeTag,
+  normalizeTags,
   readingSummary,
   setRating,
   setReview,
+  setTags,
 } from "./library.js";
 import type { Book } from "./types.js";
 
@@ -22,12 +26,76 @@ function makeBook(overrides: Partial<Book> = {}): Book {
     status: "to-read",
     rating: null,
     review: null,
+    isbn: null,
+    description: null,
+    tags: [],
+    cover: null,
     addedOn: "2024-02-14",
     startedOn: null,
     finishedOn: null,
     ...overrides,
   };
 }
+
+describe("normalizeTag / normalizeTags", () => {
+  it("nettoie un tag : espaces, NFC et minuscules", () => {
+    assert.equal(normalizeTag("  Science   Fiction "), "science fiction");
+    assert.equal(normalizeTag("E\u0301TE\u0301"), "été");
+    assert.equal(normalizeTag("   "), "");
+  });
+
+  it("retire les vides, déduplique et conserve l'ordre", () => {
+    assert.deepEqual(
+      normalizeTags([" Science-fiction ", "science-fiction", "Coup de cœur", "", "coup de cœur"]),
+      ["science-fiction", "coup de cœur"],
+    );
+  });
+});
+
+describe("setTags", () => {
+  it("normalise les tags et conserve le reste du livre", () => {
+    const book = makeBook();
+    const tagged = setTags(book, [" Science-fiction ", "classique", "science-fiction"]);
+    assert.deepEqual(tagged.tags, ["science-fiction", "classique"]);
+    assert.equal(tagged.title, "Dune");
+    assert.deepEqual(book.tags, []);
+  });
+
+  it("retourne le même objet si les tags sont identiques après normalisation", () => {
+    const book = makeBook({ tags: ["classique"] });
+    assert.equal(setTags(book, ["classique"]), book);
+    assert.equal(setTags(book, [" Classique "]), book);
+  });
+});
+
+describe("matchesSearch", () => {
+  const book = makeBook({
+    title: "La Peste",
+    author: "Albert Camus",
+    type: "novel",
+    isbn: "978-2-07-036042-0",
+    description: "Une épidémie à Oran.",
+    tags: ["classique", "philosophie"],
+  });
+
+  it("cherche dans le titre, l'auteur, le type, l'ISBN, la description et les tags", () => {
+    assert.equal(matchesSearch(book, "peste"), true);
+    assert.equal(matchesSearch(book, "camus"), true);
+    assert.equal(matchesSearch(book, "roman"), true);
+    assert.equal(matchesSearch(book, "9782070360420"), true);
+    assert.equal(matchesSearch(book, "978-2-07-036042-0"), true);
+    assert.equal(matchesSearch(book, "epidemie"), true);
+    assert.equal(matchesSearch(book, "philosophie"), true);
+    assert.equal(matchesSearch(book, "dune"), false);
+  });
+
+  it("exige tous les mots et accepte une requête vide", () => {
+    assert.equal(matchesSearch(book, "camus oran"), true);
+    assert.equal(matchesSearch(book, "camus dune"), false);
+    assert.equal(matchesSearch(book, "   "), true);
+    assert.equal(matchesSearch(book, ""), true);
+  });
+});
 
 describe("changeReadingStatus", () => {
   it("retourne le même livre quand le statut ne change pas", () => {

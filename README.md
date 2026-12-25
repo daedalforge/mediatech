@@ -10,18 +10,20 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 
 ## Périmètre de la v1
 
-- **Livres** : titre, auteur, type (Roman, BD, Manga, Essai, Autre) ;
+- **Livres** : titre, auteur, ISBN, type (Roman, BD, Manga, Essai, Autre), description et couverture optionnelles ;
+- **Tags** : étiquettes libres (catégorie, genre, envie…), normalisées et incluses dans la recherche ;
 - **Statut de lecture** : À lire, En cours, Lu ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
-- **Recherche et filtres** : par titre, auteur et statut ;
+- **Recherche globale** : titre, auteur, ISBN, type, description et tags, avec filtres par statut ;
+- **Ajout par recherche** : recherche par titre, auteur ou ISBN avec préremplissage du formulaire (interface de démonstration ; la récupération externe n'est pas encore branchée) ;
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes, emplacements et tags ne font plus partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes et emplacements ne font plus partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
-La direction retenue est un carnet de lecture calme et sobre : [design/carnet.html](design/carnet.html). L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
+La direction retenue est un carnet de lecture calme et sobre : [design/carnet.html](design/carnet.html). La maquette montre désormais de vraies couvertures, des tags, une recherche globale et un ajout par recherche (titre, auteur ou ISBN, simulé localement). L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
 
 ## État du projet
 
