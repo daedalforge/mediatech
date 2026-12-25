@@ -1,119 +1,108 @@
 # Compréhension du métier — Mediatech
 
-Ce document est la source de vérité pour le vocabulaire, les règles et les parcours de Mediatech. Il évolue avec le projet, toujours dans la même PR que les changements concernés.
+Ce document est la source de vérité pour le vocabulaire, les règles et les parcours de Mediatech. Il évolue avec le projet, dans la même PR que les changements concernés.
 
 ## 1. Vision
 
-Mediatech est un outil de gestion de **bibliothèque personnelle** : lire, voir, jouer et écouter, puis savoir ce que l'on possède, où c'est rangé, à qui on l'a prêté, ce que cela a coûté et ce que cela a rapporté.
+Mediatech est un carnet de lecture personnel. Il répond à trois questions simples :
 
-L'objectif à terme est d'en faire un outil utilisable par des **médiathèques** (plusieurs collections, plusieurs usagers). La v1 se concentre sur un usage personnel, mono-utilisateur.
+- Qu'est-ce que je lis en ce moment ?
+- Qu'est-ce que j'ai déjà lu ?
+- Qu'est-ce que je veux lire ensuite ?
 
-## 2. Problèmes à résoudre
+La v1 est volontairement centrée sur les livres et le statut de lecture, pour un usage personnel. L'objectif est la simplicité : une liste, un statut, une fiche. À terme, l'outil pourra s'ouvrir à d'autres médias ou à des usages collectifs, sans jamais alourdir ce parcours de base.
 
-| Question de l'utilisateur | Réponse attendue dans Mediatech |
-| --- | --- |
-| Qu'est-ce que je possède ? | Catalogue consultable, filtrable par type, tag, statut. |
-| Où est rangé cet exemplaire ? | Emplacement de stockage lisible (zone › étagère › case). |
-| À qui l'ai-je prêté ? Depuis quand ? En retard ? | Suivi des emprunts, échéances, retards, retours. |
-| Combien ai-je dépensé ? | Historique d'achats et total dépensé. |
-| Qu'est-ce que j'ai revendu et combien ai-je gagné ? | Mises en vente, ventes, frais, bénéfice par exemplaire et global. |
+## 2. Principes directeurs
 
-## 3. Concepts du domaine
+- **Le statut de lecture au centre** : À lire, En cours, Lu. C'est l'information la plus visible et la plus rapide à changer.
+- **Simplicité** : pas de prêts, d'achats, de reventes, de stock ni de tags dans la v1.
+- **Sobriété** : une seule vue principale, une fiche, un formulaire. L'interface respire.
+- **Données personnelles** : mono-utilisateur, aucune fonctionnalité sociale.
 
-### 3.1 Notice (Work)
+## 3. Concepts
 
-Une **notice** porte les métadonnées bibliographiques : titre, créateurs (auteur, réalisateur, etc.), type, année, ISBN, éditeur, tags libres. Plusieurs exemplaires peuvent partager la même notice.
+### 3.1 Livre (Book)
 
-### 3.2 Exemplaire (Copy)
+Un livre est une entrée du carnet :
 
-Un **exemplaire** est un objet physique : état, emplacement, achat, mise en vente et revente éventuels. Un exemplaire appartient à une seule notice. Un exemplaire vendu reste dans les données pour l'historique et les statistiques.
+- **titre** (obligatoire) ;
+- **auteur** (facultatif ; plusieurs auteurs peuvent être saisis dans la même chaîne) ;
+- **type** : Roman, BD, Manga, Essai, Autre ;
+- **statut de lecture** : À lire, En cours, Lu ;
+- **note** : entier de 1 à 5, optionnel ;
+- **avis** : texte libre, optionnel ;
+- **dates** : date d'ajout, date de début de lecture, date de fin de lecture.
 
-### 3.3 Emplacement de stockage
+Chaque livre possède un identifiant stable.
 
-Le positionnement dans le stock est un **emplacement structuré** : zone › étagère › case. Dans l'interface, il est présenté comme un tag d'emplacement, filtrable et cliquable. Ce choix garde le rangement fiable et exploitable par les filtres, contrairement à un texte libre.
+### 3.2 Statut de lecture
 
-### 3.4 Tags
+Trois statuts : `to-read` (À lire), `reading` (En cours), `read` (Lu). Le statut peut être changé à tout moment.
 
-Les **tags libres** servent à qualifier la notice : thèmes, genres, humeur, statut de lecture (« à lire », « coup de cœur »). Ils sont normalisés (Unicode NFC, minuscules, espaces réduits) et dédupliqués. L'emplacement de l'exemplaire reste distinct des tags libres.
+### 3.3 Note et avis
 
-### 3.5 Emprunt (Loan)
+La note est une valeur de 1 à 5 étoiles ou son absence. L'avis est un texte libre. Les deux sont facultatifs et indépendants du statut.
 
-Un **emprunt** relie un exemplaire à un emprunteur (nom libre en v1) : date de prêt, échéance optionnelle, date de retour éventuelle, note. Un exemplaire ne peut avoir qu'un seul emprunt actif. Un emprunt clôturé reste dans l'historique. Un exemplaire vendu ne peut plus être prêté.
+## 4. Règles métier
 
-### 3.6 Achat (Purchase)
+1. **Création** : la date d'ajout est la date du jour. Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
+2. **Passage à En cours** : la date de début devient la date du jour et la date de fin est effacée. Depuis Lu, cela démarre une relecture.
+3. **Passage à Lu** : la date de fin devient la date du jour ; la date de début existante est conservée. Depuis À lire, aucune date de début n'est créée.
+4. **Passage à À lire** : les dates de début et de fin sont effacées.
+5. **Même statut** : rien ne change.
+6. **Note et avis** : conservés lors des changements de statut.
+7. **Note** : entier de 1 à 5 ou absente.
+8. **Dates** : chaînes ISO `AAAA-MM-JJ` ; la date du jour est celle du navigateur.
+9. **Suppression** : un livre retiré quitte le carnet ; pas de corbeille ni d'historique dans la v1.
+10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste.
 
-L'**achat** d'un exemplaire est décrit par une date, un montant en centimes, une provenance et une note. Un don est représenté par un achat de 0 centime. Le prix d'achat sert au calcul du bénéfice de revente.
-
-### 3.7 Mise en vente et revente
-
-La **mise en vente** fixe un prix demandé et une date optionnelle ; elle rend un exemplaire « en vente ». La **revente** enregistre la date, le montant encaissé, les frais éventuels, le canal, l'acheteur et une note. Un exemplaire vendu passe au statut « vendu ».
-
-Bénéfice = montant de la vente − frais − prix d'achat. Si le prix d'achat est inconnu, il compte pour 0 et le bénéfice affiché est une estimation.
-
-### 3.8 Statut d'un exemplaire
-
-Le statut est dérivé, jamais saisi : `sold` > `on-loan` > `for-sale` > `available`.
-
-| Statut | Signification |
-| --- | --- |
-| `available` | Disponible, non prêté, non en vente, non vendu. |
-| `on-loan` | Prêt en cours. |
-| `for-sale` | En vente. |
-| `sold` | Vendu. |
-
-## 4. Règles métier (invariants)
-
-1. Un exemplaire appartient à une seule notice.
-2. Un exemplaire a au plus un emprunt actif à la fois.
-3. Un exemplaire vendu ne peut plus être prêté ni vendu une seconde fois.
-4. Un exemplaire en cours d'emprunt ne peut pas être mis en vente ni vendu.
-5. Un exemplaire en vente ne peut pas être prêté.
-6. Un emprunt actif est en retard si son échéance est strictement antérieure à la date du jour.
-7. Les montants sont des entiers en centimes ; les dates sont des chaînes ISO `AAAA-MM-JJ` (comparaison lexicographique fiable).
-8. Les tags sont normalisés (NFC, minuscules, espaces réduits, dédupliqués).
-9. Un exemplaire vendu reste dans les données (historique et statistiques).
-10. Le propriétaire peut prêter un exemplaire sans échéance.
+| Ancien statut → nouveau | Date de début | Date de fin |
+| --- | --- | --- |
+| → À lire | effacée | effacée |
+| → En cours | date du jour | effacée |
+| → Lu (depuis À lire) | absente | date du jour |
+| → Lu (depuis En cours) | conservée | date du jour |
 
 ## 5. Parcours principaux
 
-1. **Ajouter** un ouvrage : notice + exemplaire + achat en un parcours si possible, avec un minimum de champs obligatoires (titre, type).
-2. **Ranger** : renseigner un emplacement et des tags.
-3. **Prêter** : depuis une fiche, choisir un emprunteur, une date et une échéance optionnelle.
-4. **Rendre** : clôturer l'emprunt ; l'historique est conservé.
-5. **Mettre en vente** : fixer un prix demandé ; retirer la mise en vente possible.
-6. **Vendre** : enregistrer la vente, les frais et le canal ; afficher le bénéfice.
-7. **Consulter** : tableau de bord, catalogue, emprunts, achats, reventes, puis filtrer/rechercher.
+1. **Consulter** : voir tous ses livres, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs.
+2. **Chercher** : filtrer par titre ou auteur.
+3. **Ajouter** : créer un livre avec titre, auteur facultatif, type et statut initial.
+4. **Ouvrir une fiche** : consulter les informations, les dates, la note et l'avis.
+5. **Changer de statut** : passer un livre de À lire à En cours puis à Lu, ou revenir en arrière.
+6. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
+7. **Modifier** : corriger le titre, l'auteur ou le type.
+8. **Retirer** : supprimer un livre du carnet après confirmation.
+9. **Réinitialiser la démo** : restaurer les livres de démonstration dans la maquette.
 
-## 6. Écrans attendus en v1
+## 6. Écrans attendus
 
-- **Tableau de bord** : nombre d'exemplaires, disponibles, prêts en cours et en retard, valeur d'achat, ventes et bénéfice ; activité récente ; accès rapides.
-- **Catalogue** : recherche plein texte, filtres par type, statut, tag et emplacement, tri ; fiche détail avec actions rapides (prêter, rendre, mettre en vente).
-- **Emprunts** : prêts actifs, retards, historique, bouton rendre.
-- **Achats** : liste des achats, dépenses totales, provenance.
-- **Reventes** : exemplaires en vente, exemplaires vendus, bénéfice.
-- **Emplacements et tags** : vision synthétique et gestion.
+- **Carnet** : en-tête, titre, synthèse, filtres de statut, recherche et liste des livres ; c'est l'unique vue principale.
+- **Fiche d'un livre** : panneau latéral sur desktop, feuille sur mobile : statut, note, avis, dates, actions.
+- **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible.
+- **États vides** : filtrer sans résultat, recherche sans résultat, carnet vide.
 
 ## 7. Hors périmètre de la v1
 
-Comptes multiples, réservations, amendes, inscriptions d'usagers, import/export, scan de codes-barres, notifications, prêts entre bibliothèques, recherche fédérée. À réévaluer pour l'ouverture aux médiathèques.
+Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, tags, amendes, réservations, comptes multiples, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales.
 
-## 8. Préparer l'évolution médiathèque
+## 8. Évolutions possibles
 
-- séparer dès maintenant **notice** et **exemplaire** ;
-- garder des identifiants stables ;
-- isoler les règles métier dans `src/domain/` (aucune dépendance HTTP, base de données ou UI) ;
-- prévoir plus tard multi-collection, comptes et rôles, usagers, réservations et plusieurs exemplaires par notice.
+Statut « abandonné », historique des relectures, genres ou tags, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
 
 ## 9. Hypothèses à confirmer
 
-- mono-utilisateur pour la v1 ;
-- devise en euros ;
-- un emprunt actif maximum par exemplaire ;
-- l'emplacement est structuré (zone › étagère › case) et les tags libres restent thématiques ;
-- un exemplaire vendu est conservé pour l'historique.
+- v1 centrée sur les livres (romans, BD, mangas, essais) ;
+- trois statuts de lecture, sans « abandonné » ;
+- auteur facultatif ;
+- note et avis facultatifs ;
+- une seule date de début et de fin (pas d'historique de relecture) ;
+- mono-utilisateur, pas de prêts ni de gestion de stock ;
+- suppression définitive, sans corbeille.
 
 ## 10. Implémentation actuelle
 
-- Types : `src/domain/types.ts`
+- Types et constantes : `src/domain/types.ts`
 - Règles pures : `src/domain/library.ts`
 - Tests : `src/domain/library.test.ts`
+- Maquette de référence : `design/carnet.html`

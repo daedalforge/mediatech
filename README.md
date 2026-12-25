@@ -1,41 +1,34 @@
 # Mediatech
 
-Gestionnaire de bibliothèque personnelle : cataloguer, ranger, prêter, acheter et revendre ses livres et médias. Le projet repart d'un socle neuf ; l'ancienne application a été retirée.
+Carnet de lecture personnel : suivre ce que l'on lit, ce que l'on a lu et ce que l'on veut lire ensuite. Le projet repart d'un socle neuf et reste volontairement simple.
 
 ## Vision
 
-Mediatech répond à une question simple : **qu'est-ce que je possède, où est-ce rangé, à qui est-ce prêté, combien cela m'a-t-il coûté et combien cela m'a-t-il rapporté ?**
+Mediatech répond à trois questions simples : **Qu'est-ce que je lis en ce moment ? Qu'est-ce que j'ai déjà lu ? Qu'est-ce que je veux lire ensuite ?**
 
-À terme, l'outil doit pouvoir servir une médiathèque (plusieurs collections, plusieurs usagers). La première version reste volontairement centrée sur une bibliothèque personnelle.
+La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut de lecture. L'objectif est un outil personnel, lisible et agréable, sans gestion de prêts, d'achats, de reventes ou de stock.
 
 ## Périmètre de la v1
 
-- **Catalogue** : livres, BD/mangas, films, jeux, magazines, musique ; recherche et filtres.
-- **Rangement** : emplacement structuré (zone › étagère › case) et tags libres.
-- **Emprunts** : prêts en cours, retards, retours, historique.
-- **Achats** : date, prix, provenance ; total dépensé.
-- **Reventes** : mise en vente, vente, frais, bénéfice.
-- **Tableau de bord** : synthèse de la collection et des prêts.
+- **Livres** : titre, auteur, type (Roman, BD, Manga, Essai, Autre) ;
+- **Statut de lecture** : À lire, En cours, Lu ;
+- **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
+- **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
+- **Recherche et filtres** : par titre, auteur et statut ;
+- **Suppression** d'un livre.
 
-Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes, emplacements et tags ne font plus partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
-Trois explorations d'interface ont été menées ; la direction **B — Registre** a été retenue et refondue pour 2026–2027 dans une édition « Prisme » :
-
-- [A — Rayonnage](design/a-rayonnage.html) : la bibliothèque comme un lieu, catalogue en dos de livres et fiche latérale ;
-- [B — Registre, édition Prisme 2026–2027](design/b-registre.html) : direction retenue, registre de verre, thème clair/sombre, couvertures procédurales et typographies expressives ;
-- [C — Nocturne](design/c-nocturne.html) : mur de couvertures sombre, palette de commandes et aperçu rapide.
-
-Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design/README.md](design/README.md). Les maquettes sont des fichiers HTML autonomes ; l'implémentation de la direction retenue fera l'objet d'une issue dédiée.
+La direction retenue est un carnet de lecture calme et sobre : [design/carnet.html](design/carnet.html). L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
 
 ## État du projet
 
 - [x] Reset du dépôt et socle TypeScript strict
-- [x] Modèle de domaine initial testé (`src/domain/`)
+- [x] Domaine recentré sur le suivi de lecture, testé (`src/domain/`)
 - [x] CI GitHub Actions
-- [x] Trois propositions de design interactives dans [`design/`](design/)
-- [x] Direction retenue : B — Registre, refonte 2026–2027 « Prisme »
+- [x] Maquette sobre et interactive du carnet de lecture
 - [ ] Implémentation de l'application (stack à décider après validation du design)
 
 ## Stack actuelle
@@ -47,7 +40,7 @@ Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design
 ```
 src/domain/   règles métier pures et testables
 docs/         compréhension du métier
-design/       maquettes interactives et comparateur
+design/       maquette du carnet et archives de design
 ```
 
 ## Commandes
