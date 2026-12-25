@@ -1,89 +1,52 @@
-# Explorations de design — Mediatech
+# Design — Mediatech
 
-Trois propositions pour l'interface de Mediatech, le gestionnaire de bibliothèque personnelle. La direction **B — Registre** a été retenue et refondue pour 2026–2027 (édition **Prisme**) ; les options A et C restent disponibles pour comparaison. Toutes couvrent le même périmètre métier (voir [docs/BUSINESS.md](../docs/BUSINESS.md)).
+La direction retenue est **Carnet** : un carnet de lecture personnel, simple et sobre. Le périmètre métier (livres, statut À lire / En cours / Lu, note et avis) est décrit dans [docs/BUSINESS.md](../docs/BUSINESS.md).
 
-## Ouvrir les maquettes
+## Ouvrir
 
-- **Comparateur** : [index.html](index.html)
-- **A — Rayonnage** : [a-rayonnage.html](a-rayonnage.html)
-- **B — Registre, édition Prisme 2026–2027 (direction retenue)** : [b-registre.html](b-registre.html)
-- **C — Nocturne** : [c-nocturne.html](c-nocturne.html)
+- **Page d'entrée** : [index.html](index.html)
+- **Maquette interactive** : [carnet.html](carnet.html)
+- **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock, tags), conservées pour l'historique mais abandonnées.
 
-Chaque fichier est autonome : CSS, JavaScript et polices sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Ouvrir directement le fichier dans un navigateur récent (Chrome, Firefox, Edge, Safari). Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, de même que le bouton « Réinitialiser la démo » présent dans chaque interface. Sur la maquette B, le thème clair/sombre choisi est mémorisé dans `localStorage` (clé `mediatech-prisme-theme`) avec un repli silencieux si le stockage est indisponible.
+`carnet.html` est un fichier autonome : CSS, JavaScript et polices sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ».
 
-## Refonte « Prisme » de B (2026–2027)
+## Ce que couvre la maquette
 
-La structure de registre est conservée (en-tête, rail de filtres, tableau central, fiche de notice, raccourcis clavier), mais l'habillage et la mise en page ont été entièrement repensés.
+- **Une seule vue** : en-tête, titre, synthèse dynamique, onglets de statut (Tous, À lire, En cours, Lus) avec compteurs, recherche par titre ou auteur et liste de livres ;
+- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : statut à trois options, note de 1 à 5, avis, dates et actions ;
+- **Formulaire d'ajout / de modification** : titre obligatoire, auteur facultatif, type (Roman, BD, Manga, Essai, Autre) et statut initial ; validation accessible ;
+- **Actions** : ajouter, modifier, changer de statut, noter, effacer la note, écrire un avis, retirer un livre, rechercher, filtrer, réinitialiser la démo ;
+- **États vides** : filtre sans résultat, recherche sans résultat, carnet vide ;
+- **Règles de statut** : le passage à « En cours » date le début, « Lu » date la fin, « À lire » efface les dates, et une relecture depuis « Lu » redémarre la date de début. La note et l'avis sont conservés.
 
-- **Verre et profondeur** : panneaux translucides à flou d'arrière-plan, bords lumineux et ombres colorées, posés sur un fond papier pointillé lavande traversé de formes géométriques vives (beurre, indigo, corail, lime).
-- **Typographie expressive** : Bricolage Grotesque pour les titres et les grands chiffres, Instrument Sans pour l'interface, Instrument Serif pour les titres d'œuvres et les accents éditoriaux, Geist Mono pour les références, dates et montants.
-- **Couleurs dopamine** : indigo électrique pour l'action, corail pour les alertes et retards, lime pour le disponible, beurre pour la mise en vente, lilas pour les tags et les prêts.
-- **Composition cadrée** : tableau de bord en tuiles colorées aux champs variés, panneaux encadrés, tableaux à en-têtes collants et totaux alignés en pied ; le langage « registre » reste lisible.
-- **Couvertures procédurales** : chaque exemplaire reçoit une mini-couverture CSS/SVG générée à partir de son type et de son titre, dans le tableau comme dans la fiche ; aucune image externe.
-- **Thème clair et thème sombre** : bascule accessible dans l'en-tête (rôle `switch`, `aria-checked`), contrastes vérifiés dans les deux thèmes ; le thème sombre est une variante complète, pas une inversion automatique.
-- **Navigation adaptative** : en-tête flottant et onglets en pilules sur desktop, barre de navigation flottante en bas sur mobile, filtres en tiroir, fiche en feuille.
-- **Mouvement** : transitions de vue, indicateur d'onglet animé, survols et pressions, dialogues et notifications animés ; tout est neutralisé par `prefers-reduced-motion`.
+La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**.
 
-### Sources de veille
+## Direction visuelle
 
-- [Figma — Top Web design trends for 2026](https://www.figma.com/resource-library/web-design-trends/) : typographie expressive, palettes vives, dark mode, mouvement ;
-- [Squarespace Circle — The Top Design Trends in 2027](https://pros.squarespace.com/blog/design-trends) : composition « Framed », maximalisme organisé, textures et récit visuel ;
-- [Google Material — Material 2026 Wrapped](https://m3.material.io/blog/2026-wrapped) : composants expressifs, formes et contrastes, mise en page adaptative.
+- **Calme et éditoriale** : fond papier clair `#F6F5F1`, surface blanche, encre `#1D1F1B`, une seule couleur d'accent bleu encre `#2F4A63` ; les statuts sont des touches discrètes (neutre pour À lire, ambre pour En cours, vert pour Lu), toujours accompagnées d'une icône et d'un libellé.
+- **Typographie** : Instrument Serif pour le titre de page, les titres de livres et les grands nombres ; Instrument Sans pour l'interface et les formulaires. Deux familles seulement.
+- **Couvertures procédurales** : chaque livre reçoit une petite couverture générée en CSS (palette sourde, initiale en serif), sans image externe.
+- **Mise en page** : colonne centrale d'environ 1000 px, beaucoup de blanc, hairlines discrètes, aucune ombre lourde, aucun verre, aucun dégradé, aucune forme décorative.
+- **Mouvement** : transitions discrètes (ouverture de la fiche, dialogues, retours visuels), neutralisées par `prefers-reduced-motion`.
+- **Responsive** : liste et filtres lisibles de 320 px à 1440 px ; fiche plein écran et dialogue adapté sur mobile.
+- **Accessibilité** : lien d'évitement, hiérarchie de titres, onglets et panneaux ARIA, labels explicites, focus visible, dialogues avec focus piégé et fermeture par Échap, retours au focus, annonces `aria-live`.
 
-## Périmètre fonctionnel couvert
+## Ce qui a été abandonné
 
-Les trois maquettes partagent les mêmes 14 exemplaires de démonstration et le même périmètre :
-
-- **Tableau de bord** : indicateurs calculés en direct (exemplaires, disponibles, prêts, retards, achats, ventes, bénéfice) et activités récentes ;
-- **Catalogue** : recherche (titre, créateur, tag, emplacement), filtres par type, statut, tag et emplacement, tri, état vide ;
-- **Fiche** : notice, tags, emplacement, statut, achat, emprunt en cours et historique, mise en vente, vente et bénéfice ;
-- **Emprunts** : prêts en cours (retards en premier), historique, action Rendre ;
-- **Achats** : liste des achats, total dépensé, exemplaires sans achat signalés ;
-- **Reventes** : mises en vente, ventes passées, totaux encaissés et bénéfice ;
-- **Rangement** : zones, étagères, cases et tags avec compteurs, cliquables pour filtrer le catalogue ;
-- **Actions** : ajouter un ouvrage, prêter, rendre, mettre en vente, retirer de la vente, vendre, réinitialiser la démo ;
-- **Règles métier** : statuts dérivés des données, un seul emprunt actif par exemplaire, actions impossibles désactivées avec leur raison, bénéfice = montant encaissé − frais − achat (achat inconnu compté 0 et signalé comme estimation) ;
-- **Qualité** : interface française, données réalistes, focus visible, navigation clavier, modales piégées et refermables avec Échap, messages accessibles, `prefers-reduced-motion`, mise en page de 320 px à 1440 px sans débordement horizontal ;
-- **Raccourcis** : `/` (recherche), `n` (ajouter), `?` (aide), neutralisés pendant la saisie.
-
-Contrôle de cohérence commun au chargement : **14 exemplaires**, 8 disponibles, 3 empruntés dont 1 en retard, 1 en vente, 2 vendus ; achats **282,97 €**, ventes encaissées **57,00 €**, bénéfice global **−16,48 €**.
-
-## Les trois directions
-
-| | A — Rayonnage | B — Registre, édition Prisme | C — Nocturne |
-| --- | --- | --- | --- |
-| Promesse | La bibliothèque comme un lieu | Le registre de bibliothèque réinventé | Une cinémathèque à l'écran |
-| Navigation | Barre latérale fixe | En-tête de verre, onglets en pilules, barre mobile | Rail d'icônes et palette de commandes |
-| Catalogue | Dos de livres sur étagères, bascule en index | Registre en verre, mini-couvertures procédurales | Mur de couvertures générées en CSS/SVG |
-| Fiche | Tiroir latéral, esprit fiche de catalogue | Panneau de verre permanent à partir de 1320 px | Aperçu rapide glissant |
-| Ambiance | Claire, tactile, cobalt et papier froid | Lavande, indigo, corail, lime, verre dépoli | Sombre, immersive, nuit et abricot |
-| Typographie | Fraunces, Work Sans, JetBrains Mono | Bricolage Grotesque, Instrument Sans, Instrument Serif, Geist Mono | Syne, Manrope |
-
-### A — Rayonnage
-
-Le catalogue se lit d'abord comme un rangement : les exemplaires sont regroupés par zone et étagère, représentés par des dos colorés cliquables. Un bascule vers l'index (cartes) offre une lecture plus classique. La fiche s'ouvre dans un tiroir latéral (feuille sur mobile) avec les actions contextuelles. Le tableau de bord associe le grand total de la collection, une étagère de répartition par type, les prêts en cours et les comptes.
-
-### B — Registre, édition Prisme 2026–2027 (direction retenue)
-
-En-tête de verre flottant, rail de filtres et d'emplacements, registre central et fiche de notice à droite sur grand écran ; tableau de bord en tuiles colorées ; barre de navigation mobile et filtres en tiroir. Les tableaux Emprunts, Achats et Reventes alignent leurs colonnes et calculent leurs totaux en pied. La fiche de notice est l'élément signature : couverture procédurale, titre en Instrument Serif, statut, sections courtes et actions contextuelles. Les modes clair et sombre sont accessibles depuis l'en-tête. Sur mobile, la fiche devient une feuille.
-
-### C — Nocturne
-
-Un rail latéral minimal, un mur de couvertures et un aperçu rapide qui glisse pour montrer la fiche et ses actions. La palette de commandes (`Ctrl K` / `⌘ K`, bouton visible, `/`) retrouve une œuvre, une vue ou une action au clavier. Le tableau de bord est éditorial : un grand bloc « En ce moment » pour les prêts et les retards, puis les chiffres de la collection.
+Les prêts et emprunts, achats, reventes, emplacements de stockage et tags, ainsi que le tableau de bord multi-vues et les thèmes visuels précédents. Les explorations correspondantes sont dans [archive/](archive/) et ne décrivent plus le produit.
 
 ## Vérifications effectuées
 
-- Parcours complets rejoués dans Chrome headless sur les trois maquettes, dont la refonte Prisme : ajouter, prêter, rendre, mettre en vente, retirer, vendre, rechercher, filtrer, basculer le thème, réinitialiser ;
-- aucun message d'erreur JavaScript ni erreur console au chargement et pendant les parcours ;
-- audit automatisé axe (WCAG A et AA) sans violation sur les vues initiales desktop et mobile ; B a été contrôlée en clair et en sombre ;
-- aucun débordement horizontal à 320, 360, 390, 1024 et 1440 px ;
-- aucun appel réseau externe au chargement ; polices intégrées ;
-- captures relues en desktop et mobile pour chaque option.
+- Parcours complets rejoués dans Chrome headless : ajout avec validation, ajout sans auteur, recherche, filtres, changement de statut et dates, note, effacement de note, avis, modification, suppression, réinitialisation ; aucune erreur JavaScript ni erreur console.
+- Audit automatisé axe (WCAG A et AA) sans violation en desktop et en mobile, y compris avec la fiche et le formulaire d'ajout ouverts.
+- Aucun débordement horizontal de 320 px à 1440 px.
+- Aucune requête réseau externe ; polices intégrées et chargées.
+- Captures relues en desktop et en mobile, y compris la fiche et les formulaires.
 
 ## Polices et licences
 
-Polices utilisées : Fraunces, Work Sans et JetBrains Mono (A et comparateur) ; Bricolage Grotesque, Instrument Sans, Instrument Serif et Geist Mono (B, édition Prisme) ; Syne et Manrope (C). Elles sont intégrées dans les fichiers HTML et distribuées sous SIL Open Font License ; les textes de licence sont dans [licenses/](licenses/).
+Polices de la maquette actuelle : Instrument Serif et Instrument Sans. Elles sont intégrées dans les fichiers HTML et distribuées sous SIL Open Font License. Les licences des polices de la maquette et des archives sont dans [licenses/](licenses/).
 
 ## Suite
 
-Ces fichiers sont des artefacts de conception, pas le code de production. Une fois la refonte B validée, l'implémentation (stack, système de design partagé, backend, tests) fera l'objet d'une nouvelle issue.
+`carnet.html` est un artefact de conception, pas le code de production. Une fois la direction validée, l'implémentation (stack, design system partagé, persistance, tests) fera l'objet d'une nouvelle issue.

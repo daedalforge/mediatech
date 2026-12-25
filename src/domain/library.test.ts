@@ -1,255 +1,179 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  activeLoanFor,
-  copyStatus,
-  isLoanActive,
-  isLoanOverdue,
-  libraryStats,
-  loanRefusal,
-  normalizeTag,
-  normalizeTags,
-  saleProfitCents,
-  saleRefusal,
+  changeReadingStatus,
+  isBookType,
+  isRating,
+  isReadingStatus,
+  readingSummary,
+  setRating,
+  setReview,
 } from "./library.js";
-import type { Copy, Library, Loan, Purchase, Sale, Work } from "./types.js";
+import type { Book } from "./types.js";
 
 const TODAY = "2026-12-25";
 
-function makeWork(overrides: Partial<Work> & Pick<Work, "id">): Work {
-  return { title: "Titre", type: "book", creators: [], tags: [], ...overrides };
+function makeBook(overrides: Partial<Book> = {}): Book {
+  return {
+    id: "b1",
+    title: "Dune",
+    author: "Frank Herbert",
+    type: "novel",
+    status: "to-read",
+    rating: null,
+    review: null,
+    addedOn: "2024-02-14",
+    startedOn: null,
+    finishedOn: null,
+    ...overrides,
+  };
 }
 
-type CopyOverrides = Partial<Omit<Copy, "id" | "workId">> & Pick<Copy, "id" | "workId">;
-
-function makeCopy(overrides: CopyOverrides): Copy {
-  return { ...overrides };
-}
-
-type LoanOverrides = Partial<Omit<Loan, "id" | "copyId" | "borrower" | "loanedOn">> &
-  Pick<Loan, "id" | "copyId" | "borrower" | "loanedOn">;
-
-function makeLoan(overrides: LoanOverrides): Loan {
-  return { ...overrides };
-}
-
-describe("normalizeTag", () => {
-  it("nettoie les espaces, compose en NFC et passe en minuscules", () => {
-    assert.equal(normalizeTag("  Science   Fiction "), "science fiction");
-    assert.equal(normalizeTag("E\u0301TE\u0301"), "été");
+describe("changeReadingStatus", () => {
+  it("retourne le même livre quand le statut ne change pas", () => {
+    const book = makeBook();
+    assert.equal(changeReadingStatus(book, "to-read", TODAY), book);
   });
 
-  it("retourne une chaîne vide pour un tag vide ou composé d'espaces", () => {
-    assert.equal(normalizeTag("   "), "");
-  });
-});
-
-describe("normalizeTags", () => {
-  it("retire les vides, déduplique et conserve l'ordre", () => {
-    assert.deepEqual(
-      normalizeTags(["  SF ", "sf", "", "  À   lire ", "à lire"]),
-      ["sf", "à lire"],
-    );
+  it("passe de À lire à En cours et date le début", () => {
+    const book = makeBook();
+    const updated = changeReadingStatus(book, "reading", TODAY);
+    assert.equal(updated.status, "reading");
+    assert.equal(updated.startedOn, TODAY);
+    assert.equal(updated.finishedOn, null);
+    assert.equal(updated.addedOn, "2024-02-14");
+    assert.equal(book.status, "to-read");
+    assert.equal(book.startedOn, null);
   });
 
-  it("accepte une liste vide", () => {
-    assert.deepEqual(normalizeTags([]), []);
-  });
-});
-
-describe("emprunts", () => {
-  const openLoan = makeLoan({
-    id: "l1",
-    copyId: "c1",
-    borrower: "Camille",
-    loanedOn: "2026-12-01",
-    dueOn: "2026-12-24",
+  it("passe de En cours à Lu en conservant la date de début", () => {
+    const book = makeBook({ status: "reading", startedOn: "2026-12-01" });
+    const updated = changeReadingStatus(book, "read", TODAY);
+    assert.equal(updated.status, "read");
+    assert.equal(updated.startedOn, "2026-12-01");
+    assert.equal(updated.finishedOn, TODAY);
   });
 
-  it("reconnaît un emprunt actif et un emprunt clôturé", () => {
-    assert.equal(isLoanActive(openLoan), true);
-    assert.equal(isLoanActive({ ...openLoan, returnedOn: "2026-12-20" }), false);
+  it("passe directement de À lire à Lu avec seulement une date de fin", () => {
+    const book = makeBook();
+    const updated = changeReadingStatus(book, "read", TODAY);
+    assert.equal(updated.status, "read");
+    assert.equal(updated.startedOn, null);
+    assert.equal(updated.finishedOn, TODAY);
   });
 
-  it("détecte le retard uniquement après l'échéance", () => {
-    assert.equal(isLoanOverdue(openLoan, TODAY), true);
-    assert.equal(isLoanOverdue({ ...openLoan, dueOn: TODAY }, TODAY), false);
-    assert.equal(isLoanOverdue({ ...openLoan, dueOn: "2026-12-26" }, TODAY), false);
-  });
-
-  it("ne considère pas en retard un emprunt sans échéance ou déjà rendu", () => {
-    const noDueDate = makeLoan({
-      id: "l2",
-      copyId: "c2",
-      borrower: "Alex",
-      loanedOn: "2026-12-01",
+  it("démarre une relecture en repassant un livre Lu en En cours", () => {
+    const book = makeBook({
+      status: "read",
+      startedOn: "2024-02-20",
+      finishedOn: "2024-03-12",
+      rating: 5,
+      review: "Relu avec plaisir.",
     });
-    assert.equal(isLoanOverdue(noDueDate, TODAY), false);
-    assert.equal(isLoanOverdue({ ...openLoan, returnedOn: "2026-12-20" }, TODAY), false);
+    const updated = changeReadingStatus(book, "reading", TODAY);
+    assert.equal(updated.status, "reading");
+    assert.equal(updated.startedOn, TODAY);
+    assert.equal(updated.finishedOn, null);
+    assert.equal(updated.rating, 5);
+    assert.equal(updated.review, "Relu avec plaisir.");
   });
 
-  it("retrouve l'emprunt actif d'un exemplaire", () => {
-    const returned = makeLoan({
-      id: "l3",
-      copyId: "c2",
-      borrower: "Alex",
-      loanedOn: "2026-11-01",
-      returnedOn: "2026-11-15",
+  it("efface les dates en repassant à À lire", () => {
+    const reading = makeBook({ status: "reading", startedOn: "2026-12-01" });
+    const back = changeReadingStatus(reading, "to-read", TODAY);
+    assert.equal(back.status, "to-read");
+    assert.equal(back.startedOn, null);
+    assert.equal(back.finishedOn, null);
+
+    const read = makeBook({
+      status: "read",
+      startedOn: "2026-12-01",
+      finishedOn: "2026-12-10",
     });
-    const loans = [openLoan, returned];
-    assert.equal(activeLoanFor("c1", loans), openLoan);
-    assert.equal(activeLoanFor("c2", loans), undefined);
-    assert.equal(activeLoanFor("c3", loans), undefined);
+    const reread = changeReadingStatus(read, "to-read", TODAY);
+    assert.equal(reread.startedOn, null);
+    assert.equal(reread.finishedOn, null);
+  });
+
+  it("conserve la note et l'avis lors d'un changement de statut", () => {
+    const book = makeBook({ rating: 4, review: "Une lecture marquante." });
+    const updated = changeReadingStatus(book, "reading", TODAY);
+    assert.equal(updated.rating, 4);
+    assert.equal(updated.review, "Une lecture marquante.");
   });
 });
 
-describe("copyStatus", () => {
-  const copy = makeCopy({ id: "c1", workId: "w1" });
-  const activeLoan = makeLoan({
-    id: "l1",
-    copyId: "c1",
-    borrower: "Camille",
-    loanedOn: "2026-12-01",
-  });
-  const returnedLoan = { ...activeLoan, returnedOn: "2026-12-20" };
-
-  it("dérive les quatre statuts depuis les données", () => {
-    assert.equal(copyStatus(copy, []), "available");
-    assert.equal(copyStatus(copy, [activeLoan]), "on-loan");
-    assert.equal(
-      copyStatus(makeCopy({ id: "c2", workId: "w1", listing: { askingPriceCents: 900 } }), []),
-      "for-sale",
-    );
-    assert.equal(
-      copyStatus(
-        makeCopy({ id: "c3", workId: "w1", sale: { soldOn: "2026-12-01", amountCents: 900 } }),
-        [],
-      ),
-      "sold",
-    );
+describe("garde-fous de type", () => {
+  it("valide les types de livres", () => {
+    assert.equal(isBookType("novel"), true);
+    assert.equal(isBookType("comic"), true);
+    assert.equal(isBookType("manga"), true);
+    assert.equal(isBookType("essay"), true);
+    assert.equal(isBookType("other"), true);
+    assert.equal(isBookType("film"), false);
+    assert.equal(isBookType(42), false);
+    assert.equal(isBookType(null), false);
   });
 
-  it("ignore les emprunts clôturés", () => {
-    assert.equal(copyStatus(copy, [returnedLoan]), "available");
+  it("valide les statuts de lecture", () => {
+    assert.equal(isReadingStatus("to-read"), true);
+    assert.equal(isReadingStatus("reading"), true);
+    assert.equal(isReadingStatus("read"), true);
+    assert.equal(isReadingStatus("finished"), false);
+    assert.equal(isReadingStatus(2), false);
+  });
+
+  it("valide les notes de 1 à 5", () => {
+    for (const value of [1, 2, 3, 4, 5]) assert.equal(isRating(value), true);
+    for (const value of [0, 6, 3.5, -1, "4", null, undefined, Number.NaN]) {
+      assert.equal(isRating(value), false);
+    }
   });
 });
 
-describe("refus de prêt et de vente", () => {
-  const free = makeCopy({ id: "c1", workId: "w1" });
-  const activeLoan = makeLoan({
-    id: "l1",
-    copyId: "c1",
-    borrower: "Camille",
-    loanedOn: "2026-12-01",
-  });
-  const returnedLoan = { ...activeLoan, returnedOn: "2026-12-20" };
-  const listed = makeCopy({ id: "c2", workId: "w1", listing: { askingPriceCents: 1200 } });
-  const sold = makeCopy({
-    id: "c3", workId: "w1",
-    sale: { soldOn: "2026-12-01", amountCents: 1200 },
+describe("setRating", () => {
+  it("pose une note et l'efface avec null", () => {
+    const book = makeBook();
+    const rated = setRating(book, 4);
+    assert.equal(rated.rating, 4);
+    assert.equal(book.rating, null);
+    assert.equal(setRating(rated, null).rating, null);
   });
 
-  it("autorise le prêt d'un exemplaire disponible", () => {
-    assert.equal(loanRefusal(free, []), undefined);
-    assert.equal(loanRefusal(free, [returnedLoan]), undefined);
-  });
-
-  it("refuse le prêt selon le statut de l'exemplaire", () => {
-    assert.equal(loanRefusal(free, [activeLoan]), "already-on-loan");
-    assert.equal(loanRefusal(listed, []), "listed-for-sale");
-    assert.equal(loanRefusal(sold, []), "sold");
-  });
-
-  it("autorise ou refuse la vente selon le statut de l'exemplaire", () => {
-    assert.equal(saleRefusal(free, []), undefined);
-    assert.equal(saleRefusal(listed, []), undefined);
-    assert.equal(saleRefusal(free, [activeLoan]), "on-loan");
-    assert.equal(saleRefusal(sold, []), "already-sold");
+  it("retourne le même objet si la note est inchangée", () => {
+    const book = makeBook({ rating: 3 });
+    assert.equal(setRating(book, 3), book);
   });
 });
 
-describe("saleProfitCents", () => {
-  const sale: Sale = { soldOn: "2026-12-20", amountCents: 2500 };
-  const purchase: Purchase = { date: "2026-01-10", amountCents: 1800 };
-
-  it("soustrait le prix d'achat du montant encaissé", () => {
-    assert.equal(saleProfitCents(sale, purchase), 700);
+describe("setReview", () => {
+  it("nettoie, enregistre et efface un avis", () => {
+    const book = makeBook();
+    const reviewed = setReview(book, "  Un très bon livre.  ");
+    assert.equal(reviewed.review, "Un très bon livre.");
+    assert.equal(book.review, null);
+    assert.equal(setReview(reviewed, "   ").review, null);
+    assert.equal(setReview(reviewed, null).review, null);
   });
 
-  it("soustrait aussi les frais de vente", () => {
-    assert.equal(saleProfitCents({ ...sale, feesCents: 300 }, purchase), 400);
-  });
-
-  it("compte un achat inconnu pour 0", () => {
-    assert.equal(saleProfitCents(sale, undefined), 2500);
-  });
-
-  it("peut produire une perte", () => {
-    assert.equal(saleProfitCents({ ...sale, amountCents: 1000, feesCents: 300 }, purchase), -1100);
+  it("retourne le même objet si l'avis est inchangé", () => {
+    const book = makeBook({ review: "Bien" });
+    assert.equal(setReview(book, " Bien "), book);
   });
 });
 
-describe("libraryStats", () => {
-  const work = makeWork({ id: "w1", title: "Dune", creators: ["Frank Herbert"], tags: ["sf"] });
-  const copies: Copy[] = [
-    makeCopy({ id: "c1", workId: "w1", purchase: { date: "2025-01-01", amountCents: 1200 } }),
-    makeCopy({ id: "c2", workId: "w1", purchase: { date: "2025-02-01", amountCents: 2000 } }),
-    makeCopy({
-      id: "c3", workId: "w1",
-      purchase: { date: "2025-03-01", amountCents: 1500 },
-      listing: { askingPriceCents: 2500 },
-    }),
-    makeCopy({
-      id: "c4", workId: "w1",
-      purchase: { date: "2025-04-01", amountCents: 1000 },
-      sale: { soldOn: "2026-11-01", amountCents: 1800, feesCents: 200 },
-    }),
-    makeCopy({ id: "c5", workId: "w1", purchase: { date: "2025-05-01", amountCents: 500 } }),
-    makeCopy({ id: "c6", workId: "w1" }),
-  ];
-  const loans: Loan[] = [
-    makeLoan({
-      id: "l1", copyId: "c2", borrower: "Camille",
-      loanedOn: "2026-12-10", dueOn: "2027-01-05",
-    }),
-    makeLoan({
-      id: "l2", copyId: "c5", borrower: "Alex",
-      loanedOn: "2026-12-01", dueOn: "2026-12-20",
-    }),
-    makeLoan({
-      id: "l3", copyId: "c3", borrower: "Sam",
-      loanedOn: "2026-10-01", dueOn: "2026-10-15", returnedOn: "2026-10-10",
-    }),
-  ];
-  const library: Library = { works: [work], copies, loans };
-
-  it("agrège les statuts, les dépenses, les ventes et le bénéfice", () => {
-    assert.deepEqual(libraryStats(library, TODAY), {
-      works: 1,
-      copies: 6,
-      available: 2,
-      onLoan: 2,
-      overdue: 1,
-      forSale: 1,
-      sold: 1,
-      purchaseTotalCents: 6200,
-      saleRevenueCents: 1800,
-      saleProfitCents: 600,
-    });
+describe("readingSummary", () => {
+  it("compte les livres par statut", () => {
+    const books = [
+      makeBook({ id: "b1", status: "reading" }),
+      makeBook({ id: "b2", status: "read" }),
+      makeBook({ id: "b3", status: "read" }),
+      makeBook({ id: "b4", status: "to-read" }),
+    ];
+    assert.deepEqual(readingSummary(books), { total: 4, toRead: 1, reading: 1, read: 2 });
   });
 
-  it("retourne des zéros pour une bibliothèque vide", () => {
-    assert.deepEqual(libraryStats({ works: [], copies: [], loans: [] }, TODAY), {
-      works: 0,
-      copies: 0,
-      available: 0,
-      onLoan: 0,
-      overdue: 0,
-      forSale: 0,
-      sold: 0,
-      purchaseTotalCents: 0,
-      saleRevenueCents: 0,
-      saleProfitCents: 0,
-    });
+  it("retourne des zéros pour une liste vide", () => {
+    assert.deepEqual(readingSummary([]), { total: 0, toRead: 0, reading: 0, read: 0 });
   });
 });
