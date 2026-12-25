@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeReadingStatus,
+  createBook,
   isBookType,
   isRating,
   isReadingStatus,
@@ -11,6 +12,7 @@ import {
   setRating,
   setReview,
   setTags,
+  updateBook,
 } from "./library.js";
 import type { Book } from "./types.js";
 
@@ -93,6 +95,117 @@ describe("matchesSearch", () => {
   });
 });
 
+describe("createBook", () => {
+  it("applique les valeurs par défaut et nettoie les champs", () => {
+    const book = createBook({ id: "b1", title: "  Dune  ", type: "novel" }, TODAY);
+    expect(book).toEqual({
+      id: "b1",
+      title: "Dune",
+      author: "",
+      isbn: null,
+      type: "novel",
+      status: "to-read",
+      rating: null,
+      review: null,
+      description: null,
+      tags: [],
+      cover: null,
+      addedOn: TODAY,
+      startedOn: null,
+      finishedOn: null,
+    });
+  });
+
+  it("date le début et la fin selon le statut initial", () => {
+    expect(createBook({ id: "b1", title: "Livre", type: "novel", status: "reading" }, TODAY)).toMatchObject({
+      addedOn: TODAY,
+      startedOn: TODAY,
+      finishedOn: null,
+    });
+    expect(createBook({ id: "b2", title: "Livre", type: "novel", status: "read" }, TODAY)).toMatchObject({
+      addedOn: TODAY,
+      startedOn: null,
+      finishedOn: TODAY,
+    });
+  });
+
+  it("normalise les tags et les textes optionnels", () => {
+    const book = createBook(
+      {
+        id: "b1",
+        title: "Livre",
+        type: "novel",
+        author: "  Auteur ",
+        isbn: "   ",
+        description: "  Résumé  ",
+        review: "   ",
+        cover: "  ",
+        tags: [" Science-fiction ", "science-fiction", ""],
+      },
+      TODAY,
+    );
+    expect(book).toMatchObject({
+      author: "Auteur",
+      isbn: null,
+      description: "Résumé",
+      review: null,
+      cover: null,
+      tags: ["science-fiction"],
+    });
+  });
+});
+
+describe("updateBook", () => {
+  it("applique une modification partielle sans écraser le reste", () => {
+    const book = makeBook({ tags: ["ancien"], description: "Ancienne description" });
+    const updated = updateBook(
+      book,
+      {
+        title: "  Nouveau titre ",
+        author: "  Autrice ",
+        isbn: " 9782070360420 ",
+        description: "  Nouvelle description ",
+        tags: [" Classique ", "classique", "Essai"],
+        cover: " ",
+        type: "essay",
+      },
+      TODAY,
+    );
+    expect(updated).toMatchObject({
+      title: "Nouveau titre",
+      author: "Autrice",
+      isbn: "9782070360420",
+      description: "Nouvelle description",
+      tags: ["classique", "essai"],
+      cover: null,
+      type: "essay",
+      addedOn: "2024-02-14",
+    });
+    expect(book.title).toBe("Dune");
+  });
+
+  it("applique les règles de statut, de note et d'avis", () => {
+    const book = makeBook({ rating: 5, review: "Bien" });
+    const updated = updateBook(
+      book,
+      { status: "reading", rating: null, review: "  Un avis  " },
+      TODAY,
+    );
+    expect(updated).toMatchObject({
+      status: "reading",
+      startedOn: TODAY,
+      finishedOn: null,
+      rating: null,
+      review: "Un avis",
+    });
+    expect(updateBook(updated, { status: "read" }, "2026-12-26").finishedOn).toBe("2026-12-26");
+  });
+
+  it("retourne le même objet quand le patch est vide", () => {
+    const book = makeBook();
+    expect(updateBook(book, {}, TODAY)).toBe(book);
+  });
+});
 describe("changeReadingStatus", () => {
   it("retourne le même livre quand le statut ne change pas", () => {
     const book = makeBook();

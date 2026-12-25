@@ -2,9 +2,37 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildApp } from "./app.js";
+import { buildApp, type BuildAppOptions } from "./app.js";
+import type { BooksStore } from "./books/repository.js";
+import type { MetadataProvider } from "./metadata/provider.js";
 
 const tempDirs: string[] = [];
+
+const books: BooksStore = {
+  list: () => [],
+  findById: () => null,
+  insert: () => {},
+  update: () => {},
+  delete: () => false,
+};
+
+const metadata: MetadataProvider = {
+  search: async () => [],
+};
+
+function makeOptions(overrides: Partial<BuildAppOptions> = {}): BuildAppOptions {
+  return {
+    books,
+    metadata,
+    today: () => "2026-12-25",
+    newId: () => "test-id",
+    ...overrides,
+  };
+}
+
+function makeApp(overrides: Partial<BuildAppOptions> = {}) {
+  return buildApp(makeOptions(overrides));
+}
 
 function makeWebDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "mediatech-web-"));
@@ -20,7 +48,7 @@ afterEach(() => {
 
 describe("buildApp", () => {
   it("expose un healthcheck", async () => {
-    const app = buildApp();
+    const app = makeApp();
     await app.ready();
     const response = await app.inject({ method: "GET", url: "/api/health" });
     expect(response.statusCode).toBe(200);
@@ -29,7 +57,7 @@ describe("buildApp", () => {
   });
 
   it("sert le build statique quand il existe", async () => {
-    const app = buildApp({ webDist: makeWebDir() });
+    const app = makeApp({ webDist: makeWebDir() });
     await app.ready();
 
     const index = await app.inject({ method: "GET", url: "/" });
@@ -40,14 +68,58 @@ describe("buildApp", () => {
     expect(asset.statusCode).toBe(200);
     expect(asset.body).toBe("asset-ok");
 
+    const apiUnknown = await app.inject({ method: "GET", url: "/api/inconnue" });
+    expect(apiUnknown.statusCode).toBe(404);
+    expect(apiUnknown.json()).toEqual({ error: "Route API introuvable." });
+
     await app.close();
   });
 
   it("ignore un dossier statique absent", async () => {
-    const app = buildApp({ webDist: join(tmpdir(), "mediatech-missing-" + Date.now()) });
+    const app = makeApp({ webDist: join(tmpdir(), "mediatech-missing-" + Date.now()) });
     await app.ready();
     const response = await app.inject({ method: "GET", url: "/" });
     expect(response.statusCode).toBe(404);
+    expect(response.body).toBe("Page introuvable.");
+    await app.close();
+  });
+
+  it("retourne une erreur JSON pour une route API inconnue", async () => {
+    const app = makeApp();
+    await app.ready();
+    const response = await app.inject({ method: "GET", url: "/api/inconnue" });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "Route API introuvable." });
+    await app.close();
+  });
+
+  it("retourne une erreur JSON pour un corps JSON malformé", async () => {
+    const app = makeApp();
+    await app.ready();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/books",
+      headers: { "content-type": "application/json" },
+      payload: "{",
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "Requête invalide." });
+    await app.close();
+  });
+
+  it("masque les erreurs internes", async () => {
+    const app = makeApp({
+      books: {
+        ...books,
+        list: () => {
+          throw new Error("panne interne");
+        },
+      },
+    });
+    await app.ready();
+    const response = await app.inject({ method: "GET", url: "/api/books" });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "Erreur interne du serveur." });
     await app.close();
   });
 });

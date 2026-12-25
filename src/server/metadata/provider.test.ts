@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { createOpenLibraryMetadataProvider, type FetchLike } from "./provider.js";
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+}
+
+describe("createOpenLibraryMetadataProvider", () => {
+  it("cherche par titre/auteur et enrichit les résultats", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL1W",
+              title: "  Dune  ",
+              author_name: ["Frank Herbert", "Brian Herbert"],
+              isbn: ["123456789x", "9782266307307"],
+              cover_i: 123,
+              subject: ["Science fiction", "Fiction", "Desert"],
+            },
+            {
+              title: "Sans clé",
+              subject: ["Essai"],
+              author_name: ["Auteur"],
+              isbn: ["123456789x"],
+            },
+            {
+              key: "https://exemple.invalide/works/OL3W",
+              title: null,
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL1W") {
+        return jsonResponse({
+          description: { type: "text", value: "Un désert." },
+          subjects: ["Science fiction", "Fiction", "Desert", "Autre"],
+        });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+    const results = await provider.search("  Dune  ");
+
+    const searchUrl = new URL(calls[0] ?? "");
+    expect(searchUrl.searchParams.get("q")).toBe("Dune");
+    expect(searchUrl.searchParams.get("limit")).toBe("5");
+    expect(searchUrl.searchParams.get("fields")).toContain("subject");
+    expect(searchUrl.searchParams.has("isbn")).toBe(false);
+
+    expect(results).toHaveLength(2);
+    expect(results[0]).toEqual({
+      title: "Dune",
+      author: "Frank Herbert, Brian Herbert",
+      isbn: "9782266307307",
+      type: "novel",
+      description: "Un désert.",
+      tags: ["science fiction", "fiction", "desert"],
+      cover: "https://covers.openlibrary.org/b/id/123-L.jpg",
+    });
+    expect(results[1]).toEqual({
+      title: "Sans clé",
+      author: "Auteur",
+      isbn: "123456789X",
+      type: "novel",
+      description: null,
+      tags: ["essai"],
+      cover: null,
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("normalise une recherche par ISBN et conserve l'ISBN demandé", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      return jsonResponse({
+        docs: [
+          {
+            title: "1984",
+            author_name: ["George Orwell"],
+            isbn: ["9780000000000"],
+            cover_i: 42,
+          },
+        ],
+      });
+    };
+    const provider = createOpenLibraryMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      baseUrl: "https://openlibrary.org/",
+      coversBaseUrl: "https://covers.openlibrary.org/",
+    });
+    const results = await provider.search("978-2-07-036822-8");
+    const seenUrl = new URL(calls[0] ?? "");
+    expect(seenUrl.searchParams.get("isbn")).toBe("9782070368228");
+    expect(seenUrl.searchParams.has("q")).toBe(false);
+    expect(results[0]?.isbn).toBe("9782070368228");
+  });
+
+  it("met les résultats en cache puis recommence après expiration", async () => {
+    let fetchCount = 0;
+    let clock = 0;
+    const fetchMock: FetchLike = async () => {
+      fetchCount += 1;
+      return jsonResponse({ docs: [{ title: "Livre", author_name: ["Auteur"], cover_i: 7 }] });
+    };
+    const provider = createOpenLibraryMetadataProvider({
+      fetch: fetchMock,
+      now: () => clock,
+      cacheTtlMs: 1_000,
+    });
+
+    await provider.search("Livre");
+    await provider.search("Livre");
+    expect(fetchCount).toBe(1);
+
+    clock = 1_001;
+    await provider.search("Livre");
+    expect(fetchCount).toBe(2);
+  });
+
+  it("tolère des détails de notice indisponibles", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL1W",
+              title: "Livre",
+              subject: ["Philosophie"],
+              cover_i: null,
+            },
+          ],
+        });
+      }
+      return jsonResponse({ error: "indisponible" }, 503);
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+    const results = await provider.search("livre");
+    expect(results).toEqual([
+      {
+        title: "Livre",
+        author: "",
+        isbn: null,
+        type: "novel",
+        description: null,
+        tags: ["philosophie"],
+        cover: null,
+      },
+    ]);
+  });
+
+  it("rejette une erreur HTTP ou une réponse invalide d'Open Library", async () => {
+    const unavailable = createOpenLibraryMetadataProvider({
+      fetch: async () => jsonResponse({ error: "down" }, 503),
+      now: () => 0,
+    });
+    await expect(unavailable.search("livre")).rejects.toThrow(/503/);
+
+    const malformed = createOpenLibraryMetadataProvider({
+      fetch: async () => jsonResponse({ docs: "pas un tableau" }),
+      now: () => 0,
+    });
+    await expect(malformed.search("livre")).rejects.toThrow(/Réponse Open Library invalide/);
+  });
+
+  it("tronque les textes trop longs sans casser la validation", async () => {
+    const longText = "a".repeat(800);
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [{
+            key: "/works/OL1W",
+            title: "t".repeat(140),
+            author_name: ["a".repeat(100)],
+          }],
+        });
+      }
+      return jsonResponse({ description: longText, subjects: ["s".repeat(90), "utile"] });
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+    const [result] = await provider.search("livre");
+    expect(result?.title.length).toBe(120);
+    expect(result?.author.length).toBe(80);
+    expect(result?.description?.length).toBe(700);
+    expect(result?.description?.endsWith("…")).toBe(true);
+    expect(result?.tags).toEqual(["utile"]);
+  });
+});

@@ -51,6 +51,8 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 13. Design artifacts are delivered as standalone HTML pages saved in `design/` on the local system; always give the user the local path/link. Propose several alternatives and let the user choose before implementation.
 14. Money is integer cents; dates are ISO strings (`AAAA-MM-JJ`). Keep business calculations in pure domain functions.
 15. Tests cover happy paths, edge cases, invalid input and boundaries; test the domain without I/O.
+16. La date du jour est fournie par l'adaptateur serveur (fuseau `APP_TIMEZONE`, `Europe/Paris` par défaut) ; le domaine reçoit toujours `today` en paramètre et reste déterministe.
+17. Les appels externes (Open Library) passent par un fournisseur isolé, avec timeout, User-Agent, cache court et tests à `fetch` mocké ; une panne renvoie `502 { error }` et n'empêche pas la saisie manuelle.
 
 ## Git workflow
 

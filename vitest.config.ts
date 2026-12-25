@@ -12,6 +12,7 @@ export default defineConfig({
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/test/**",
+        "src/shared/**",
         "src/web/main.tsx",
         "src/server/index.ts",
       ],

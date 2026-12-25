@@ -69,12 +69,12 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 5. **Même statut** : rien ne change.
 6. **Note et avis** : conservés lors des changements de statut.
 7. **Note** : entier de 1 à 5 ou absente.
-8. **Dates** : chaînes ISO `AAAA-MM-JJ` ; la date du jour est celle du navigateur.
+8. **Dates** : chaînes ISO `AAAA-MM-JJ` ; la date du jour est calculée par le serveur dans le fuseau configuré (`APP_TIMEZONE`, `Europe/Paris` par défaut).
 9. **Suppression** : un livre retiré quitte le carnet ; pas de corbeille ni d'historique dans la v1.
 10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste.
 11. **Tags** : les tags sont normalisés (NFC, minuscules, espaces réduits) et dédupliqués avant enregistrement.
 12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description et tags ; elle est insensible aux accents et à la casse.
-13. **Ajout par recherche** : le formulaire d'ajout propose une interface de recherche par titre, auteur ou ISBN avec préremplissage. La récupération réelle des métadonnées auprès d'un service externe n'est pas encore branchée : la maquette simule la recherche avec un petit catalogue local.
+13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library ; les résultats préremplissent le formulaire (titre, auteur, ISBN, couverture, tags et description quand ils sont disponibles). Si le service est indisponible, la saisie manuelle reste possible.
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -94,7 +94,6 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 7. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
 8. **Modifier** : corriger le titre, l'auteur, l'ISBN, le type, les tags ou la description.
 9. **Retirer** : supprimer un livre du carnet après confirmation.
-10. **Réinitialiser la démo** : restaurer les livres de démonstration dans la maquette.
 
 ## 6. Écrans attendus
 
@@ -105,11 +104,11 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 
 ## 7. Hors périmètre de la v1
 
-Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, amendes, réservations, comptes multiples, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales, récupération réelle de métadonnées par ISBN.
+Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, amendes, réservations, comptes multiples, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales.
 
 ## 8. Évolutions possibles
 
-Brancher une API de métadonnées (Open Library, Google Books…) pour l'ajout par ISBN et la récupération de descriptions/couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
+Ajouter d'autres fournisseurs de métadonnées (Google Books, BnF…) ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
 
 ## 9. Hypothèses à confirmer
 
@@ -118,7 +117,7 @@ Brancher une API de métadonnées (Open Library, Google Books…) pour l'ajout p
 - auteur, ISBN, tags, description et couverture facultatifs ;
 - tags libres, normalisés en minuscules et sans doublons ;
 - la recherche globale inclut la description et les tags ;
-- l'ajout par ISBN/recherche est une interface de démonstration, sans appel externe pour l'instant ;
+- l'ajout par ISBN/recherche utilise Open Library ; en cas d'indisponibilité, la saisie manuelle reste le repli ;
 - une seule date de début et de fin (pas d'historique de relecture) ;
 - mono-utilisateur, pas de prêts ni de gestion de stock ;
 - suppression définitive, sans corbeille.
@@ -126,6 +125,9 @@ Brancher une API de métadonnées (Open Library, Google Books…) pour l'ajout p
 ## 10. Implémentation actuelle
 
 - Types, constantes et libellés : `src/domain/types.ts`
-- Règles pures : `src/domain/library.ts` (statuts, note, avis, tags, recherche globale, résumé)
+- Règles pures : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
 - Tests : `src/domain/library.test.ts`
+- API HTTP : `src/server/` (Fastify, validation Zod, persistance SQLite, fournisseur Open Library)
+- Interface : `src/web/` (React + Vite)
 - Maquette de référence : `design/carnet.html`
+- Tests d'intégration : Vitest (domaine, API, composants) et Playwright (E2E)

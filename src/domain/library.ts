@@ -1,5 +1,5 @@
 import { BOOK_TYPE_LABELS, BOOK_TYPES, READING_STATUSES } from "./types.js";
-import type { Book, BookType, Rating, ReadingStatus } from "./types.js";
+import type { Book, BookPatch, BookType, NewBook, Rating, ReadingStatus } from "./types.js";
 
 export function isBookType(value: unknown): value is BookType {
   return typeof value === "string" && (BOOK_TYPES as readonly string[]).includes(value);
@@ -78,6 +78,55 @@ export function matchesSearch(book: Book, query: string): boolean {
   if (tokens.length === 0) return true;
   const haystack = searchableText(book);
   return tokens.every((token) => haystack.includes(token));
+}
+
+
+function cleanOptionalText(value: string | null): string | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * Crée un livre en appliquant les règles de dates initiales : la date d'ajout est `today`,
+ * un statut initial En cours date le début, un statut initial Lu date la fin.
+ */
+export function createBook(input: NewBook, today: string): Book {
+  const status = input.status ?? "to-read";
+  return {
+    id: input.id,
+    title: input.title.trim(),
+    author: (input.author ?? "").trim(),
+    isbn: cleanOptionalText(input.isbn ?? null),
+    type: input.type,
+    status,
+    rating: input.rating ?? null,
+    review: cleanOptionalText(input.review ?? null),
+    description: cleanOptionalText(input.description ?? null),
+    tags: normalizeTags(input.tags ?? []),
+    cover: cleanOptionalText(input.cover ?? null),
+    addedOn: today,
+    startedOn: status === "reading" ? today : null,
+    finishedOn: status === "read" ? today : null,
+  };
+}
+
+/** Applique une modification partielle en réutilisant les règles pures (statut, note, avis, tags). */
+export function updateBook(book: Book, patch: BookPatch, today: string): Book {
+  let next = book;
+  if (patch.title !== undefined) next = { ...next, title: patch.title.trim() };
+  if (patch.author !== undefined) next = { ...next, author: patch.author.trim() };
+  if (patch.isbn !== undefined) next = { ...next, isbn: cleanOptionalText(patch.isbn) };
+  if (patch.type !== undefined) next = { ...next, type: patch.type };
+  if (patch.description !== undefined) {
+    next = { ...next, description: cleanOptionalText(patch.description) };
+  }
+  if (patch.tags !== undefined) next = setTags(next, patch.tags);
+  if (patch.cover !== undefined) next = { ...next, cover: cleanOptionalText(patch.cover) };
+  if (patch.rating !== undefined) next = setRating(next, patch.rating);
+  if (patch.review !== undefined) next = setReview(next, patch.review);
+  if (patch.status !== undefined) next = changeReadingStatus(next, patch.status, today);
+  return next;
 }
 
 /**

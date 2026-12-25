@@ -9,6 +9,7 @@ describe("loadConfig", () => {
       port: 3000,
       databasePath: "data/mediatech.db",
       webDist: "dist/web",
+      timezone: "Europe/Paris",
     });
   });
 
@@ -20,6 +21,7 @@ describe("loadConfig", () => {
         PORT: "8080",
         DATABASE_PATH: "/data/mediatech.db",
         WEB_DIST: "/srv/web",
+        APP_TIMEZONE: "America/New_York",
       }),
     ).toEqual({
       nodeEnv: "production",
@@ -27,6 +29,7 @@ describe("loadConfig", () => {
       port: 8080,
       databasePath: "/data/mediatech.db",
       webDist: "/srv/web",
+      timezone: "America/New_York",
     });
   });
 
@@ -38,5 +41,9 @@ describe("loadConfig", () => {
 
   it("refuse un environnement inconnu", () => {
     expect(() => loadConfig({ NODE_ENV: "staging" })).toThrow(/Configuration invalide/);
+  });
+
+  it("refuse un fuseau horaire inconnu", () => {
+    expect(() => loadConfig({ APP_TIMEZONE: "Mars/Olympus" })).toThrow(/Configuration invalide/);
   });
 });

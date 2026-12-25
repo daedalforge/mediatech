@@ -26,6 +26,35 @@ export const READING_STATUS_LABELS: Record<ReadingStatus, string> = {
 /** Note de 1 à 5 étoiles. */
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
+/** Données nécessaires à la création d'un livre (les dates sont calculées par le domaine). */
+export interface NewBook {
+  id: string;
+  title: string;
+  author?: string | undefined;
+  isbn?: string | null | undefined;
+  type: BookType;
+  status?: ReadingStatus | undefined;
+  rating?: Rating | null | undefined;
+  review?: string | null | undefined;
+  description?: string | null | undefined;
+  tags?: readonly string[] | undefined;
+  cover?: string | null | undefined;
+}
+
+/** Modification partielle d'un livre existant. */
+export interface BookPatch {
+  title?: string | undefined;
+  author?: string | undefined;
+  isbn?: string | null | undefined;
+  type?: BookType | undefined;
+  status?: ReadingStatus | undefined;
+  rating?: Rating | null | undefined;
+  review?: string | null | undefined;
+  description?: string | null | undefined;
+  tags?: readonly string[] | undefined;
+  cover?: string | null | undefined;
+}
+
 /** Entrée du carnet de lecture. */
 export interface Book {
   id: string;
