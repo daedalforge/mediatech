@@ -78,6 +78,18 @@ Le déploiement cible est **Fly.io** : une seule Machine Node, un volume SQLite,
 
 > La production n'est pas provisionnée par ce dépôt : le compte Fly, les secrets et l'activation de la variable restent à faire. Sans `APP_PASSWORD`, l'URL de production serait publique.
 
+**Secrets et variables requis**
+
+| Où | Nom | Rôle |
+| --- | --- | --- |
+| GitHub secret | `FLY_API_TOKEN` | Jeton de déploiement Fly, limité à l'app. |
+| GitHub variable | `FLY_DEPLOY_ENABLED` | `false` par défaut ; passer à `true` pour déclencher les déploiements. |
+| GitHub variables (option) | `FLY_APP_NAME`, `FLY_APP_URL` | Si l'app Fly ne s'appelle pas `mediatech-daedalforge`. |
+| Fly secrets | `APP_PASSWORD`, `APP_USERNAME` | Protection Basic Auth (optionnelle mais recommandée) ; mot de passe d'au moins 8 caractères. |
+| Fly resources | application `mediatech-daedalforge`, volume `mediatech_data` | `fly.toml` monte le volume sur `/data`. |
+
+**Activation en bref** : créer l'application et le volume (`fly apps create`, `fly volumes create`), poser `APP_PASSWORD`/`APP_USERNAME` avec `fly secrets set`, créer `FLY_API_TOKEN` et le stocker dans GitHub, passer `FLY_DEPLOY_ENABLED` à `true`, puis pousser sur `main` ou lancer `Deploy production`. Les commandes et l'ordre exacts sont dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Contribuer
 
 Le processus (issues, branches, PR, tests, design) est décrit dans [PLAYBOOK.md](PLAYBOOK.md). Les agents qui travaillent sur le dépôt commencent par [AGENTS.md](AGENTS.md).

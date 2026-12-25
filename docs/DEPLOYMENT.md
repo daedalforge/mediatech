@@ -7,9 +7,9 @@ L'application est conçue pour tourner sur **un seul processus Node** : Fastify 
 ## Architecture de production
 
 - image Docker multi-étapes (`Dockerfile`) : build React + serveur TypeScript, puis image d'exécution sans outils de build ;
-- une seule Machine Fly (`shared-cpu-1x`, 512 Mo) dans la région `fra` (Francfort), avec `--ha=false` ;
+- une seule Machine Fly (`shared-cpu-1x`, 512 Mo) dans la région `fra` (Francfort), avec `--ha=false` ; `cdg` (Paris) est annoncée en fermeture en 2027, d'où le choix de Francfort pour un nouveau déploiement ;
 - volume Fly `mediatech_data` monté sur `/data` ; base SQLite `/data/mediatech.db`, migrations appliquées au démarrage ;
-- le conteneur démarre en root uniquement pour corriger les droits du volume, puis s'exécute avec l'utilisateur `node` ;
+- `tini` sert d'init (récolte des processus enfants et transmission des signaux) ; le script d'entrée corrige les droits du volume puis abandonne root pour exécuter Node avec l'utilisateur `node` ;
 - healthcheck Fly et Docker sur `/api/health`, qui reste public ;
 - HTTPS forcé, aucune autre exposition réseau ;
 - sauvegardes automatiques quotidiennes du volume par Fly (rétention configurée à 14 jours, 10 Go de snapshots couverts par le plan Free).
