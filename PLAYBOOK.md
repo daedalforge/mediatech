@@ -30,7 +30,7 @@ Workflow and rules for developing this project. **All rules live here — AGENTS
 | Start | `npm start` (sert le build de production) |
 | Test | `npm test` (Vitest : domaine, API, composants) |
 | Coverage | `npm run test:coverage` |
-| E2E | `npm run test:e2e` (Playwright contre le build de production) |
+| E2E | `npm run test:e2e` (Playwright contre le build de production ; `npx playwright install chromium` une fois) |
 
 CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24, plus les tests E2E Chromium sur Node 24. CI must be green before merging.
 

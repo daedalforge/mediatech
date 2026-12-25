@@ -1,0 +1,267 @@
+import { Fragment, useEffect, useState } from "react";
+import {
+  BOOK_TYPE_LABELS,
+  READING_STATUSES,
+  READING_STATUS_LABELS,
+  type Book,
+  type Rating,
+  type ReadingStatus,
+} from "../../domain/types.js";
+import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
+import { Icon, statusIconName } from "../icons.js";
+import { Cover } from "./Cover.js";
+import { Modal } from "./Modal.js";
+import { TagList } from "./TagList.js";
+
+const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
+
+interface BookPanelProps {
+  readonly book: Book | null;
+  readonly onClose: () => void;
+  readonly onEdit: (book: Book) => void;
+  readonly onRemove: (book: Book) => void;
+  readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
+  readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
+  readonly onUpdateReview: (id: string, review: string) => Promise<Book>;
+}
+
+interface ReviewState {
+  readonly tone: "saved" | "error";
+  readonly message: string;
+}
+
+export function BookPanel({
+  book,
+  onClose,
+  onEdit,
+  onRemove,
+  onUpdateStatus,
+  onUpdateRating,
+  onUpdateReview,
+}: BookPanelProps) {
+  const [reviewText, setReviewText] = useState("");
+  const [reviewState, setReviewState] = useState<ReviewState | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [panelError, setPanelError] = useState("");
+
+  useEffect(() => {
+    setReviewText(book?.review ?? "");
+    setReviewState(null);
+    setReviewBusy(false);
+    setPanelError("");
+  }, [book?.id]);
+
+  useEffect(() => {
+    setReviewText(book?.review ?? "");
+  }, [book?.review]);
+
+  async function handleStatusChange(next: ReadingStatus): Promise<void> {
+    if (!book || book.status === next) return;
+    setPanelError("");
+    try {
+      await onUpdateStatus(book.id, next);
+    } catch (error) {
+      setPanelError(toErrorMessage(error, "Le statut n’a pas pu être enregistré."));
+    }
+  }
+
+  async function handleRatingChange(next: Rating | null): Promise<void> {
+    if (!book) return;
+    setPanelError("");
+    try {
+      await onUpdateRating(book.id, next);
+    } catch (error) {
+      setPanelError(toErrorMessage(error, "La note n’a pas pu être enregistrée."));
+    }
+  }
+
+  async function handleReviewSave(): Promise<void> {
+    if (!book) return;
+    setReviewBusy(true);
+    setReviewState(null);
+    try {
+      await onUpdateReview(book.id, reviewText);
+      setReviewState({ tone: "saved", message: "Avis enregistré." });
+    } catch (error) {
+      setReviewState({
+        tone: "error",
+        message: toErrorMessage(error, "Impossible d’enregistrer l’avis."),
+      });
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={book !== null} className="panel" labelledBy="panel-title" onClose={onClose}>
+      {book ? (
+        <>
+          <div className="panel__bar">
+            <button className="icon-btn" type="button" onClick={onClose} aria-label="Fermer la fiche">
+              <Icon name="i-x" />
+            </button>
+          </div>
+          <div className="panel__body">
+            <div className="panel__head">
+              <div className="panel__cover">
+                <Cover book={book} variant="large" />
+              </div>
+              <div className="panel__id">
+                <h2 className="panel__title" id="panel-title" tabIndex={-1} data-autofocus>{book.title}</h2>
+                {book.author ? <p className="panel__author">{book.author}</p> : null}
+                <p className="panel__type">{BOOK_TYPE_LABELS[book.type]}</p>
+                {book.isbn ? <p className="panel__isbn">ISBN {book.isbn}</p> : null}
+              </div>
+            </div>
+
+            {panelError ? <p className="panel__alert" role="alert">{panelError}</p> : null}
+
+            <fieldset className="field">
+              <legend className="field__label">Statut</legend>
+              <div className="segmented">
+                {READING_STATUSES.map((status) => (
+                  <Fragment key={status}>
+                    <input
+                      className="vh"
+                      type="radio"
+                      name="panel-status"
+                      id={`ps-${statusKey(status)}`}
+                      value={status}
+                      checked={book.status === status}
+                      onChange={() => void handleStatusChange(status)}
+                    />
+                    <label
+                      className="segmented__option"
+                      htmlFor={`ps-${statusKey(status)}`}
+                      data-status={statusKey(status)}
+                    >
+                      <Icon name={statusIconName(status)} />
+                      <span>{READING_STATUS_LABELS[status]}</span>
+                    </label>
+                  </Fragment>
+                ))}
+              </div>
+            </fieldset>
+
+            <dl className="panel__dates">
+              <div className="dates__row">
+                <dt>Ajouté le</dt>
+                <dd><time dateTime={book.addedOn}>{formatFrDate(book.addedOn)}</time></dd>
+              </div>
+              {book.startedOn ? (
+                <div className="dates__row">
+                  <dt>Commencé le</dt>
+                  <dd><time dateTime={book.startedOn}>{formatFrDate(book.startedOn)}</time></dd>
+                </div>
+              ) : null}
+              {book.finishedOn ? (
+                <div className="dates__row">
+                  <dt>Terminé le</dt>
+                  <dd><time dateTime={book.finishedOn}>{formatFrDate(book.finishedOn)}</time></dd>
+                </div>
+              ) : null}
+            </dl>
+
+            {book.tags.length > 0 ? (
+              <section className="panel__section" aria-labelledby="panel-tags-label">
+                <h3 className="panel__label" id="panel-tags-label">Tags</h3>
+                <TagList tags={book.tags} />
+              </section>
+            ) : null}
+
+            {book.description ? (
+              <section className="panel__section" aria-labelledby="panel-description-label">
+                <h3 className="panel__label" id="panel-description-label">Description</h3>
+                <p className="panel__desc">{book.description}</p>
+              </section>
+            ) : null}
+
+            <fieldset className="field">
+              <legend className="field__label">Note</legend>
+              <div className="rating">
+                <div className="stars">
+                  {RATINGS.map((value) => (
+                    <Fragment key={value}>
+                      <input
+                        className="vh star-input"
+                        type="radio"
+                        name="panel-rating"
+                        id={`rating-${value}`}
+                        value={value}
+                        aria-label={`${value} sur 5`}
+                        checked={book.rating === value}
+                        onChange={() => void handleRatingChange(value)}
+                      />
+                      <label
+                        className={`star-label${book.rating !== null && value <= book.rating ? " is-on" : ""}`}
+                        htmlFor={`rating-${value}`}
+                      >
+                        <Icon name="i-star" className="icon star-icon" />
+                      </label>
+                    </Fragment>
+                  ))}
+                </div>
+                <div className="rating__meta">
+                  <span className="rating__value">
+                    {book.rating ? `${book.rating} sur 5` : "Non noté"}
+                  </span>
+                  {book.rating !== null ? (
+                    <button
+                      className="linklike linklike--small"
+                      type="button"
+                      onClick={() => void handleRatingChange(null)}
+                    >
+                      Effacer la note
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </fieldset>
+
+            <div className="field">
+              <label className="field__label" htmlFor="review-input">Mon avis</label>
+              <textarea
+                className="textarea"
+                id="review-input"
+                name="review"
+                rows={4}
+                maxLength={2000}
+                placeholder="Ce que vous en avez pensé…"
+                value={reviewText}
+                onChange={(event) => setReviewText(event.target.value)}
+              />
+              <div className="review__foot">
+                <p role="status" className={
+                  "review__state" +
+                  (reviewState?.tone === "saved" ? " is-saved" : "") +
+                  (reviewState?.tone === "error" ? " is-error" : "")
+                }>
+                  {reviewState?.message ?? ""}
+                </p>
+                <button
+                  className="btn btn--primary btn--small"
+                  type="button"
+                  onClick={() => void handleReviewSave()}
+                  disabled={reviewBusy}
+                >
+                  {reviewBusy ? "Enregistrement…" : "Enregistrer"}
+                </button>
+              </div>
+            </div>
+
+            <div className="panel__actions">
+              <button className="btn btn--secondary" type="button" onClick={() => onEdit(book)}>
+                <Icon name="i-pencil" />
+                <span>Modifier</span>
+              </button>
+              <button className="linklike linklike--danger" type="button" onClick={() => onRemove(book)}>
+                <Icon name="i-trash" />
+                <span>Retirer de la bibliothèque</span>
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
+    </Modal>
+  );
+}
