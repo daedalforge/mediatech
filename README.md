@@ -19,13 +19,23 @@ Mediatech répond à une question simple : **qu'est-ce que je possède, où est-
 
 Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
+## Design
+
+Trois directions interactives sont proposées pour l'interface :
+
+- [A — Rayonnage](design/a-rayonnage.html) : la bibliothèque comme un lieu, catalogue en dos de livres et fiche latérale ;
+- [B — Registre](design/b-registre.html) : registre tabulaire dense, filtres et fiche de notice ;
+- [C — Nocturne](design/c-nocturne.html) : mur de couvertures sombre, palette de commandes et aperçu rapide.
+
+Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design/README.md](design/README.md). Les maquettes sont des fichiers HTML autonomes ; la direction retenue sera implémentée dans une issue dédiée.
+
 ## État du projet
 
 - [x] Reset du dépôt et socle TypeScript strict
 - [x] Modèle de domaine initial testé (`src/domain/`)
 - [x] CI GitHub Actions
-- [ ] Choix du design (trois propositions interactives à venir dans `design/`)
-- [ ] Implémentation de l'application (stack à décider après le choix du design)
+- [x] Trois propositions de design interactives dans [`design/`](design/)
+- [ ] Choix de la direction et implémentation de l'application (stack à décider après le choix du design)
 
 ## Stack actuelle
 
@@ -36,7 +46,7 @@ Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUS
 ```
 src/domain/   règles métier pures et testables
 docs/         compréhension du métier
-design/       maquettes interactives (à venir)
+design/       maquettes interactives et comparateur
 ```
 
 ## Commandes
