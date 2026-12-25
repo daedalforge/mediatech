@@ -1,0 +1,15 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1d1f1b;
+  background: #f6f5f1;
+}
+
+body {
+  margin: 0;
+}
+
+.app-placeholder {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 4rem 2rem;
+}

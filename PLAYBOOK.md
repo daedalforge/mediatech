@@ -9,23 +9,30 @@ Workflow and rules for developing this project. **All rules live here — AGENTS
 
 ## Project shape
 
-- TypeScript strict ESM, Node >= 22, npm only.
-- No runtime dependencies unless genuinely needed and justified in an issue. Prefer Node built-ins and existing dependencies.
-- Domaine métier : `src/domain/` reste pur (types, fonctions, aucune dépendance HTTP/DB/UI). Les adaptateurs (stockage, HTTP, UI) restent fins et arrivent après le choix du design.
+- TypeScript strict ESM, Node >= 22.22.2, npm only.
+- Stack validée : **front** React 19 + Vite + TypeScript (`src/web/`), **back** Fastify 5 + TypeScript (`src/server/`), **stockage** SQLite via `better-sqlite3` derrière une couche de persistance.
+- Tests : Vitest + Testing Library pour le domaine, l'API et les composants ; Playwright pour les E2E. Les tests unitaires/intégration vivent à côté du code (`src/**/*.test.ts[x]`), les E2E dans `e2e/`.
+- No runtime dependencies unless genuinely needed and justified in an issue. Prefer Node built-ins and existing dependencies. Dépendances runtime justifiées par les issues #25–#28 : React/Vite, Fastify, better-sqlite3, zod.
+- Domaine métier : `src/domain/` reste pur (types, fonctions, aucune dépendance HTTP/DB/UI). Les adaptateurs (stockage, HTTP, UI) restent fins ; aucune règle métier dans `src/server/` ou `src/web/`.
+- L'accès aux données passe par une couche de persistance testable ; l'interface React ne parle qu'à l'API, jamais directement au stockage.
 - Business source of truth: [docs/BUSINESS.md](docs/BUSINESS.md). Update it with any domain change.
 - UI components are built once in a shared module and reused across all views; never redevelop per view.
-- Design proposals are standalone interactive HTML pages in `design/`; they are compared and chosen before implementation.
+- Design proposals are standalone interactive HTML pages in `design/`; la direction « Carnet » est validée et sert de référence visuelle à l'application.
 
 ## Commands
 
 | Task | Command |
 | --- | --- |
 | Install | `npm ci` |
-| Typecheck | `npm run typecheck` |
-| Build | `npm run build` |
-| Test | `npm test` (builds then runs `node --test "dist/**/*.test.js"`) |
+| Dev | `npm run dev` (front Vite 5173 + API Fastify 3000) |
+| Typecheck | `npm run typecheck` (serveur puis front) |
+| Build | `npm run build` (front + serveur dans `dist/`) |
+| Start | `npm start` (sert le build de production) |
+| Test | `npm test` (Vitest : domaine, API, composants) |
+| Coverage | `npm run test:coverage` |
+| E2E | `npm run test:e2e` (Playwright contre le build de production) |
 
-CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24. CI must be green before merging.
+CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24, plus les tests E2E Chromium sur Node 24. CI must be green before merging.
 
 ## Rules
 
