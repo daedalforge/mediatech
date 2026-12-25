@@ -21,13 +21,13 @@ Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUS
 
 ## Design
 
-Trois directions interactives sont proposées pour l'interface :
+Trois explorations d'interface ont été menées ; la direction **B — Registre** a été retenue et refondue pour 2026–2027 dans une édition « Prisme » :
 
 - [A — Rayonnage](design/a-rayonnage.html) : la bibliothèque comme un lieu, catalogue en dos de livres et fiche latérale ;
-- [B — Registre](design/b-registre.html) : registre tabulaire dense, filtres et fiche de notice ;
+- [B — Registre, édition Prisme 2026–2027](design/b-registre.html) : direction retenue, registre de verre, thème clair/sombre, couvertures procédurales et typographies expressives ;
 - [C — Nocturne](design/c-nocturne.html) : mur de couvertures sombre, palette de commandes et aperçu rapide.
 
-Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design/README.md](design/README.md). Les maquettes sont des fichiers HTML autonomes ; la direction retenue sera implémentée dans une issue dédiée.
+Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design/README.md](design/README.md). Les maquettes sont des fichiers HTML autonomes ; l'implémentation de la direction retenue fera l'objet d'une issue dédiée.
 
 ## État du projet
 
@@ -35,7 +35,8 @@ Comparateur et mode d'emploi : [design/index.html](design/index.html) et [design
 - [x] Modèle de domaine initial testé (`src/domain/`)
 - [x] CI GitHub Actions
 - [x] Trois propositions de design interactives dans [`design/`](design/)
-- [ ] Choix de la direction et implémentation de l'application (stack à décider après le choix du design)
+- [x] Direction retenue : B — Registre, refonte 2026–2027 « Prisme »
+- [ ] Implémentation de l'application (stack à décider après validation du design)
 
 ## Stack actuelle
 

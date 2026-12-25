@@ -128,13 +128,13 @@
     color: var(--oink);
   }
   .option--b {
-    --obg: #E8EDE6;
-    --oink: #142A22;
-    --omuted: #4E6157;
-    --oline: rgba(20, 42, 34, .16);
-    --oaccent: #142A22;
-    --oaccent-ink: #F7F8F0;
-    --ofocus: #E4572E;
+    --obg: #F1ECFF;
+    --oink: #17132B;
+    --omuted: #4C466B;
+    --oline: rgba(23, 19, 43, .14);
+    --oaccent: #4B36FF;
+    --oaccent-ink: #fff;
+    --ofocus: #FF6B45;
   }
   .option--c {
     --obg: #0B0D1A;
@@ -189,20 +189,47 @@
     background: #14213A;
   }
   .stage--b {
+    position: relative;
     display: flex;
     align-items: center;
-    padding: 26px 24px;
-    background: #DFE7DC;
+    padding: 24px;
+    overflow: hidden;
+    background: #F1ECFF;
+  }
+  .stage--b::before {
+    content: '';
+    position: absolute;
+    top: -62px;
+    right: -38px;
+    width: 170px;
+    height: 170px;
+    border-radius: 50%;
+    background: #FFD96B;
+  }
+  .stage--b::after {
+    content: '';
+    position: absolute;
+    bottom: -82px;
+    left: -48px;
+    width: 170px;
+    height: 170px;
+    border-radius: 50%;
+    border: 20px solid #4B36FF;
   }
   .reg {
+    position: relative;
+    z-index: 1;
     width: 100%;
     overflow: hidden;
-    border: 1px solid rgba(20, 42, 34, .18);
-    border-radius: 10px;
-    background: #F8F8F2;
+    border: 1px solid rgba(255, 255, 255, .82);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .62);
+    box-shadow: 0 24px 46px -20px rgba(38, 25, 92, .38);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    backdrop-filter: blur(14px) saturate(1.2);
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 9px;
-    color: #142A22;
+    color: #17132B;
   }
   .reg-row {
     display: grid;
@@ -210,11 +237,11 @@
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    border-top: 1px solid rgba(20, 42, 34, .1);
+    border-top: 1px solid rgba(23, 19, 43, .09);
   }
   .reg-row:first-child { border-top: 0; }
   .reg-head {
-    background: #E8EFA9;
+    background: rgba(255, 255, 255, .42);
     font-weight: 700;
     letter-spacing: 0.04em;
   }
@@ -228,11 +255,26 @@
   }
   .reg-status {
     justify-self: end;
-    padding: 2px 6px;
-    border: 1px solid rgba(20, 42, 34, .14);
+    padding: 3px 7px;
     border-radius: 99px;
-    background: #E8EDE6;
+    background: #CCF25C;
+    color: #17132B;
     font-size: 8px;
+    font-weight: 600;
+  }
+  .reg-status--loan { background: #C9B8FF; }
+  .reg-status--sale { background: #FFD96B; }
+  .reg-status--sold { background: #17132B; color: #F7F3FF; }
+  .option__badge {
+    align-self: flex-start;
+    margin: 0;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--oaccent);
+    color: var(--oaccent-ink);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 9.5px;
+    font-weight: 600;
   }
   .stage--c {
     display: flex;
@@ -395,12 +437,12 @@
   <div class='wrap'>
     <header class='top'>
       <div class='brand'><span class='brand-mark' aria-hidden='true'>M</span>Mediatech</div>
-      <p class='top-meta'>Explorations UI, décembre 2026</p>
+      <p class='top-meta'>Explorations UI, édition 2026–2027</p>
     </header>
     <main id='contenu'>
       <section class='intro' aria-labelledby='titre'>
         <h1 id='titre'>Trois façons de ranger sa bibliothèque.</h1>
-        <p><strong>Même contenu, trois organisations.</strong> Catalogue, emprunts, achats, reventes et rangement : chaque proposition est une maquette interactive complète. Ouvrez-les, essayez les parcours, puis choisissez la direction qui vous ressemble.</p>
+        <p><strong>La direction B — Registre a été retenue</strong> et entièrement refondue pour 2026–2027 : verre, couleur et typographie expressive. Les options A et C restent disponibles pour comparaison. Ouvre chaque maquette, essaie les parcours et compare les ambiances.</p>
       </section>
       <section class='options' aria-label='Propositions de design'>
         <article class='option option--a'>
@@ -431,19 +473,20 @@
             <div class='reg'>
               <div class='reg-row reg-head'><span>Réf.</span><span>Notice</span><span>Statut</span></div>
               <div class='reg-row'><span>MT-001</span><span class='reg-title'>Dune</span><span class='reg-status'>Disponible</span></div>
-              <div class='reg-row'><span>MT-005</span><span class='reg-title'>Inception</span><span class='reg-status'>Prêté</span></div>
-              <div class='reg-row'><span>MT-007</span><span class='reg-title'>L'Incal</span><span class='reg-status'>En vente</span></div>
-              <div class='reg-row'><span>MT-008</span><span class='reg-title'>The Witcher 3</span><span class='reg-status'>Vendu</span></div>
+              <div class='reg-row'><span>MT-005</span><span class='reg-title'>Inception</span><span class='reg-status reg-status--loan'>Prêté</span></div>
+              <div class='reg-row'><span>MT-007</span><span class='reg-title'>L'Incal</span><span class='reg-status reg-status--sale'>En vente</span></div>
+              <div class='reg-row'><span>MT-008</span><span class='reg-title'>The Witcher 3</span><span class='reg-status reg-status--sold'>Vendu</span></div>
             </div>
           </div>
           <div class='option__body'>
-            <p class='option__kicker'>Option B, dense et précis</p>
+            <p class='option__badge'>Direction retenue</p>
+            <p class='option__kicker'>Option B, refondue 2026–2027</p>
             <h2>Registre</h2>
-            <p class='option__tagline'>Le carnet de bord d'une collection bien tenue. Un registre de lignes et de colonnes, une fiche de notice toujours sous les yeux.</p>
+            <p class='option__tagline'>Le registre de bibliothèque réinventé : verre, couleur et typographie expressive pour un outil à la fois précis et désirable.</p>
             <ul class='option__points'>
-              <li>Registre tabulaire, rail de filtres et fiche latérale</li>
-              <li>Raccourcis clavier /, n et ?</li>
-              <li>Archivo, Newsreader, sauge et encre verte</li>
+              <li>Registre en verre, fiche latérale, thème clair/sombre</li>
+              <li>Couvertures procédurales et composition cadrée</li>
+              <li>Bricolage Grotesque, Instrument Serif, Geist Mono</li>
             </ul>
             <a class='option__link' href='./b-registre.html'>Ouvrir Registre</a>
           </div>
