@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option C — "Gallery" (Dark Cover Wall)</title>
+<style>
+  :root {
+    /* ── Design tokens: Option C "Gallery" — dark, immersive, visual-first ── */
+    --ink: #ececf1;
+    --ink-soft: #9a9aa8;
+    --paper: #101014;          /* app background — near-black */
+    --surface: #1a1a21;        /* cards, panels */
+    --surface-2: #232330;      /* hover / raised */
+    --line: #2c2c38;
+    --accent: #e0b34d;         /* gold — warm, cinematic */
+    --accent-ink: #14100a;     /* text on accent */
+    --accent-soft: #33301f;
+    --radius: 12px;
+    --font-body: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --font-display: ui-serif, Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font-body); color: var(--ink); background: var(--paper); font-size: 14px; line-height: 1.5; }
+
+  /* ── App shell: slim icon rail + content; nav collapses to rail on narrow ── */
+  .app { display: grid; grid-template-columns: 64px 1fr; min-height: 100vh; }
+  .rail { background: var(--surface); border-right: 1px solid var(--line); padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: sticky; top: 0; height: 100vh; }
+  .rail-logo { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 17px; margin-bottom: 12px; }
+  .rail-btn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; color: var(--ink-soft); text-decoration: none; position: relative; }
+  .rail-btn:hover { background: var(--surface-2); color: var(--ink); }
+  .rail-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .rail-btn .dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+  main { padding: 24px 28px 48px; max-width: 1280px; }
+  .hero { display: flex; align-items: end; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  .hero h1 { font-family: var(--font-display); font-size: 28px; font-weight: 600; }
+  .hero .sub { color: var(--ink-soft); padding-bottom: 5px; }
+  .hero .spacer { flex: 1; }
+  .search { background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 8px 16px; color: var(--ink-soft); min-width: 260px; }
+  .btn-accent { border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 700; border-radius: 99px; padding: 9px 18px; font: inherit; cursor: pointer; }
+
+  .filters { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
+  .fchip { background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); border-radius: 99px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
+  .fchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+  /* ── Component: poster wall — big covers dominate, metadata on hover/below ── */
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 20px; }
+  .poster { cursor: pointer; }
+  .poster-art { aspect-ratio: 2/3; border-radius: var(--radius); display: flex; align-items: end; padding: 12px; position: relative; overflow: hidden; transition: transform .15s; }
+  .poster:hover .poster-art { transform: scale(1.03); }
+  .poster-art .title { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .6); position: relative; z-index: 1; }
+  .poster-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .55), transparent 55%); }
+  .poster-meta { margin-top: 8px; font-size: 12px; color: var(--ink-soft); display: flex; justify-content: space-between; gap: 6px; }
+  .poster-meta .st { color: var(--accent); }
+  .p1 { background: linear-gradient(160deg, #2e4a7d, #101c33); } .p2 { background: linear-gradient(160deg, #7d2e4a, #33101c); }
+  .p3 { background: linear-gradient(160deg, #2e7d54, #10331f); } .p4 { background: linear-gradient(160deg, #7d6a2e, #332c10); }
+  .p5 { background: linear-gradient(160deg, #5a2e7d, #241033); } .p6 { background: linear-gradient(160deg, #2e7d74, #103330); }
+
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); margin: 32px 0 14px; }
+
+  /* ── Component: quick-view sheet (illustrated as overlay) ── */
+  .sheet { position: fixed; right: 20px; bottom: 20px; width: 340px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgb(0 0 0 / .5); }
+  .sheet .close { float: right; color: var(--ink-soft); cursor: pointer; }
+  .sheet h3 { font-family: var(--font-display); font-size: 18px; }
+  .sheet .by { color: var(--ink-soft); margin-bottom: 10px; }
+  .sheet p { font-size: 13px; color: var(--ink-soft); margin-bottom: 12px; }
+  .sheet .actions { display: flex; gap: 8px; }
+  .ghost { flex: 1; background: transparent; border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 8px; font: inherit; cursor: pointer; }
+
+  @media (max-width: 700px) { .sheet { display: none; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail">
+    <div class="rail-logo">m</div>
+    <a class="rail-btn active" href="#" title="Books">📚</a>
+    <a class="rail-btn" href="#" title="Media">🎬</a>
+    <a class="rail-btn" href="#" title="Collections">🗂</a>
+    <a class="rail-btn" href="#" title="Favorites">☆<span class="dot"></span></a>
+    <a class="rail-btn" href="#" title="Settings" style="margin-top:auto">⚙</a>
+  </nav>
+
+  <main>
+    <div class="hero">
+      <h1>Books</h1>
+      <span class="sub">128 items</span>
+      <span class="spacer"></span>
+      <div class="search">Search…</div>
+      <button class="btn-accent">+ Add item</button>
+    </div>
+
+    <div class="filters">
+      <button class="fchip on">All</button>
+      <button class="fchip">Reading</button>
+      <button class="fchip">Finished</button>
+      <button class="fchip">Want to read</button>
+      <button class="fchip">Recently added</button>
+      <button class="fchip">★ Favorites</button>
+    </div>
+
+    <div class="wall">
+      <div class="poster"><div class="poster-art p1"><span class="title">Dune</span></div><div class="poster-meta"><span>Herbert · 1965</span><span class="st">Want</span></div></div>
+      <div class="poster"><div class="poster-art p2"><span class="title">Neuromancer</span></div><div class="poster-meta"><span>Gibson · 1984</span><span class="st">Finished</span></div></div>
+      <div class="poster"><div class="poster-art p3"><span class="title">Solaris</span></div><div class="poster-meta"><span>Lem · 1961</span><span class="st">Finished</span></div></div>
+      <div class="poster"><div class="poster-art p4"><span class="title">Foundation</span></div><div class="poster-meta"><span>Asimov · 1951</span><span class="st">Want</span></div></div>
+      <div class="poster"><div class="poster-art p5"><span class="title">Hyperion</span></div><div class="poster-meta"><span>Simmons · 1989</span><span class="st">Reading</span></div></div>
+      <div class="poster"><div class="poster-art p6"><span class="title">Snow Crash</span></div><div class="poster-meta"><span>Stephenson · 1992</span><span class="st">Reading</span></div></div>
+    </div>
+
+    <div class="section-title">Reading 2026 · collection</div>
+    <div class="wall">
+      <div class="poster"><div class="poster-art p3"><span class="title">The Dispossessed</span></div><div class="poster-meta"><span>Le Guin · 1974</span><span class="st">Reading</span></div></div>
+      <div class="poster"><div class="poster-art p1"><span class="title">2001: A Space Odyssey</span></div><div class="poster-meta"><span>Clarke · 1968</span><span class="st">Want</span></div></div>
+    </div>
+  </main>
+</div>
+
+<aside class="sheet">
+  <span class="close">✕</span>
+  <h3>Dune</h3>
+  <div class="by">Frank Herbert · 1965 · Book</div>
+  <p>The epic of Arrakis — spice, prophecy, and political ecology. In collection: Sci-fi shelf.</p>
+  <div class="actions">
+    <button class="ghost">Mark read</button>
+    <button class="ghost">Edit</button>
+    <button class="btn-accent">Open</button>
+  </div>
+</aside>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option B — "Atrium" (Top Bar + Split Pane)</title>
+<style>
+  :root {
+    /* ── Design tokens: Option B "Atrium" — airy, minimal, list-centric ── */
+    --ink: #16181d;
+    --ink-soft: #69707d;
+    --paper: #fafafa;
+    --surface: #ffffff;
+    --line: #e8eaee;
+    --accent: #3b5bdb;          /* indigo blue — calm, tool-like */
+    --accent-soft: #edf1fd;
+    --warn: #b25e09;
+    --radius: 8px;
+    --font-body: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font-body); color: var(--ink); background: var(--paper); font-size: 14px; line-height: 1.5; }
+
+  /* ── App shell: full-width top bar, then split master/list ── */
+  .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 800; font-size: 16px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .tabs { display: flex; gap: 4px; margin-left: 8px; }
+  .tab { padding: 6px 14px; border-radius: 99px; color: var(--ink-soft); text-decoration: none; font-weight: 500; }
+  .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .search { flex: 1; max-width: 420px; margin-left: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 12px; color: var(--ink-soft); }
+  .btn-primary { border: 0; background: var(--accent); color: #fff; border-radius: var(--radius); padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+
+  .split { display: grid; grid-template-columns: 260px 1fr 320px; height: calc(100vh - 56px); }
+  .pane { overflow-y: auto; padding: 16px; }
+  .pane-mid { background: var(--surface); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .pane-left h2, .pane-right h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); margin: 12px 0 6px; padding-left: 8px; }
+  .side-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--radius); color: var(--ink); text-decoration: none; font-size: 13.5px; }
+  .side-item:hover { background: var(--paper); }
+  .side-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .side-item .n { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+
+  /* ── Component: dense table rows with inline thumb (master list) ── */
+  .list-head { display: flex; align-items: baseline; gap: 8px; padding: 4px 4px 12px; }
+  .list-head h1 { font-size: 18px; font-weight: 700; }
+  .list-head .count { color: var(--ink-soft); font-size: 13px; }
+  .list-head .spacer { flex: 1; }
+  .row { display: grid; grid-template-columns: 40px 1fr 120px 96px; gap: 12px; align-items: center; padding: 8px; border-radius: var(--radius); cursor: pointer; }
+  .row:hover { background: var(--paper); }
+  .row.sel { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .thumb { width: 40px; height: 40px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 15px; }
+  .t1 { background: #3b5bdb; } .t2 { background: #0f766e; } .t3 { background: #9333ea; } .t4 { background: #b45309; }
+  .t5 { background: #be123c; } .t6 { background: #4d7c0f; }
+  .row-title { font-weight: 600; font-size: 13.5px; }
+  .row-sub { color: var(--ink-soft); font-size: 12px; }
+  .pill { font-size: 11.5px; border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; color: var(--ink-soft); text-align: center; }
+  .pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ── Component: detail pane (right) ── */
+  .detail-cover { height: 150px; border-radius: var(--radius); background: linear-gradient(135deg, #3b5bdb, #1e2f7a); margin-bottom: 14px; }
+  .detail h3 { font-size: 16px; margin-bottom: 2px; }
+  .detail .by { color: var(--ink-soft); margin-bottom: 12px; }
+  .meta-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; margin-bottom: 16px; }
+  .meta-grid dt { color: var(--ink-soft); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .tag { font-size: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; color: var(--ink-soft); }
+  .btn-block { display: block; width: 100%; text-align: center; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 8px; font: inherit; cursor: pointer; margin-bottom: 8px; }
+
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } .pane-left, .pane-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="logo">media<em>tech</em></span>
+  <nav class="tabs">
+    <a class="tab active" href="#">Books</a>
+    <a class="tab" href="#">Media</a>
+    <a class="tab" href="#">Collections</a>
+  </nav>
+  <div class="search">Search… ( / )</div>
+  <button class="btn-primary">+ Add</button>
+</header>
+
+<div class="split">
+  <aside class="pane pane-left">
+    <h2>Views</h2>
+    <a class="side-item active" href="#">All items <span class="n">128</span></a>
+    <a class="side-item" href="#">Reading <span class="n">12</span></a>
+    <a class="side-item" href="#">Finished <span class="n">98</span></a>
+    <a class="side-item" href="#">Want to read <span class="n">18</span></a>
+    <h2>Collections</h2>
+    <a class="side-item" href="#">Reading 2026 <span class="n">24</span></a>
+    <a class="side-item" href="#">Sci-fi shelf <span class="n">31</span></a>
+    <a class="side-item" href="#">Documentaries <span class="n">8</span></a>
+    <h2>Tags</h2>
+    <a class="side-item" href="#">#classic</a>
+    <a class="side-item" href="#">#rereread</a>
+  </aside>
+
+  <main class="pane pane-mid">
+    <div class="list-head">
+      <h1>Books</h1><span class="count">128 items</span><span class="spacer"></span>
+      <span class="pill on">Grid off</span><span class="pill">Sort ↓</span>
+    </div>
+    <div class="row sel"><div class="thumb t1">D</div><div><div class="row-title">Dune</div><div class="row-sub">Frank Herbert · 1965</div></div><span class="pill">Want</span><span class="row-sub">Sci-fi</span></div>
+    <div class="row"><div class="thumb t2">N</div><div><div class="row-title">Neuromancer</div><div class="row-sub">William Gibson · 1984</div></div><span class="pill">Finished</span><span class="row-sub">Sci-fi</span></div>
+    <div class="row"><div class="thumb t3">S</div><div><div class="row-title">Solaris</div><div class="row-sub">Stanisław Lem · 1961</div></div><span class="pill">Finished</span><span class="row-sub">Sci-fi</span></div>
+    <div class="row"><div class="thumb t4">F</div><div><div class="row-title">Foundation</div><div class="row-sub">Isaac Asimov · 1951</div></div><span class="pill">Want</span><span class="row-sub">Sci-fi</span></div>
+    <div class="row"><div class="thumb t5">S</div><div><div class="row-title">Snow Crash</div><div class="row-sub">Neal Stephenson · 1992</div></div><span class="pill">Reading</span><span class="row-sub">Sci-fi</span></div>
+    <div class="row"><div class="thumb t6">H</div><div><div class="row-title">Hyperion</div><div class="row-sub">Dan Simmons · 1989</div></div><span class="pill">Reading</span><span class="row-sub">Sci-fi</span></div>
+  </main>
+
+  <aside class="pane pane-right detail">
+    <div class="detail-cover"></div>
+    <h3>Dune</h3>
+    <div class="by">Frank Herbert · 1965</div>
+    <dl class="meta-grid">
+      <dt>Status</dt><dd>Want to read</dd>
+      <dt>Collections</dt><dd>Sci-fi shelf</dd>
+      <dt>Added</dt><dd>Dec 20, 2026</dd>
+      <dt>Format</dt><dd>Book</dd>
+    </dl>
+    <div class="tags"><span class="tag">#classic</span><span class="tag">#sci-fi</span><span class="tag">#rereread</span></div>
+    <button class="btn-block">Edit item</button>
+    <button class="btn-block">Move to collection</button>
+    <button class="btn-block">Delete</button>
+  </aside>
+</div>
+</body>
+</html>

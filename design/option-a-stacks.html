@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option A — "Stacks" (Sidebar Shell)</title>
+<style>
+  :root {
+    /* ── Design tokens: Option A "Stacks" — warm, bookish, dense ── */
+    --ink: #1c1a17;            /* primary text */
+    --ink-soft: #6b645a;       /* secondary text */
+    --paper: #f7f4ee;          /* app background */
+    --surface: #ffffff;        /* cards, sidebar */
+    --line: #e4ded2;           /* hairline borders */
+    --accent: #2f6b4f;         /* forest green — primary actions, active nav */
+    --accent-soft: #e7efe9;    /* accent tint backgrounds */
+    --warn: #a4551f;           /* highlights: unread, due */
+    --radius: 10px;
+    --font-body: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --font-display: ui-serif, Georgia, "Times New Roman", serif;
+    --space: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font-body); color: var(--ink); background: var(--paper); font-size: 14px; line-height: 1.5; }
+
+  /* ── App shell: fixed sidebar + topbar + scrollable main ── */
+  .app { display: grid; grid-template-columns: 248px 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
+  .sidebar { grid-row: 1 / 3; background: var(--surface); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .logo { font-family: var(--font-display); font-size: 20px; font-weight: 700; padding: 8px 12px 20px; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius); color: var(--ink-soft); text-decoration: none; }
+  .nav-item:hover { background: var(--paper); color: var(--ink); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-item .count { margin-left: auto; font-size: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; color: var(--ink-soft); }
+  .nav-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); padding: 16px 12px 4px; }
+
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .search { flex: 1; max-width: 480px; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 12px; color: var(--ink-soft); }
+  .search kbd { margin-left: auto; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; background: var(--paper); }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 7px 14px; font: inherit; cursor: pointer; color: var(--ink); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; margin-left: auto; }
+
+  main { overflow-y: auto; padding: 24px; }
+  h1 { font-family: var(--font-display); font-size: 24px; margin-bottom: 4px; }
+  .subtitle { color: var(--ink-soft); margin-bottom: 20px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 12px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ── Component: item card (book spine style) ── */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+  .card:hover { box-shadow: 0 6px 18px rgb(28 26 23 / .08); transform: translateY(-2px); }
+  .cover { height: 130px; display: grid; place-items: center; font-family: var(--font-display); font-size: 15px; color: #fff; text-align: center; padding: 12px; }
+  .c1 { background: linear-gradient(135deg, #2f6b4f, #1d4433); } .c2 { background: linear-gradient(135deg, #8a5a2b, #5d3a1a); }
+  .c3 { background: linear-gradient(135deg, #37507a, #22335a); } .c4 { background: linear-gradient(135deg, #7a3750, #521f33); }
+  .c5 { background: linear-gradient(135deg, #5b5b66, #33333d); } .c6 { background: linear-gradient(135deg, #2b7a74, #1a4f4a); }
+  .card-body { padding: 10px 12px 12px; }
+  .card-title { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-meta { color: var(--ink-soft); font-size: 12px; margin-top: 2px; display: flex; justify-content: space-between; }
+  .badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .badge.warn { background: #f6e8dc; color: var(--warn); }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; }
+    .sidebar { grid-row: 2; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+    .logo, .nav-label { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo">media<em>tech</em></div>
+    <a class="nav-item active" href="#">▦ Dashboard</a>
+    <a class="nav-item" href="#">📚 Books <span class="count">128</span></a>
+    <a class="nav-item" href="#">🎬 Media <span class="count">42</span></a>
+    <a class="nav-item" href="#">🗂 Collections <span class="count">9</span></a>
+    <a class="nav-item" href="#">☆ Favorites</a>
+    <div class="nav-label">Collections</div>
+    <a class="nav-item" href="#">Reading 2026</a>
+    <a class="nav-item" href="#">Sci-fi shelf</a>
+    <a class="nav-item" href="#">Documentaries</a>
+    <a class="nav-item" href="#" style="margin-top:auto; color: var(--ink-soft);">⚙ Settings</a>
+  </aside>
+
+  <header class="topbar">
+    <div class="search">🔍 Search title, author, tag… <kbd>⌘K</kbd></div>
+    <button class="btn btn-primary">+ Add item</button>
+    <div class="avatar">DF</div>
+  </header>
+
+  <main>
+    <h1>Books</h1>
+    <p class="subtitle">128 items · 9 collections</p>
+    <div class="toolbar">
+      <button class="chip on">All</button>
+      <button class="chip">Reading</button>
+      <button class="chip">Finished</button>
+      <button class="chip">Want to read</button>
+      <button class="chip">Sort: recently added ↓</button>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="cover c1">The Dispossessed</div><div class="card-body"><div class="card-title">The Dispossessed</div><div class="card-meta"><span>Ursula K. Le Guin</span><span class="badge">Reading</span></div></div></div>
+      <div class="card"><div class="cover c2">Dune</div><div class="card-body"><div class="card-title">Dune</div><div class="card-meta"><span>Frank Herbert</span><span class="badge warn">Want</span></div></div></div>
+      <div class="card"><div class="cover c3">Neuromancer</div><div class="card-body"><div class="card-title">Neuromancer</div><div class="card-meta"><span>William Gibson</span><span class="badge">Finished</span></div></div></div>
+      <div class="card"><div class="cover c4">Solaris</div><div class="card-body"><div class="card-title">Solaris</div><div class="card-meta"><span>Stanisław Lem</span><span class="badge">Finished</span></div></div></div>
+      <div class="card"><div class="cover c5">Foundation</div><div class="card-body"><div class="card-title">Foundation</div><div class="card-meta"><span>Isaac Asimov</span><span class="badge warn">Want</span></div></div></div>
+      <div class="card"><div class="cover c6">Snow Crash</div><div class="card-body"><div class="card-title">Snow Crash</div><div class="card-meta"><span>Neal Stephenson</span><span class="badge">Reading</span></div></div></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
