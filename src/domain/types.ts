@@ -6,8 +6,22 @@
 export const BOOK_TYPES = ["novel", "comic", "manga", "essay", "other"] as const;
 export type BookType = (typeof BOOK_TYPES)[number];
 
+export const BOOK_TYPE_LABELS: Record<BookType, string> = {
+  novel: "Roman",
+  comic: "BD",
+  manga: "Manga",
+  essay: "Essai",
+  other: "Autre",
+};
+
 export const READING_STATUSES = ["to-read", "reading", "read"] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
+
+export const READING_STATUS_LABELS: Record<ReadingStatus, string> = {
+  "to-read": "À lire",
+  reading: "En cours",
+  read: "Lu",
+};
 
 /** Note de 1 à 5 étoiles. */
 export type Rating = 1 | 2 | 3 | 4 | 5;
@@ -18,11 +32,19 @@ export interface Book {
   title: string;
   /** Auteur ou autrice ; chaîne vide si non renseigné. */
   author: string;
+  /** ISBN-10 ou ISBN-13 ; non normalisé. */
+  isbn: string | null;
   type: BookType;
   status: ReadingStatus;
   rating: Rating | null;
   /** Avis personnel, sans mise en forme. */
   review: string | null;
+  /** Description ou résumé libre. */
+  description: string | null;
+  /** Tags libres normalisés (minuscules, sans doublons). */
+  tags: readonly string[];
+  /** Référence de la couverture (URL, chemin ou data URI). */
+  cover: string | null;
   /** Date d'ajout au carnet (AAAA-MM-JJ). */
   addedOn: string;
   /** Date de début de la lecture en cours (AAAA-MM-JJ). */

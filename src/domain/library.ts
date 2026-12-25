@@ -1,4 +1,4 @@
-import { BOOK_TYPES, READING_STATUSES } from "./types.js";
+import { BOOK_TYPE_LABELS, BOOK_TYPES, READING_STATUSES } from "./types.js";
 import type { Book, BookType, Rating, ReadingStatus } from "./types.js";
 
 export function isBookType(value: unknown): value is BookType {
@@ -11,6 +11,73 @@ export function isReadingStatus(value: unknown): value is ReadingStatus {
 
 export function isRating(value: unknown): value is Rating {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+function foldText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/œ/gi, "oe")
+    .replace(/æ/gi, "ae")
+    .toLowerCase();
+}
+
+function searchableText(book: Book): string {
+  const isbn = book.isbn ?? "";
+  const parts = [
+    book.title,
+    book.author,
+    BOOK_TYPE_LABELS[book.type],
+    book.type,
+    isbn,
+    isbn.replace(/[^0-9x]/gi, ""),
+    book.description ?? "",
+    book.tags.join(" "),
+  ];
+  return foldText(parts.join(" ")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** Nettoie un tag : Unicode NFC, espaces réduits, minuscules. */
+export function normalizeTag(tag: string): string {
+  return tag.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Retire les tags vides, fusionne les doublons et conserve l'ordre de première apparition. */
+export function normalizeTags(tags: readonly string[]): string[] {
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of tags) {
+    const tag = normalizeTag(raw);
+    if (tag !== "" && !seen.has(tag)) {
+      seen.add(tag);
+      normalized.push(tag);
+    }
+  }
+  return normalized;
+}
+
+/** Remplace les tags du livre par leur version normalisée. */
+export function setTags(book: Book, tags: readonly string[]): Book {
+  const normalized = normalizeTags(tags);
+  const unchanged =
+    normalized.length === book.tags.length &&
+    normalized.every((tag, index) => tag === book.tags[index]);
+  return unchanged ? book : { ...book, tags: normalized };
+}
+
+/**
+ * Recherche globale : titre, auteur, type, ISBN, description et tags.
+ * Insensible à la casse et aux accents ; tous les mots de la requête doivent apparaître.
+ */
+export function matchesSearch(book: Book, query: string): boolean {
+  const tokens = foldText(query)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token !== "");
+  if (tokens.length === 0) return true;
+  const haystack = searchableText(book);
+  return tokens.every((token) => haystack.includes(token));
 }
 
 /**

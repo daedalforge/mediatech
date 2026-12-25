@@ -10,12 +10,13 @@ Mediatech est un carnet de lecture personnel. Il répond à trois questions simp
 - Qu'est-ce que j'ai déjà lu ?
 - Qu'est-ce que je veux lire ensuite ?
 
-La v1 est volontairement centrée sur les livres et le statut de lecture, pour un usage personnel. L'objectif est la simplicité : une liste, un statut, une fiche. À terme, l'outil pourra s'ouvrir à d'autres médias ou à des usages collectifs, sans jamais alourdir ce parcours de base.
+La v1 est volontairement centrée sur les livres et le statut de lecture, pour un usage personnel. L'objectif reste la simplicité : une vue, un statut, une fiche. À terme, l'outil pourra s'ouvrir à d'autres médias ou à des usages collectifs, sans jamais alourdir ce parcours de base.
 
 ## 2. Principes directeurs
 
 - **Le statut de lecture au centre** : À lire, En cours, Lu. C'est l'information la plus visible et la plus rapide à changer.
-- **Simplicité** : pas de prêts, d'achats, de reventes, de stock ni de tags dans la v1.
+- **Simplicité** : pas de prêts, d'achats, de reventes ni de gestion de stock.
+- **Recherche globale** : un seul champ cherche dans toutes les informations d'un livre, y compris sa description et ses tags.
 - **Sobriété** : une seule vue principale, une fiche, un formulaire. L'interface respire.
 - **Données personnelles** : mono-utilisateur, aucune fonctionnalité sociale.
 
@@ -27,8 +28,12 @@ Un livre est une entrée du carnet :
 
 - **titre** (obligatoire) ;
 - **auteur** (facultatif ; plusieurs auteurs peuvent être saisis dans la même chaîne) ;
+- **ISBN** (facultatif, ISBN-10 ou ISBN-13) ;
 - **type** : Roman, BD, Manga, Essai, Autre ;
 - **statut de lecture** : À lire, En cours, Lu ;
+- **tags** : étiquettes libres (catégorie, genre, envie, etc.) ;
+- **description** : résumé libre, facultatif ;
+- **couverture** : image ou référence d'image, facultative ;
 - **note** : entier de 1 à 5, optionnel ;
 - **avis** : texte libre, optionnel ;
 - **dates** : date d'ajout, date de début de lecture, date de fin de lecture.
@@ -43,6 +48,18 @@ Trois statuts : `to-read` (À lire), `reading` (En cours), `read` (Lu). Le statu
 
 La note est une valeur de 1 à 5 étoiles ou son absence. L'avis est un texte libre. Les deux sont facultatifs et indépendants du statut.
 
+### 3.4 Tags
+
+Les tags sont des étiquettes libres et sans hiérarchie qui précisent la catégorie, le genre, l'humeur ou l'usage : « science-fiction », « classique », « à relire », « coup de cœur »… Ils sont normalisés (Unicode NFC, minuscules, espaces réduits, sans doublons) et sont inclus dans la recherche globale.
+
+### 3.5 Recherche globale
+
+La recherche porte sur tous les champs textuels : titre, auteur, ISBN, type, description et tags. Elle est insensible à la casse et aux accents. Une requête de plusieurs mots exige que chaque mot apparaisse quelque part dans la fiche. Un ISBN est trouvé avec ou sans tirets.
+
+### 3.6 Couverture
+
+La couverture est optionnelle. Elle peut provenir d'une recherche de métadonnées ; lorsqu'elle est absente, l'interface affiche une couverture de repli sobre.
+
 ## 4. Règles métier
 
 1. **Création** : la date d'ajout est la date du jour. Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
@@ -55,6 +72,9 @@ La note est une valeur de 1 à 5 étoiles ou son absence. L'avis est un texte li
 8. **Dates** : chaînes ISO `AAAA-MM-JJ` ; la date du jour est celle du navigateur.
 9. **Suppression** : un livre retiré quitte le carnet ; pas de corbeille ni d'historique dans la v1.
 10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste.
+11. **Tags** : les tags sont normalisés (NFC, minuscules, espaces réduits) et dédupliqués avant enregistrement.
+12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description et tags ; elle est insensible aux accents et à la casse.
+13. **Ajout par recherche** : le formulaire d'ajout propose une interface de recherche par titre, auteur ou ISBN avec préremplissage. La récupération réelle des métadonnées auprès d'un service externe n'est pas encore branchée : la maquette simule la recherche avec un petit catalogue local.
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -65,44 +85,47 @@ La note est une valeur de 1 à 5 étoiles ou son absence. L'avis est un texte li
 
 ## 5. Parcours principaux
 
-1. **Consulter** : voir tous ses livres, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs.
-2. **Chercher** : filtrer par titre ou auteur.
-3. **Ajouter** : créer un livre avec titre, auteur facultatif, type et statut initial.
-4. **Ouvrir une fiche** : consulter les informations, les dates, la note et l'avis.
-5. **Changer de statut** : passer un livre de À lire à En cours puis à Lu, ou revenir en arrière.
-6. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
-7. **Modifier** : corriger le titre, l'auteur ou le type.
-8. **Retirer** : supprimer un livre du carnet après confirmation.
-9. **Réinitialiser la démo** : restaurer les livres de démonstration dans la maquette.
+1. **Consulter** : voir tous ses livres en cartes, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs.
+2. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, le type et les tags.
+3. **Ajouter manuellement** : titre, auteur, ISBN, type, statut initial, tags et description.
+4. **Ajouter par recherche** : chercher un livre par titre, auteur ou ISBN et préremplir le formulaire depuis le résultat choisi.
+5. **Ouvrir une fiche** : couverture, titre, auteur, type, ISBN, description, tags, statut, dates, note et avis.
+6. **Changer de statut** : passer un livre de À lire à En cours puis à Lu, ou revenir en arrière.
+7. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
+8. **Modifier** : corriger le titre, l'auteur, l'ISBN, le type, les tags ou la description.
+9. **Retirer** : supprimer un livre du carnet après confirmation.
+10. **Réinitialiser la démo** : restaurer les livres de démonstration dans la maquette.
 
 ## 6. Écrans attendus
 
-- **Carnet** : en-tête, titre, synthèse, filtres de statut, recherche et liste des livres ; c'est l'unique vue principale.
-- **Fiche d'un livre** : panneau latéral sur desktop, feuille sur mobile : statut, note, avis, dates, actions.
-- **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible.
-- **États vides** : filtrer sans résultat, recherche sans résultat, carnet vide.
+- **Carnet** : en-tête, titre, synthèse, filtres de statut, recherche globale et grille de cartes ; c'est l'unique vue principale. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut et un aperçu des tags.
+- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : couverture, titre, auteur, type, ISBN, description, tags, statut, note, avis, dates et actions.
+- **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible ; en ajout, un bloc de recherche par titre, auteur ou ISBN précède les champs manuels.
+- **États vides** : filtre sans résultat, recherche sans résultat, carnet vide.
 
 ## 7. Hors périmètre de la v1
 
-Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, tags, amendes, réservations, comptes multiples, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales.
+Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, amendes, réservations, comptes multiples, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales, récupération réelle de métadonnées par ISBN.
 
 ## 8. Évolutions possibles
 
-Statut « abandonné », historique des relectures, genres ou tags, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
+Brancher une API de métadonnées (Open Library, Google Books…) pour l'ajout par ISBN et la récupération de descriptions/couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
 
 ## 9. Hypothèses à confirmer
 
 - v1 centrée sur les livres (romans, BD, mangas, essais) ;
 - trois statuts de lecture, sans « abandonné » ;
-- auteur facultatif ;
-- note et avis facultatifs ;
+- auteur, ISBN, tags, description et couverture facultatifs ;
+- tags libres, normalisés en minuscules et sans doublons ;
+- la recherche globale inclut la description et les tags ;
+- l'ajout par ISBN/recherche est une interface de démonstration, sans appel externe pour l'instant ;
 - une seule date de début et de fin (pas d'historique de relecture) ;
 - mono-utilisateur, pas de prêts ni de gestion de stock ;
 - suppression définitive, sans corbeille.
 
 ## 10. Implémentation actuelle
 
-- Types et constantes : `src/domain/types.ts`
-- Règles pures : `src/domain/library.ts`
+- Types, constantes et libellés : `src/domain/types.ts`
+- Règles pures : `src/domain/library.ts` (statuts, note, avis, tags, recherche globale, résumé)
 - Tests : `src/domain/library.test.ts`
 - Maquette de référence : `design/carnet.html`
