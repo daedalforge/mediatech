@@ -1,8 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { buildApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { SqliteBooksRepository } from "./books/repository.js";
+import { todayISOInTimeZone } from "./clock.js";
+import { loadConfig, type AppConfig } from "./config.js";
+import { openDatabase, type SqliteDatabase } from "./db/database.js";
+import { migrate } from "./db/migrations.js";
+import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
 
 async function main(): Promise<void> {
-  let config;
+  let config: AppConfig;
   try {
     config = loadConfig();
   } catch (error) {
@@ -11,7 +17,27 @@ async function main(): Promise<void> {
     return;
   }
 
-  const app = buildApp({ webDist: config.webDist, logger: true });
+  let db: SqliteDatabase;
+  try {
+    db = openDatabase(config.databasePath);
+    migrate(db);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Impossible d'initialiser la base de données.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const app = buildApp({
+    books: new SqliteBooksRepository(db),
+    metadata: createOpenLibraryMetadataProvider(),
+    today: () => todayISOInTimeZone(config.timezone),
+    newId: randomUUID,
+    webDist: config.webDist,
+    logger: true,
+  });
+  app.addHook("onClose", async () => {
+    db.close();
+  });
 
   const shutdown = (): void => {
     void app.close().catch((error: unknown) => {
@@ -27,6 +53,7 @@ async function main(): Promise<void> {
   } catch (error) {
     app.log.error(error);
     process.exitCode = 1;
+    await app.close();
   }
 }
 
