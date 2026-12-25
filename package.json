@@ -8,6 +8,7 @@
     "build": "tsc",
     "dev": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
+    "prepare": "git config core.hooksPath hooks",
     "test": "node --test dist/",
     "start": "node dist/server.js"
   },
