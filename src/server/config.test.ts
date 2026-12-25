@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { loadConfig } from "./config.js";
+
+describe("loadConfig", () => {
+  it("applique des valeurs par défaut sûres", () => {
+    expect(loadConfig({})).toEqual({
+      nodeEnv: "development",
+      host: "0.0.0.0",
+      port: 3000,
+      databasePath: "data/mediatech.db",
+      webDist: "dist/web",
+    });
+  });
+
+  it("lit et convertit les variables fournies", () => {
+    expect(
+      loadConfig({
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: "8080",
+        DATABASE_PATH: "/data/mediatech.db",
+        WEB_DIST: "/srv/web",
+      }),
+    ).toEqual({
+      nodeEnv: "production",
+      host: "127.0.0.1",
+      port: 8080,
+      databasePath: "/data/mediatech.db",
+      webDist: "/srv/web",
+    });
+  });
+
+  it("refuse un port invalide", () => {
+    expect(() => loadConfig({ PORT: "0" })).toThrow(/Configuration invalide/);
+    expect(() => loadConfig({ PORT: "abc" })).toThrow(/Configuration invalide/);
+    expect(() => loadConfig({ PORT: "70000" })).toThrow(/Configuration invalide/);
+  });
+
+  it("refuse un environnement inconnu", () => {
+    expect(() => loadConfig({ NODE_ENV: "staging" })).toThrow(/Configuration invalide/);
+  });
+});

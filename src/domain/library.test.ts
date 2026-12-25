@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 import {
   changeReadingStatus,
   isBookType,
@@ -39,16 +38,13 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 
 describe("normalizeTag / normalizeTags", () => {
   it("nettoie un tag : espaces, NFC et minuscules", () => {
-    assert.equal(normalizeTag("  Science   Fiction "), "science fiction");
-    assert.equal(normalizeTag("E\u0301TE\u0301"), "été");
-    assert.equal(normalizeTag("   "), "");
+    expect(normalizeTag("  Science   Fiction ")).toBe("science fiction");
+    expect(normalizeTag("E\u0301TE\u0301")).toBe("été");
+    expect(normalizeTag("   ")).toBe("");
   });
 
   it("retire les vides, déduplique et conserve l'ordre", () => {
-    assert.deepEqual(
-      normalizeTags([" Science-fiction ", "science-fiction", "Coup de cœur", "", "coup de cœur"]),
-      ["science-fiction", "coup de cœur"],
-    );
+    expect(normalizeTags([" Science-fiction ", "science-fiction", "Coup de cœur", "", "coup de cœur"])).toEqual(["science-fiction", "coup de cœur"]);
   });
 });
 
@@ -56,15 +52,15 @@ describe("setTags", () => {
   it("normalise les tags et conserve le reste du livre", () => {
     const book = makeBook();
     const tagged = setTags(book, [" Science-fiction ", "classique", "science-fiction"]);
-    assert.deepEqual(tagged.tags, ["science-fiction", "classique"]);
-    assert.equal(tagged.title, "Dune");
-    assert.deepEqual(book.tags, []);
+    expect(tagged.tags).toEqual(["science-fiction", "classique"]);
+    expect(tagged.title).toBe("Dune");
+    expect(book.tags).toEqual([]);
   });
 
   it("retourne le même objet si les tags sont identiques après normalisation", () => {
     const book = makeBook({ tags: ["classique"] });
-    assert.equal(setTags(book, ["classique"]), book);
-    assert.equal(setTags(book, [" Classique "]), book);
+    expect(setTags(book, ["classique"])).toBe(book);
+    expect(setTags(book, [" Classique "])).toBe(book);
   });
 });
 
@@ -79,55 +75,55 @@ describe("matchesSearch", () => {
   });
 
   it("cherche dans le titre, l'auteur, le type, l'ISBN, la description et les tags", () => {
-    assert.equal(matchesSearch(book, "peste"), true);
-    assert.equal(matchesSearch(book, "camus"), true);
-    assert.equal(matchesSearch(book, "roman"), true);
-    assert.equal(matchesSearch(book, "9782070360420"), true);
-    assert.equal(matchesSearch(book, "978-2-07-036042-0"), true);
-    assert.equal(matchesSearch(book, "epidemie"), true);
-    assert.equal(matchesSearch(book, "philosophie"), true);
-    assert.equal(matchesSearch(book, "dune"), false);
+    expect(matchesSearch(book, "peste")).toBe(true);
+    expect(matchesSearch(book, "camus")).toBe(true);
+    expect(matchesSearch(book, "roman")).toBe(true);
+    expect(matchesSearch(book, "9782070360420")).toBe(true);
+    expect(matchesSearch(book, "978-2-07-036042-0")).toBe(true);
+    expect(matchesSearch(book, "epidemie")).toBe(true);
+    expect(matchesSearch(book, "philosophie")).toBe(true);
+    expect(matchesSearch(book, "dune")).toBe(false);
   });
 
   it("exige tous les mots et accepte une requête vide", () => {
-    assert.equal(matchesSearch(book, "camus oran"), true);
-    assert.equal(matchesSearch(book, "camus dune"), false);
-    assert.equal(matchesSearch(book, "   "), true);
-    assert.equal(matchesSearch(book, ""), true);
+    expect(matchesSearch(book, "camus oran")).toBe(true);
+    expect(matchesSearch(book, "camus dune")).toBe(false);
+    expect(matchesSearch(book, "   ")).toBe(true);
+    expect(matchesSearch(book, "")).toBe(true);
   });
 });
 
 describe("changeReadingStatus", () => {
   it("retourne le même livre quand le statut ne change pas", () => {
     const book = makeBook();
-    assert.equal(changeReadingStatus(book, "to-read", TODAY), book);
+    expect(changeReadingStatus(book, "to-read", TODAY)).toBe(book);
   });
 
   it("passe de À lire à En cours et date le début", () => {
     const book = makeBook();
     const updated = changeReadingStatus(book, "reading", TODAY);
-    assert.equal(updated.status, "reading");
-    assert.equal(updated.startedOn, TODAY);
-    assert.equal(updated.finishedOn, null);
-    assert.equal(updated.addedOn, "2024-02-14");
-    assert.equal(book.status, "to-read");
-    assert.equal(book.startedOn, null);
+    expect(updated.status).toBe("reading");
+    expect(updated.startedOn).toBe(TODAY);
+    expect(updated.finishedOn).toBe(null);
+    expect(updated.addedOn).toBe("2024-02-14");
+    expect(book.status).toBe("to-read");
+    expect(book.startedOn).toBe(null);
   });
 
   it("passe de En cours à Lu en conservant la date de début", () => {
     const book = makeBook({ status: "reading", startedOn: "2026-12-01" });
     const updated = changeReadingStatus(book, "read", TODAY);
-    assert.equal(updated.status, "read");
-    assert.equal(updated.startedOn, "2026-12-01");
-    assert.equal(updated.finishedOn, TODAY);
+    expect(updated.status).toBe("read");
+    expect(updated.startedOn).toBe("2026-12-01");
+    expect(updated.finishedOn).toBe(TODAY);
   });
 
   it("passe directement de À lire à Lu avec seulement une date de fin", () => {
     const book = makeBook();
     const updated = changeReadingStatus(book, "read", TODAY);
-    assert.equal(updated.status, "read");
-    assert.equal(updated.startedOn, null);
-    assert.equal(updated.finishedOn, TODAY);
+    expect(updated.status).toBe("read");
+    expect(updated.startedOn).toBe(null);
+    expect(updated.finishedOn).toBe(TODAY);
   });
 
   it("démarre une relecture en repassant un livre Lu en En cours", () => {
@@ -139,19 +135,19 @@ describe("changeReadingStatus", () => {
       review: "Relu avec plaisir.",
     });
     const updated = changeReadingStatus(book, "reading", TODAY);
-    assert.equal(updated.status, "reading");
-    assert.equal(updated.startedOn, TODAY);
-    assert.equal(updated.finishedOn, null);
-    assert.equal(updated.rating, 5);
-    assert.equal(updated.review, "Relu avec plaisir.");
+    expect(updated.status).toBe("reading");
+    expect(updated.startedOn).toBe(TODAY);
+    expect(updated.finishedOn).toBe(null);
+    expect(updated.rating).toBe(5);
+    expect(updated.review).toBe("Relu avec plaisir.");
   });
 
   it("efface les dates en repassant à À lire", () => {
     const reading = makeBook({ status: "reading", startedOn: "2026-12-01" });
     const back = changeReadingStatus(reading, "to-read", TODAY);
-    assert.equal(back.status, "to-read");
-    assert.equal(back.startedOn, null);
-    assert.equal(back.finishedOn, null);
+    expect(back.status).toBe("to-read");
+    expect(back.startedOn).toBe(null);
+    expect(back.finishedOn).toBe(null);
 
     const read = makeBook({
       status: "read",
@@ -159,42 +155,42 @@ describe("changeReadingStatus", () => {
       finishedOn: "2026-12-10",
     });
     const reread = changeReadingStatus(read, "to-read", TODAY);
-    assert.equal(reread.startedOn, null);
-    assert.equal(reread.finishedOn, null);
+    expect(reread.startedOn).toBe(null);
+    expect(reread.finishedOn).toBe(null);
   });
 
   it("conserve la note et l'avis lors d'un changement de statut", () => {
     const book = makeBook({ rating: 4, review: "Une lecture marquante." });
     const updated = changeReadingStatus(book, "reading", TODAY);
-    assert.equal(updated.rating, 4);
-    assert.equal(updated.review, "Une lecture marquante.");
+    expect(updated.rating).toBe(4);
+    expect(updated.review).toBe("Une lecture marquante.");
   });
 });
 
 describe("garde-fous de type", () => {
   it("valide les types de livres", () => {
-    assert.equal(isBookType("novel"), true);
-    assert.equal(isBookType("comic"), true);
-    assert.equal(isBookType("manga"), true);
-    assert.equal(isBookType("essay"), true);
-    assert.equal(isBookType("other"), true);
-    assert.equal(isBookType("film"), false);
-    assert.equal(isBookType(42), false);
-    assert.equal(isBookType(null), false);
+    expect(isBookType("novel")).toBe(true);
+    expect(isBookType("comic")).toBe(true);
+    expect(isBookType("manga")).toBe(true);
+    expect(isBookType("essay")).toBe(true);
+    expect(isBookType("other")).toBe(true);
+    expect(isBookType("film")).toBe(false);
+    expect(isBookType(42)).toBe(false);
+    expect(isBookType(null)).toBe(false);
   });
 
   it("valide les statuts de lecture", () => {
-    assert.equal(isReadingStatus("to-read"), true);
-    assert.equal(isReadingStatus("reading"), true);
-    assert.equal(isReadingStatus("read"), true);
-    assert.equal(isReadingStatus("finished"), false);
-    assert.equal(isReadingStatus(2), false);
+    expect(isReadingStatus("to-read")).toBe(true);
+    expect(isReadingStatus("reading")).toBe(true);
+    expect(isReadingStatus("read")).toBe(true);
+    expect(isReadingStatus("finished")).toBe(false);
+    expect(isReadingStatus(2)).toBe(false);
   });
 
   it("valide les notes de 1 à 5", () => {
-    for (const value of [1, 2, 3, 4, 5]) assert.equal(isRating(value), true);
+    for (const value of [1, 2, 3, 4, 5]) expect(isRating(value)).toBe(true);
     for (const value of [0, 6, 3.5, -1, "4", null, undefined, Number.NaN]) {
-      assert.equal(isRating(value), false);
+      expect(isRating(value)).toBe(false);
     }
   });
 });
@@ -203,14 +199,14 @@ describe("setRating", () => {
   it("pose une note et l'efface avec null", () => {
     const book = makeBook();
     const rated = setRating(book, 4);
-    assert.equal(rated.rating, 4);
-    assert.equal(book.rating, null);
-    assert.equal(setRating(rated, null).rating, null);
+    expect(rated.rating).toBe(4);
+    expect(book.rating).toBe(null);
+    expect(setRating(rated, null).rating).toBe(null);
   });
 
   it("retourne le même objet si la note est inchangée", () => {
     const book = makeBook({ rating: 3 });
-    assert.equal(setRating(book, 3), book);
+    expect(setRating(book, 3)).toBe(book);
   });
 });
 
@@ -218,15 +214,15 @@ describe("setReview", () => {
   it("nettoie, enregistre et efface un avis", () => {
     const book = makeBook();
     const reviewed = setReview(book, "  Un très bon livre.  ");
-    assert.equal(reviewed.review, "Un très bon livre.");
-    assert.equal(book.review, null);
-    assert.equal(setReview(reviewed, "   ").review, null);
-    assert.equal(setReview(reviewed, null).review, null);
+    expect(reviewed.review).toBe("Un très bon livre.");
+    expect(book.review).toBe(null);
+    expect(setReview(reviewed, "   ").review).toBe(null);
+    expect(setReview(reviewed, null).review).toBe(null);
   });
 
   it("retourne le même objet si l'avis est inchangé", () => {
     const book = makeBook({ review: "Bien" });
-    assert.equal(setReview(book, " Bien "), book);
+    expect(setReview(book, " Bien ")).toBe(book);
   });
 });
 
@@ -238,10 +234,10 @@ describe("readingSummary", () => {
       makeBook({ id: "b3", status: "read" }),
       makeBook({ id: "b4", status: "to-read" }),
     ];
-    assert.deepEqual(readingSummary(books), { total: 4, toRead: 1, reading: 1, read: 2 });
+    expect(readingSummary(books)).toEqual({ total: 4, toRead: 1, reading: 1, read: 2 });
   });
 
   it("retourne des zéros pour une liste vide", () => {
-    assert.deepEqual(readingSummary([]), { total: 0, toRead: 0, reading: 0, read: 0 });
+    expect(readingSummary([])).toEqual({ total: 0, toRead: 0, reading: 0, read: 0 });
   });
 });
