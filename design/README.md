@@ -12,7 +12,8 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 
 ## Ce que couvre la maquette
 
-- **Une seule vue** : en-tête, titre, synthèse dynamique, onglets de statut (Tous, À lire, En cours, Lus) avec compteurs, recherche par titre ou auteur et liste de livres ;
+- **Une seule vue** : en-tête, titre, synthèse dynamique, onglets de statut (Tous, À lire, En cours, Lus) avec compteurs, recherche par titre ou auteur et grille de cartes ;
+- **Cartes** : chaque livre a sa carte (couverture procédurale, titre, auteur, type et statut), entièrement cliquable au clavier ; la grille passe de 4 à 3 puis 2 colonnes selon la largeur ;
 - **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : statut à trois options, note de 1 à 5, avis, dates et actions ;
 - **Formulaire d'ajout / de modification** : titre obligatoire, auteur facultatif, type (Roman, BD, Manga, Essai, Autre) et statut initial ; validation accessible ;
 - **Actions** : ajouter, modifier, changer de statut, noter, effacer la note, écrire un avis, retirer un livre, rechercher, filtrer, réinitialiser la démo ;
@@ -25,10 +26,10 @@ La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**.
 
 - **Calme et éditoriale** : fond papier clair `#F6F5F1`, surface blanche, encre `#1D1F1B`, une seule couleur d'accent bleu encre `#2F4A63` ; les statuts sont des touches discrètes (neutre pour À lire, ambre pour En cours, vert pour Lu), toujours accompagnées d'une icône et d'un libellé.
 - **Typographie** : Instrument Serif pour le titre de page, les titres de livres et les grands nombres ; Instrument Sans pour l'interface et les formulaires. Deux familles seulement.
-- **Couvertures procédurales** : chaque livre reçoit une petite couverture générée en CSS (palette sourde, initiale en serif), sans image externe.
+- **Couvertures procédurales** : chaque livre reçoit une couverture de carte générée en CSS (palette sourde, initiale en serif), sans image externe.
 - **Mise en page** : colonne centrale d'environ 1000 px, beaucoup de blanc, hairlines discrètes, aucune ombre lourde, aucun verre, aucun dégradé, aucune forme décorative.
 - **Mouvement** : transitions discrètes (ouverture de la fiche, dialogues, retours visuels), neutralisées par `prefers-reduced-motion`.
-- **Responsive** : liste et filtres lisibles de 320 px à 1440 px ; fiche plein écran et dialogue adapté sur mobile.
+- **Responsive** : grille de cartes et filtres lisibles de 320 px à 1440 px ; fiche plein écran et dialogue adapté sur mobile.
 - **Accessibilité** : lien d'évitement, hiérarchie de titres, onglets et panneaux ARIA, labels explicites, focus visible, dialogues avec focus piégé et fermeture par Échap, retours au focus, annonces `aria-live`.
 
 ## Ce qui a été abandonné
