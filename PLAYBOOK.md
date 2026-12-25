@@ -39,6 +39,7 @@ Tests run against `dist/`, so `npm run build` must succeed before `npm test` is 
 9. Keep functions small and single-purpose; split a function as soon as it grows beyond one responsibility.
 10. Behavior changes must update docs (PLAYBOOK.md, comments where helpful) in the same PR.
 11. All API errors use a consistent JSON shape (`{ error: string }` with an appropriate status code); never leak stack traces or internal details to clients.
+12. Components must be reused globally across all views. Build a component once in a shared module (`src/` for server-side rendering helpers, `public/` shared assets for client views) and import it everywhere it's needed. Never redevelop the same component per view; if two views need the same UI/logic, extract it to the shared layer.
 
 ## Git workflow
 

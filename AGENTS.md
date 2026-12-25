@@ -7,5 +7,6 @@ Personal library manager: catalog books, media, and collections in one place.
 Quick reminders (details in PLAYBOOK.md):
 
 - Every task requires a GitHub issue first; all work happens on a branch (never push to `main`), pushed and opened as a PR; branch names include the issue number, PRs use `Closes #N`
+- Build components once, globally — reuse shared components across all views, never redevelop per view
 - Conventional commits; never commit secrets
 - After any code change: `npm run typecheck` and `npm run build`; never weaken compiler flags
