@@ -1,0 +1,193 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+async function clearLibrary(request: APIRequestContext): Promise<void> {
+  const response = await request.get("/api/books");
+  expect(response.ok()).toBeTruthy();
+  const books = (await response.json()) as Array<{ id: string }>;
+  for (const book of books) {
+    const deletion = await request.delete(`/api/books/${book.id}`);
+    expect(deletion.ok()).toBeTruthy();
+  }
+}
+
+async function seedBook(request: APIRequestContext, payload: Record<string, unknown>): Promise<string> {
+  const response = await request.post("/api/books", { data: payload });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { id: string }).id;
+}
+
+async function openAddDialog(page: Page) {
+  await page.getByRole("button", { name: "Ajouter un livre" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ajouter un livre" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test.beforeEach(async ({ request }) => {
+  await clearLibrary(request);
+});
+
+test("parcours complet : ajout, recherche, fiche, statut, note, avis, modification, retrait", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
+
+  const dialog = await openAddDialog(page);
+  await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Le titre est obligatoire.");
+  await dialog.getByLabel("Titre", { exact: true }).fill("La Peste");
+  await dialog.getByLabel("Auteur", { exact: true }).fill("Albert Camus");
+  await dialog.getByLabel("ISBN", { exact: true }).fill("9782070360420");
+  await dialog.getByLabel("Tags", { exact: true }).fill("classique, philosophie");
+  await dialog.getByLabel("Description", { exact: true }).fill("Une épidémie à Oran.");
+  await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+  await expect(page.getByText("1 livre · 0 en cours · 0 lu")).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: /Rechercher dans tout le carnet/ });
+  await search.fill("épidémie");
+  await expect(page.getByText(/1 résultat pour/)).toBeVisible();
+  await page.getByRole("button", { name: "Effacer la recherche" }).click();
+  await expect(search).toHaveValue("");
+
+  await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+  const panel = page.getByRole("dialog", { name: "La Peste" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("Une épidémie à Oran.")).toBeVisible();
+
+  await panel.locator("label[for='ps-reading']").click();
+  await expect(panel.getByText("Commencé le")).toBeVisible();
+  await expect(panel.locator("#ps-reading")).toBeChecked();
+
+  await panel.locator("label[for='rating-4']").click();
+  await expect(panel.getByText("4 sur 5")).toBeVisible();
+
+  await panel.getByLabel("Mon avis").fill("Un livre marquant.");
+  await panel.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(panel.getByText("Avis enregistré.")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Modifier" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Modifier le livre" });
+  await expect(editDialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
+  await expect(editDialog.getByRole("searchbox")).toHaveCount(0);
+  await editDialog.getByLabel("Titre", { exact: true }).fill("La Peste (relu)");
+  await editDialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(editDialog).toBeHidden();
+
+  const renamedPanel = page.getByRole("dialog", { name: "La Peste (relu)" });
+  await expect(renamedPanel).toBeVisible();
+  await expect(renamedPanel.getByRole("heading", { name: "La Peste (relu)" })).toBeVisible();
+
+  await renamedPanel.getByRole("button", { name: "Retirer de la bibliothèque" }).click();
+  const confirm = page.getByRole("dialog", { name: /Retirer/ });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Retirer le livre" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
+});
+
+test("ajoute un livre par ISBN via la recherche de métadonnées", async ({ page }) => {
+  const metadata = {
+    title: "1984",
+    author: "George Orwell",
+    isbn: "9782070368228",
+    type: "novel",
+    description: "Un monde surveillé par Big Brother.",
+    tags: ["science-fiction", "dystopie"],
+    cover: null,
+  };
+  let searchedIsbn = "";
+  await page.route("**/api/metadata/search**", async (route) => {
+    searchedIsbn = new URL(route.request().url()).searchParams.get("q") ?? "";
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([metadata]) });
+  });
+
+  await page.goto("/");
+  const dialog = await openAddDialog(page);
+  await dialog.getByLabel("Titre, auteur ou ISBN", { exact: true }).fill("9782070368228");
+  await dialog.getByRole("button", { name: "Rechercher" }).click();
+  const result = dialog.getByRole("button", { name: /Préremplir le formulaire avec 1984/ });
+  await expect(result).toBeVisible();
+  await result.click();
+
+  expect(searchedIsbn).toBe("9782070368228");
+  await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("1984");
+  await expect(dialog.getByLabel("Auteur", { exact: true })).toHaveValue("George Orwell");
+  await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
+  await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("science-fiction, dystopie");
+  await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue("Un monde surveillé par Big Brother.");
+  await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
+  await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
+});
+
+test("filtres et recherche affichent leurs états vides", async ({ page, request }) => {
+  await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
+  await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+  await page.getByRole("tab", { name: /En cours/ }).click();
+  await expect(page.getByRole("heading", { name: "Aucune lecture en cours." })).toBeVisible();
+  await page.getByRole("button", { name: "Voir tous les livres" }).click();
+  await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: /Rechercher dans tout le carnet/ }).fill("introuvable");
+  await expect(page.getByRole("heading", { name: "Aucun livre ne correspond à votre recherche." })).toBeVisible();
+  await page.getByRole("button", { name: "Effacer la recherche" }).first().click();
+  await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+});
+
+test("le clavier pilote les onglets et Échap ferme la fiche", async ({ page, request }) => {
+  await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
+  await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+  const allTab = page.getByRole("tab", { name: /Tous/ });
+  await allTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /À lire/ })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+  await expect(page.getByRole("dialog", { name: "La Peste" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "La Peste" })).toBeHidden();
+});
+
+test("accessibilité automatisée de l'accueil et du formulaire d'ajout", async ({ page, request }) => {
+  await seedBook(request, {
+    title: "Dune",
+    author: "Frank Herbert",
+    status: "read",
+    tags: ["science-fiction"],
+    description: "Sur Arrakis.",
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+  const homeResults = await new AxeBuilder({ page }).analyze();
+  expect(homeResults.violations).toEqual([]);
+
+  const dialog = await openAddDialog(page);
+  const dialogResults = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+  expect(dialogResults.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Fermer" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("le carnet reste utilisable sur mobile sans débordement horizontal", async ({ page, request }) => {
+  await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+  const overflow = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+  expect(overflow).toBe(0);
+  const dialog = await openAddDialog(page);
+  await expect(dialog.getByLabel("Titre, auteur ou ISBN", { exact: true })).toBeVisible();
+  const dialogOverflow = await page.evaluate("(() => { const element = document.querySelector('dialog[open]'); return element ? element.scrollWidth - element.clientWidth : 0; })()");
+  expect(dialogOverflow).toBe(0);
+});

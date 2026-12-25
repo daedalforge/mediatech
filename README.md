@@ -23,7 +23,7 @@ Les prêts, achats, reventes et emplacements ne font plus partie du périmètre.
 
 ## Design
 
-La direction retenue est un carnet de lecture calme et sobre : [design/carnet.html](design/carnet.html). La maquette montre désormais de vraies couvertures, des tags, une recherche globale et un ajout par recherche (titre, auteur ou ISBN, simulé localement). L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
+La direction retenue est un carnet de lecture calme et sobre. Elle est désormais implémentée dans l'application React (`src/web/`) : cartes, vraies couvertures, tags, recherche globale, fiche et ajout par recherche. La maquette autonome [design/carnet.html](design/carnet.html) reste la référence visuelle ; sa recherche de métadonnées est simulée localement. L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
 
 ## État du projet
 
@@ -32,7 +32,8 @@ La direction retenue est un carnet de lecture calme et sobre : [design/carnet.ht
 - [x] CI GitHub Actions
 - [x] Maquette sobre et interactive du carnet de lecture
 - [x] Socle applicatif TypeScript (React/Vite, Fastify, SQLite, tests)
-- [ ] API livres, interface complète et déploiement
+- [x] API livres, interface React, recherche de métadonnées et tests E2E
+- [ ] Déploiement automatisé et environnement de production
 
 ## Stack actuelle
 
@@ -62,8 +63,10 @@ npm run build           # construit le front et le serveur vers dist/
 npm start               # sert le build de production
 npm test                # tests domaine, serveur et composants (Vitest)
 npm run test:coverage   # tests avec couverture
-npm run test:e2e        # tests navigateur Playwright
+npm run test:e2e        # tests navigateur Playwright (npx playwright install chromium au préalable)
 ```
+
+Documentation utile : [règles métier](docs/BUSINESS.md), [API HTTP](docs/API.md), [design](design/README.md) et [workflow](PLAYBOOK.md).
 
 ## Contribuer
 

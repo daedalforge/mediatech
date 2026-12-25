@@ -1,6 +1,6 @@
 # Design — Mediatech
 
-La direction retenue est **Carnet** : un carnet de lecture personnel, simple et sobre. Le périmètre métier (livres, statut À lire / En cours / Lu, note et avis, tags, recherche globale) est décrit dans [docs/BUSINESS.md](../docs/BUSINESS.md).
+La direction retenue est **Carnet** : un carnet de lecture personnel, simple et sobre. Le périmètre métier (livres, statut À lire / En cours / Lu, note et avis, tags, recherche globale) est décrit dans [docs/BUSINESS.md](../docs/BUSINESS.md). La direction est désormais implémentée dans l'application React (`src/web/`) ; cette maquette autonome reste la référence visuelle.
 
 ## Ouvrir
 
@@ -57,4 +57,4 @@ Polices de la maquette actuelle : Instrument Serif et Instrument Sans. Elles son
 
 ## Suite
 
-`carnet.html` est un artefact de conception, pas le code de production. Une fois la direction validée, l'implémentation (stack, design system partagé, persistance, tests, branchement d'une API de métadonnées pour l'ajout par ISBN) fera l'objet d'une nouvelle issue.
+`carnet.html` reste un artefact de conception autonome, pas le code de production. L'application réelle (React/Vite, Fastify, SQLite, recherche Open Library, tests) vit dans `src/` ; les évolutions produit (déploiement, sécurité, nouveaux fournisseurs de métadonnées) suivent le workflow du dépôt.

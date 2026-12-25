@@ -8,5 +8,5 @@ test("le healthcheck répond", async ({ request }) => {
 
 test("le front se charge", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Mediatech" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mes livres" })).toBeVisible();
 });
