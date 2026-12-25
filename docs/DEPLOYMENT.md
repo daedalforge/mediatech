@@ -1,0 +1,118 @@
+# Déploiement production
+
+L'application est conçue pour tourner sur **un seul processus Node** : Fastify sert l'API et le build React, SQLite vit sur un volume persistant. Le déploiement cible est **Fly.io**, avec un workflow GitHub Actions automatique après chaque CI verte sur `main`.
+
+> **État actuel :** le code et le workflow sont prêts, mais aucune application Fly n'est provisionnée depuis ce dépôt. Il faut créer le compte/app/volume, poser les secrets GitHub puis activer le déploiement (étapes ci-dessous). Tant que `FLY_DEPLOY_ENABLED` n'est pas à `true`, le job de déploiement est ignoré et la CI reste verte.
+
+## Architecture de production
+
+- image Docker multi-étapes (`Dockerfile`) : build React + serveur TypeScript, puis image d'exécution sans outils de build ;
+- une seule Machine Fly (`shared-cpu-1x`, 512 Mo) dans la région `fra` (Francfort), avec `--ha=false` ;
+- volume Fly `mediatech_data` monté sur `/data` ; base SQLite `/data/mediatech.db`, migrations appliquées au démarrage ;
+- le conteneur démarre en root uniquement pour corriger les droits du volume, puis s'exécute avec l'utilisateur `node` ;
+- healthcheck Fly et Docker sur `/api/health`, qui reste public ;
+- HTTPS forcé, aucune autre exposition réseau ;
+- sauvegardes automatiques quotidiennes du volume par Fly (rétention configurée à 14 jours, 10 Go de snapshots couverts par le plan Free).
+
+## Choisir le fournisseur
+
+| Option | Coût indicatif (décembre 2026) | Tenue d'une app SQLite | Remarques |
+| --- | --- | --- | --- |
+| **Fly.io, plan Free** | 5 $/mois de crédit d'usage avec carte ; ~4,40 $/mois pour cette app à Francfort (machine 512 Mo + volume 1 Go, hors trafic/snapshots) | Oui, volume persistant | Recommandé ici. Sans carte : 1 $ de crédit unique (7 jours) et machines arrêtées après 5 min, inutilisable en production. |
+| Railway, plan Hobby | ~5 $/mois incluant un crédit d'usage | Oui, volume inclus | Alternative simple si un compte Railway est déjà ouvert ; vérifier les tarifs. |
+| Render, web service gratuit | 0 $ | Non : pas de disque persistant et mise en veille | À éviter pour cette app ; il faut un service payant + disque. |
+| VPS (Hetzner, OVH…) | ~4–6 €/mois | Oui, mais à administrer | Docker + sauvegardes + TLS à gérer ; pas d'automatisation GitHub fournie. |
+
+Les prix évoluent : vérifier le [calculateur Fly](https://fly.io/calculator) et la [page tarifs](https://docs.fly.io/about/pricing.md).
+
+## Mise en service (bootstrap unique)
+
+Prérequis : un compte Fly.io avec une carte (plan Free), [flyctl](https://fly.io/docs/flyctl/install/), et `gh` authentifié sur le dépôt GitHub.
+
+```bash
+# 1. Créer l'application et son volume, région Francfort (fra)
+fly apps create mediatech-daedalforge
+fly volumes create mediatech_data --region fra --size 1 --app mediatech-daedalforge
+
+# 2. Optionnel mais fortement recommandé : protéger l'accès (Basic Auth)
+fly secrets set APP_USERNAME=mediatech APP_PASSWORD='un-mot-de-passe-solide' --app mediatech-daedalforge
+
+# 3. Créer un jeton de déploiement limité à cette app (validité 1 an ici)
+fly tokens create deploy --app mediatech-daedalforge --expiry 8760h
+```
+
+Copier le jeton complet affiché (il commence par `FlyV1 `), puis :
+
+```bash
+gh secret set FLY_API_TOKEN --repo daedalforge/mediatech
+# coller le jeton au prompt, sans le mettre dans l'historique du shell
+
+gh variable set FLY_DEPLOY_ENABLED --repo daedalforge/mediatech --body true
+```
+
+Si l'application porte un autre nom ou une autre URL, créer le volume avec ce nom puis définir aussi :
+
+```bash
+gh variable set FLY_APP_NAME --repo daedalforge/mediatech --body 'mon-nom-fly'
+gh variable set FLY_APP_URL --repo daedalforge/mediatech --body 'https://mon-nom-fly.fly.dev'
+```
+
+Adapter `fly.toml` (`app`, `primary_region`, `[mounts] source`) et le nom dans les commandes ci-dessus. Le nom `mediatech-daedalforge` est un choix par défaut, pas une réservation de disponibilité.
+
+### Activer le déploiement
+
+1. Vérifier que `FLY_API_TOKEN` et `FLY_DEPLOY_ENABLED` sont bien définis.
+2. Ouvrir une PR ou pousser sur `main`. La CI (types, tests, couverture, E2E, image Docker) doit réussir.
+3. Le workflow **Deploy production** se déclenche après le succès de la CI sur `main` (`workflow_run`). Il construit et déploie avec `flyctl deploy --remote-only --ha=false`, puis teste `GET /api/health` sur l'URL publique.
+
+Pour déclencher un déploiement manuel après l'activation :
+
+```bash
+gh workflow run 'Deploy production' --repo daedalforge/mediatech
+gh run list --repo daedalforge/mediatech --workflow 'Deploy production'
+```
+
+Le workflow peut être limité par une protection d'environnement GitHub (`production`) ou par la variable `FLY_DEPLOY_ENABLED`.
+
+## Accès protégé
+
+Sans `APP_PASSWORD`, l'application est **publique**. En production, poser un secret Fly :
+
+```bash
+fly secrets set APP_USERNAME=mediatech APP_PASSWORD='au-moins-8-caracteres' --app mediatech-daedalforge
+fly secrets list --app mediatech-daedalforge
+```
+
+- Toutes les routes, statique et API, demandent un Basic Auth lorsque `APP_PASSWORD` est défini ; `/api/health` reste public pour les healthchecks.
+- Le nom d'utilisateur vaut `mediatech` par défaut ; surchargeable avec `APP_USERNAME`. Le mot de passe doit faire au moins 8 caractères. Utiliser un mot de passe long et unique (gestionnaire de mots de passe).
+- Les échecs renvoient `401 { "error": "Authentification requise." }` avec le challenge `WWW-Authenticate`. Le navigateur affiche sa boîte de dialogue et mémorise les identifiants pour l'origine.
+- Les secrets Fly ne sont pas versionnés et ne doivent jamais être commités. Le jeton Fly est stocké uniquement comme secret GitHub, limité à l'app.
+
+## Exploitation
+
+```bash
+fly status --app mediatech-daedalforge
+fly logs --app mediatech-daedalforge
+fly ssh console --app mediatech-daedalforge
+fly volumes snapshots list --app mediatech-daedalforge
+```
+
+- **Sauvegardes** : snapshots automatiques Fly (rétention 14 jours). Restaurer un snapshot remplace le volume ; à faire avec précaution, idéalement en créant d'abord un volume de restauration (voir la [documentation Fly](https://docs.fly.io/volumes/snapshots.md)).
+- **Déploiements** : une seule Machine, donc une courte interruption pendant le redémarrage. `auto_stop_machines` est désactivé pour éviter les démarrages à froid et rester dans un usage prévisible.
+- **Rollback applicatif** : revenir à un commit antérieur par PR et laisser la CI redéployer. Les migrations SQLite sont additives ; ne pas rétrograder une base sans sauvegarde.
+- **Migrations** : les migrations de `src/server/db/migrations.ts` sont appliquées automatiquement au démarrage ; sauvegarder le volume avant de déployer une migration importante.
+
+## Vérifier localement
+
+```bash
+npm ci
+npm run typecheck && npm run build
+npm run test:coverage
+npm run test:e2e
+npm run start            # http://127.0.0.1:3000
+
+docker build -t mediatech .
+docker run --rm -p 3000:3000 -v mediatech_data:/data mediatech
+```
+
+Le build local et la CI produisent le même type d'image. La CI construit l'image et teste le conteneur (healthcheck, création et lecture d'un livre via l'API).

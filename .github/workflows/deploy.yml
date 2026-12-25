@@ -1,0 +1,57 @@
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Fly.io
+    if: |
+      vars.FLY_DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.FLY_APP_URL || 'https://mediatech-daedalforge.fly.dev' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP_NAME: ${{ vars.FLY_APP_NAME || 'mediatech-daedalforge' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FLY_API_TOKEN:-}" ]; then
+            echo "Secret FLY_API_TOKEN manquant." >&2
+            exit 1
+          fi
+          flyctl deploy --remote-only --ha=false --app "$FLY_APP_NAME"
+      - name: Smoke test production
+        env:
+          APP_URL: ${{ vars.FLY_APP_URL || 'https://mediatech-daedalforge.fly.dev' }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 "$APP_URL/api/health" >/dev/null; then
+              curl -fsS --max-time 5 "$APP_URL/api/health"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Healthcheck production indisponible." >&2
+          exit 1

@@ -1,0 +1,15 @@
+.git
+.github
+.dockerignore
+.env
+.env.*
+node_modules
+dist
+data
+coverage
+test-results
+playwright-report
+design
+docs
+e2e
+*.log

@@ -2,9 +2,13 @@
 
 L'API est servie par Fastify sous `/api`. En production, le même serveur sert aussi l'interface React compilée.
 
+## Accès protégé (optionnel)
+
+Si la variable d'environnement `APP_PASSWORD` est définie (8 caractères minimum), toutes les routes — API et fichiers statiques — exigent un HTTP Basic Auth, avec `APP_USERNAME` comme utilisateur (défaut : `mediatech`). Seul `/api/health` reste public pour les healthchecks. Une requête non authentifiée reçoit `401` avec `WWW-Authenticate` et `{ "error": "Authentification requise." }`. Sans `APP_PASSWORD`, l'accès reste public (par défaut en développement et en CI). Voir [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## Format des erreurs
 
-Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `404` (livre ou route introuvable), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
+Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (authentification requise quand elle est activée), `404` (livre ou route introuvable), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
 
 ## Livre
 

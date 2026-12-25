@@ -33,7 +33,8 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Maquette sobre et interactive du carnet de lecture
 - [x] Socle applicatif TypeScript (React/Vite, Fastify, SQLite, tests)
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
-- [ ] Déploiement automatisé et environnement de production
+- [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
+- [ ] Activation de la production Fly.io (compte, volume et secrets à fournir)
 
 ## Stack actuelle
 
@@ -41,7 +42,8 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - **Front** : React 19 + Vite + TypeScript (SPA).
 - **Back** : Fastify 5 + TypeScript. En production, le même serveur sert le front compilé et l'API JSON.
 - **Base** : SQLite locale (`better-sqlite3`), fichier persistant.
-- **Tests** : Vitest + Testing Library (domaine, API, composants) et Playwright (E2E).
+- **Tests** : Vitest + Testing Library (domaine, API, composants), Playwright (E2E) et axe-core ; l'image Docker est construite et testée en CI.
+- **Accès** : public par défaut ; Basic Auth optionnel en production via `APP_PASSWORD`.
 
 ```
 src/domain/   règles métier pures et testables
@@ -51,6 +53,8 @@ src/test/     configuration de test partagée
 e2e/          tests de bout en bout Playwright
 docs/         compréhension du métier
 design/       maquette du carnet et archives de design
+Dockerfile    image de production
+fly.toml      configuration Fly.io
 ```
 
 ## Commandes
@@ -66,7 +70,13 @@ npm run test:coverage   # tests avec couverture
 npm run test:e2e        # tests navigateur Playwright (npx playwright install chromium au préalable)
 ```
 
-Documentation utile : [règles métier](docs/BUSINESS.md), [API HTTP](docs/API.md), [design](design/README.md) et [workflow](PLAYBOOK.md).
+Documentation utile : [règles métier](docs/BUSINESS.md), [API HTTP](docs/API.md), [déploiement](docs/DEPLOYMENT.md), [design](design/README.md) et [workflow](PLAYBOOK.md).
+
+## Déploiement
+
+Le déploiement cible est **Fly.io** : une seule Machine Node, un volume SQLite, image Docker, région `fra`. La CI vérifie les types, les tests, la couverture, les E2E et l'image. Après une CI verte sur `main`, le workflow `Deploy production` déploie si la variable de dépôt `FLY_DEPLOY_ENABLED` vaut `true`. Les étapes de bootstrap (application, volume, jeton, mot de passe) et les coûts sont détaillés dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+> La production n'est pas provisionnée par ce dépôt : le compte Fly, les secrets et l'activation de la variable restent à faire. Sans `APP_PASSWORD`, l'URL de production serait publique.
 
 ## Contribuer
 

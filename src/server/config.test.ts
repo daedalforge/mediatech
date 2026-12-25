@@ -10,6 +10,7 @@ describe("loadConfig", () => {
       databasePath: "data/mediatech.db",
       webDist: "dist/web",
       timezone: "Europe/Paris",
+      auth: null,
     });
   });
 
@@ -30,6 +31,7 @@ describe("loadConfig", () => {
       databasePath: "/data/mediatech.db",
       webDist: "/srv/web",
       timezone: "America/New_York",
+      auth: null,
     });
   });
 
@@ -45,5 +47,15 @@ describe("loadConfig", () => {
 
   it("refuse un fuseau horaire inconnu", () => {
     expect(() => loadConfig({ APP_TIMEZONE: "Mars/Olympus" })).toThrow(/Configuration invalide/);
+  });
+
+  it("active l'authentification quand un mot de passe est fourni", () => {
+    expect(loadConfig({ APP_USERNAME: "moi", APP_PASSWORD: "secret123" }).auth).toEqual({
+      username: "moi",
+      password: "secret123",
+    });
+    expect(loadConfig({ APP_USERNAME: "  moi  ", APP_PASSWORD: "secret123" }).auth?.username).toBe("moi");
+    expect(loadConfig({ APP_PASSWORD: "secret123" }).auth?.username).toBe("mediatech");
+    expect(() => loadConfig({ APP_PASSWORD: "court" })).toThrow(/Configuration invalide/);
   });
 });

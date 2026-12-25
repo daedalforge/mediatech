@@ -2,6 +2,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { basicAuthChallenge, hasValidCredentials, type AuthConfig } from "./auth.js";
 import { registerBookRoutes } from "./books/routes.js";
 import type { BooksStore } from "./books/repository.js";
 import { registerMetadataRoutes } from "./metadata/routes.js";
@@ -20,6 +21,7 @@ export interface BuildAppOptions {
   readonly newId: () => string;
   readonly webDist?: string;
   readonly logger?: boolean;
+  readonly auth?: AuthConfig | null;
 }
 
 /** Construit l'application HTTP sans l'écouter (utilisable dans les tests). */
@@ -40,6 +42,16 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     }
     return reply.code(404).type("text/plain").send("Page introuvable.");
   });
+
+  if (options.auth) {
+    const auth = options.auth;
+    app.addHook("onRequest", async (request, reply) => {
+      const path = request.url.split("?")[0];
+      if (path === "/api/health") return;
+      if (hasValidCredentials(request.headers.authorization, auth)) return;
+      reply.header("www-authenticate", basicAuthChallenge()).code(401).send({ error: "Authentification requise." });
+    });
+  }
 
   app.get("/api/health", async () => ({ status: "ok" }));
   registerBookRoutes(app, { books: options.books, today: options.today, newId: options.newId });

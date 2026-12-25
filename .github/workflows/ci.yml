@@ -31,6 +31,18 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+
   e2e:
     name: E2E (Chromium)
     runs-on: ubuntu-latest
@@ -43,3 +55,33 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -t mediatech:ci .
+      - name: Smoke test container
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name mediatech-ci -p 3101:3000 -e DATABASE_PATH=/tmp/mediatech.sqlite mediatech:ci
+          cleanup() { docker rm -f mediatech-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://127.0.0.1:3101/api/health >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = "30" ]; then
+              docker logs mediatech-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3101/api/health
+          curl -fsS -X POST http://127.0.0.1:3101/api/books \
+            -H 'content-type: application/json' \
+            -d '{"title":"Smoke test"}' >/dev/null
+          curl -fsS http://127.0.0.1:3101/api/books | grep -q 'Smoke test'
+          docker logs mediatech-ci
