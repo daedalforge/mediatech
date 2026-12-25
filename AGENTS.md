@@ -12,4 +12,5 @@ Quick reminders (details in PLAYBOOK.md):
 - Keep the product simple: no loans, purchases, resales or stock management
 - Conventional commits; never commit secrets
 - After any code change: `npm run typecheck` and `npm run build`; never weaken compiler flags
+- Production deployment, Fly.io bootstrap, access protection and costs: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Never commit secrets; deploy only through the workflow after green CI on `main`
 - Design proposals are standalone interactive HTML files in `design/`; always give the user the local path

@@ -32,7 +32,7 @@ Workflow and rules for developing this project. **All rules live here — AGENTS
 | Coverage | `npm run test:coverage` |
 | E2E | `npm run test:e2e` (Playwright contre le build de production ; `npx playwright install chromium` une fois) |
 
-CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24, plus les tests E2E Chromium sur Node 24. CI must be green before merging.
+CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on Node 22 and 24, `npm run test:coverage` (seuils bloquants) sur Node 24, les tests E2E Chromium, puis construit l'image Docker et teste le conteneur. Le workflow `Deploy production` se déclenche après une CI verte sur `main` et déploie sur Fly.io si `FLY_DEPLOY_ENABLED=true`. CI must be green before merging.
 
 ## Rules
 
@@ -53,14 +53,16 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 15. Tests cover happy paths, edge cases, invalid input and boundaries; test the domain without I/O.
 16. La date du jour est fournie par l'adaptateur serveur (fuseau `APP_TIMEZONE`, `Europe/Paris` par défaut) ; le domaine reçoit toujours `today` en paramètre et reste déterministe.
 17. Les appels externes (Open Library) passent par un fournisseur isolé, avec timeout, User-Agent, cache court et tests à `fetch` mocké ; une panne renvoie `502 { error }` et n'empêche pas la saisie manuelle.
+18. La production tourne sur un seul processus Node et un seul volume SQLite. Ne pas passer à plusieurs réplicas sans revoir la persistance. Le déploiement se fait uniquement depuis `main` via le workflow GitHub, après CI verte. Les secrets et le jeton Fly ne sont jamais commités.
+19. Toute URL de production doit être protégée par `APP_PASSWORD` (Basic Auth) ; `/api/health` reste public. Les instructions de bootstrap et de coût sont dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Git workflow
 
 - Every task/request gets a GitHub issue first (`gh issue create`). Reference it in the branch, commits and PR (`Closes #N`).
 - All work happens on a task branch; never commit or push directly to `main`. Commit and push the branch, then open a PR; the PR is the only way changes reach `main`.
-- Branch per change: `feat/...`, `fix/...`, `chore/...`, `test/...`, `design/...`; include the issue number (e.g. `feat/14-add-loans`).
+- Branch per change: `feat/...`, `fix/...`, `chore/...`, `test/...`, `design/...`, `ci/...`; include the issue number (e.g. `feat/14-add-loans`).
 - Conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `ci:`, `docs:`). One logical change per commit.
-- Run `npm run typecheck && npm run build && npm test` before pushing. CI must be green before merging; never bypass it.
+- Run `npm run typecheck && npm run build && npm run test:coverage` before pushing (plus `npm run test:e2e` for UI or server flow changes). CI must be green before merging; never bypass it.
 - Open the PR against `main`; put `Closes #N` in the body.
 
 ## Adding a feature (checklist)
@@ -68,6 +70,6 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 1. Read `docs/BUSINESS.md`; update it with the rule or flow.
 2. Branch off `main`.
 3. Add/extend pure domain functions in `src/domain/` with tests in `*.test.ts`.
-4. Wire the adapter (HTTP/storage/UI) once the stack is chosen.
-5. Run `npm run typecheck && npm run build && npm test`.
+4. Wire the adapter (HTTP/storage/UI) once the stack is chosen, with tests for happy paths and errors.
+5. Run `npm run typecheck && npm run build && npm run test:coverage` (and `npm run test:e2e` for UI/server flows).
 6. Commit with a conventional message; open a PR with `Closes #N`.

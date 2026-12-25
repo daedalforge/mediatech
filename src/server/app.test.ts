@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type BuildAppOptions } from "./app.js";
+import type { AuthConfig } from "./auth.js";
 import type { BooksStore } from "./books/repository.js";
 import type { MetadataProvider } from "./metadata/provider.js";
 
@@ -19,6 +20,9 @@ const books: BooksStore = {
 const metadata: MetadataProvider = {
   search: async () => [],
 };
+
+const auth: AuthConfig = { username: "mediatech", password: "secret123" };
+const authHeader = `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString("base64")}`;
 
 function makeOptions(overrides: Partial<BuildAppOptions> = {}): BuildAppOptions {
   return {
@@ -104,6 +108,52 @@ describe("buildApp", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "Requête invalide." });
+    await app.close();
+  });
+
+  it("protège l'accès quand un mot de passe est configuré", async () => {
+    const app = makeApp({ webDist: makeWebDir(), auth });
+    await app.ready();
+
+    const health = await app.inject({ method: "GET", url: "/api/health" });
+    expect(health.statusCode).toBe(200);
+    const healthWithQuery = await app.inject({ method: "GET", url: "/api/health?probe=1" });
+    expect(healthWithQuery.statusCode).toBe(200);
+
+    const apiWithoutAuth = await app.inject({ method: "GET", url: "/api/books" });
+    expect(apiWithoutAuth.statusCode).toBe(401);
+    expect(apiWithoutAuth.headers["www-authenticate"]).toContain("Basic realm=\"Mediatech\"");
+    expect(apiWithoutAuth.json()).toEqual({ error: "Authentification requise." });
+
+    const apiBadPassword = await app.inject({
+      method: "GET",
+      url: "/api/books",
+      headers: { authorization: `Basic ${Buffer.from("mediatech:incorrect").toString("base64")}` },
+    });
+    expect(apiBadPassword.statusCode).toBe(401);
+    const apiBearer = await app.inject({
+      method: "GET",
+      url: "/api/books",
+      headers: { authorization: "Bearer token" },
+    });
+    expect(apiBearer.statusCode).toBe(401);
+
+    const apiAuthorized = await app.inject({
+      method: "GET",
+      url: "/api/books",
+      headers: { authorization: authHeader },
+    });
+    expect(apiAuthorized.statusCode).toBe(200);
+
+    const rootWithoutAuth = await app.inject({ method: "GET", url: "/" });
+    expect(rootWithoutAuth.statusCode).toBe(401);
+    const rootAuthorized = await app.inject({
+      method: "GET",
+      url: "/",
+      headers: { authorization: authHeader },
+    });
+    expect(rootAuthorized.statusCode).toBe(200);
+    expect(rootAuthorized.body).toContain("Mediatech test");
     await app.close();
   });
 

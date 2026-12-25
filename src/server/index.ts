@@ -33,6 +33,7 @@ async function main(): Promise<void> {
     today: () => todayISOInTimeZone(config.timezone),
     newId: randomUUID,
     webDist: config.webDist,
+    auth: config.auth,
     logger: true,
   });
   app.addHook("onClose", async () => {
