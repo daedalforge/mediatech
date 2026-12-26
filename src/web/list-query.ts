@@ -1,9 +1,9 @@
-import { BOOK_TYPES, type Book, type BookType } from "../domain/types.js";
+import type { Book } from "../domain/types.js";
 
 export type RatingFilter = "all" | "four-plus" | "unrated";
 export type BookView = "grid" | "list";
-export type FacetKey = "types" | "tags" | "rating";
-export type SortHeaderKind = "title" | "type" | "rating" | "added" | "location";
+export type FacetKey = "tags" | "rating";
+export type SortHeaderKind = "title" | "rating" | "added" | "location";
 
 export const BOOK_SORTS = [
   { key: "added-desc", label: "Ajout récent", group: "Date" },
@@ -14,8 +14,6 @@ export const BOOK_SORTS = [
   { key: "title-desc", label: "Titre, Z à A", group: "Titre et auteur" },
   { key: "author-asc", label: "Auteur, A à Z", group: "Titre et auteur" },
   { key: "author-desc", label: "Auteur, Z à A", group: "Titre et auteur" },
-  { key: "type-asc", label: "Type, Roman d’abord", group: "Classement" },
-  { key: "type-desc", label: "Type, Autre d’abord", group: "Classement" },
   { key: "rating-desc", label: "Note, de 5 à 1", group: "Classement" },
   { key: "rating-asc", label: "Note, de 1 à 5", group: "Classement" },
   { key: "location", label: "Emplacement, A à Z", group: "Classement" },
@@ -36,7 +34,6 @@ export const RATING_FILTERS = [
 
 export const SORT_HEADERS: Readonly<Record<SortHeaderKind, readonly [BookSort, BookSort]>> = {
   title: ["title-asc", "title-desc"],
-  type: ["type-asc", "type-desc"],
   rating: ["rating-desc", "rating-asc"],
   added: ["added-desc", "added-asc"],
   location: ["location", "location-desc"],
@@ -46,7 +43,6 @@ export const LIST_PREFERENCES_KEY = "mediatech-list-preferences";
 export const DEFAULT_LIST_PREFERENCES = { sort: "added-desc", view: "grid" } as const;
 
 export interface FacetSelection {
-  readonly types: ReadonlySet<BookType>;
   readonly tags: ReadonlySet<string>;
   readonly rating: RatingFilter;
 }
@@ -67,8 +63,6 @@ const COLLATOR = new Intl.Collator("fr-FR", {
   ignorePunctuation: true,
 });
 
-const TYPE_ORDER = new Map(BOOK_TYPES.map((type, index) => [type, index]));
-
 export function matchesRatingFilter(book: Pick<Book, "rating">, rating: RatingFilter): boolean {
   if (rating === "all") return true;
   if (rating === "four-plus") return book.rating !== null && book.rating >= 4;
@@ -77,11 +71,10 @@ export function matchesRatingFilter(book: Pick<Book, "rating">, rating: RatingFi
 
 /** ET entre les facettes, OU à l'intérieur de chaque facette. */
 export function matchesFacetFilters(
-  book: Pick<Book, "type" | "tags" | "rating">,
+  book: Pick<Book, "tags" | "rating">,
   facets: FacetSelection,
   ignore: FacetKey | null = null,
 ): boolean {
-  if (ignore !== "types" && facets.types.size > 0 && !facets.types.has(book.type)) return false;
   if (ignore !== "tags" && facets.tags.size > 0 && !book.tags.some((tag) => facets.tags.has(tag))) {
     return false;
   }
@@ -90,23 +83,11 @@ export function matchesFacetFilters(
 }
 
 export function activeFacetCount(facets: FacetSelection): number {
-  return facets.types.size + facets.tags.size + (facets.rating === "all" ? 0 : 1);
+  return facets.tags.size + (facets.rating === "all" ? 0 : 1);
 }
 
 export function hasActiveFacets(facets: FacetSelection): boolean {
   return activeFacetCount(facets) > 0;
-}
-
-export function typeFacetCounts(
-  scopeBooks: readonly Pick<Book, "type" | "tags" | "rating">[],
-  facets: FacetSelection,
-): Record<BookType, number> {
-  const counts = Object.fromEntries(BOOK_TYPES.map((type) => [type, 0])) as Record<BookType, number>;
-  for (const book of scopeBooks) {
-    if (!matchesFacetFilters(book, facets, "types")) continue;
-    counts[book.type] += 1;
-  }
-  return counts;
 }
 
 export function tagFacetOptions(allBooks: readonly Pick<Book, "tags">[]): string[] {
@@ -121,7 +102,7 @@ export function tagFacetOptions(allBooks: readonly Pick<Book, "tags">[]): string
 }
 
 export function tagFacetCounts(
-  scopeBooks: readonly Pick<Book, "type" | "tags" | "rating">[],
+  scopeBooks: readonly Pick<Book, "tags" | "rating">[],
   facets: FacetSelection,
   tags: readonly string[],
 ): Record<string, number> {
@@ -137,7 +118,7 @@ export function tagFacetCounts(
 }
 
 export function ratingFacetCounts(
-  scopeBooks: readonly Pick<Book, "type" | "tags" | "rating">[],
+  scopeBooks: readonly Pick<Book, "tags" | "rating">[],
   facets: FacetSelection,
 ): Record<RatingFilter, number> {
   const counts: Record<RatingFilter, number> = { all: 0, "four-plus": 0, unrated: 0 };
@@ -211,11 +192,6 @@ export function sortBooks(
         return sign * COLLATOR.compare(first.title, second.title) || first.id.localeCompare(second.id);
       case "author":
         return compareAuthors(first, second, sign);
-      case "type":
-        return (
-          sign * ((TYPE_ORDER.get(first.type) ?? 99) - (TYPE_ORDER.get(second.type) ?? 99)) ||
-          compareTitles(first, second)
-        );
       case "rating":
         return compareRatings(first, second, sign) || compareTitles(first, second);
       case "finished":

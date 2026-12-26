@@ -1,5 +1,4 @@
 import { useId } from "react";
-import { BOOK_TYPES, BOOK_TYPE_LABELS, type BookType } from "../../domain/types.js";
 import {
   RATING_FILTERS,
   type FacetSelection,
@@ -8,22 +7,18 @@ import {
 
 interface FacetFiltersProps {
   readonly facets: FacetSelection;
-  readonly typeCounts: Readonly<Record<BookType, number>>;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
-  readonly onTypeChange: (type: BookType, checked: boolean) => void;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
 }
 
 export function FacetFilters({
   facets,
-  typeCounts,
   tagOptions,
   tagCounts,
   ratingCounts,
-  onTypeChange,
   onTagChange,
   onRatingChange,
 }: FacetFiltersProps) {
@@ -34,28 +29,8 @@ export function FacetFilters({
     <div className="facets">
       <fieldset className="facet">
         <legend className="facet__legend">
-          <span>Type</span>
-          <span className="facet__hint">Plusieurs choix</span>
-        </legend>
-        <div className="facet__options">
-          {BOOK_TYPES.map((type) => (
-            <label className="check-row" key={type}>
-              <input
-                type="checkbox"
-                checked={facets.types.has(type)}
-                onChange={(event) => onTypeChange(type, event.target.checked)}
-              />
-              <span className="check-row__label">{BOOK_TYPE_LABELS[type]}</span>
-              <span className="check-row__count">{typeCounts[type]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="facet">
-        <legend className="facet__legend">
           <span>Tags</span>
-          <span className="facet__hint">Au moins un</span>
+          <span className="facet__hint">Types et thèmes, au moins un</span>
         </legend>
         {tagOptions.length === 0 ? (
           <p className="facet__empty">Aucun tag pour l’instant.</p>

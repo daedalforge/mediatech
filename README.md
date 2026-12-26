@@ -15,13 +15,13 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 
 - **Comptes locaux** : inscription, connexion, déconnexion et session persistante (email + mot de passe haché, aucun fournisseur externe) ;
 - **Bibliothèques** : plusieurs bibliothèques par utilisateur, avec création, renommage et suppression ; le propriétaire peut y inviter d'autres comptes locaux. Les membres voient et complètent les livres ; chacun conserve son statut, ses dates, sa note et son avis ;
-- **Livres** : titre, auteur, ISBN, type (Roman, BD, Manga, Essai, Autre), description et couverture optionnelles ;
-- **Tags** : étiquettes libres (catégorie, genre, envie…), normalisées et incluses dans la recherche ;
+- **Livres** : titre, auteur, ISBN, description et couverture optionnelles ;
+- **Tags** : étiquettes libres (type, catégorie, genre, envie…), normalisées et incluses dans la recherche ; les types de livres (roman, bd, manga, essai, autre) sont des tags comme les autres ;
 - **Statut de lecture** : À lire, En cours, Lu, modifiable directement depuis la carte, la liste ou la fiche ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
-- **Recherche globale** : titre, auteur, ISBN, type, description, tags et emplacement, combinable avec les filtres ;
-- **Liste façon Rayonnage** : rail de filtres persistant (statut, type, tags, note), tri (ajout, lecture récente, titre, auteur, type, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
+- **Recherche globale** : titre, auteur, ISBN, description, tags et emplacement, combinable avec les filtres ;
+- **Liste façon Rayonnage** : rail de filtres persistant (statut, tags — types compris —, note), tri (ajout, lecture récente, titre, auteur, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
 - **Fiche non bloquante** : sur desktop, cliquer sur un autre livre bascule la fiche sans la fermer ; un clic en dehors, Échap ou le bouton « Fermer la fiche » la referme ; plein écran sur mobile ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
 - **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books (API officielle avec clé optionnelle `GOOGLE_BOOKS_API_KEY`, puis ViewAPI sans clé) ; téléchargement, validation et cache serveur dans SQLite ; téléversement manuel d’une image (JPEG, PNG, WebP ou GIF, 2 Mo maximum) comme repli dans le formulaire et la fiche, y compris sans ISBN ; couverture de repli si aucune image n’est disponible ;
@@ -44,6 +44,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
 - [x] Comptes locaux, bibliothèques personnelles et isolation des données entre utilisateurs
 - [x] Partage de bibliothèques : membres, invitations par e-mail et suivi de lecture personnel par membre
+- [x] Types de livres unifiés dans les tags (migration additive des données existantes)
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
 - [x] Couvertures fiables : récupération par ISBN, cache serveur, action de rattrapage et téléversement manuel de secours
 - [x] Liste façon Rayonnage : filtres par facettes, tri, vues grille/liste et préférences locales

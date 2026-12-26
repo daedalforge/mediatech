@@ -1,12 +1,9 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { normalizeTags } from "../../domain/library.js";
 import {
-  BOOK_TYPE_LABELS,
-  BOOK_TYPES,
   READING_STATUSES,
   READING_STATUS_LABELS,
   type Book,
-  type BookType,
   type ReadingStatus,
 } from "../../domain/types.js";
 import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
@@ -51,7 +48,6 @@ export function BookFormDialog({
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [isbn, setIsbn] = useState("");
-  const [type, setType] = useState<BookType>("novel");
   const [status, setStatus] = useState<ReadingStatus>("to-read");
   const [tagsText, setTagsText] = useState("");
   const [description, setDescription] = useState("");
@@ -82,7 +78,6 @@ export function BookFormDialog({
     setTitle(editing?.title ?? "");
     setAuthor(editing?.author ?? "");
     setIsbn(editing?.isbn ?? "");
-    setType(editing?.type ?? "novel");
     setStatus(editing?.status ?? "to-read");
     setTagsText((editing?.tags ?? []).join(", "));
     setDescription(editing?.description ?? "");
@@ -142,7 +137,6 @@ export function BookFormDialog({
     setTitle(candidate.title);
     setAuthor(candidate.author);
     setIsbn(candidate.isbn ?? "");
-    setType(candidate.type);
     setTagsText(candidate.tags.join(", "));
     setDescription(candidate.description ?? "");
     if (candidate.cover === null) {
@@ -246,7 +240,6 @@ export function BookFormDialog({
       title: trimmedTitle,
       author: author.trim(),
       isbn: isbn.trim() === "" ? null : isbn.trim(),
-      type,
       tags: normalizeTags(tagsText.split(",")),
       description: description.trim() === "" ? null : description.trim(),
       cover,
@@ -427,26 +420,6 @@ export function BookFormDialog({
           </div>
         </div>
 
-        <fieldset className="field">
-          <legend className="field__label">Type</legend>
-          <div className="chips">
-            {BOOK_TYPES.map((bookType) => (
-              <Fragment key={bookType}>
-                <input
-                  className="vh"
-                  type="radio"
-                  name="book-type"
-                  id={`book-type-${bookType}`}
-                  value={bookType}
-                  checked={type === bookType}
-                  onChange={() => setType(bookType)}
-                />
-                <label className="chip" htmlFor={`book-type-${bookType}`}>{BOOK_TYPE_LABELS[bookType]}</label>
-              </Fragment>
-            ))}
-          </div>
-        </fieldset>
-
         {mode === "add" ? (
           <fieldset className="field">
             <legend className="field__label">Statut initial</legend>
@@ -485,7 +458,6 @@ export function BookFormDialog({
                 book={{
                   title: title.trim() === "" ? "Sans titre" : title.trim(),
                   author: author.trim(),
-                  type,
                   cover,
                 }}
                 variant="card"
@@ -571,7 +543,10 @@ export function BookFormDialog({
             value={tagsText}
             onChange={(event) => setTagsText(event.target.value)}
           />
-          <p className="field__hint" id="book-tags-hint">Séparez les tags par des virgules.</p>
+          <p className="field__hint" id="book-tags-hint">
+            Séparez les tags par des virgules. Les types (roman, bd, manga, essai, autre) se
+            saisissent aussi comme tags.
+          </p>
         </div>
 
         <div className="field">

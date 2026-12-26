@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState, type ChangeEvent, type RefObject } from "react";
 import {
-  BOOK_TYPE_LABELS,
   READING_STATUSES,
   READING_STATUS_LABELS,
   type Book,
@@ -230,7 +229,6 @@ export function BookPanel({
               <div className="panel__id">
                 <h2 className="panel__title" id="panel-title" tabIndex={-1} data-autofocus>{book.title}</h2>
                 {book.author ? <p className="panel__author">{book.author}</p> : null}
-                <p className="panel__type">{BOOK_TYPE_LABELS[book.type]}</p>
                 {book.isbn ? <p className="panel__isbn">ISBN {book.isbn}</p> : null}
               </div>
             </div>

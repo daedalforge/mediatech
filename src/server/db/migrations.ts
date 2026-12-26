@@ -159,6 +159,35 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX cover_uploads_library_id_idx ON cover_uploads(library_id);
     `,
   },
+  {
+    version: 7,
+    name: "book_types_to_tags",
+    sql: `
+      UPDATE books
+      SET tags = json_insert(
+        tags,
+        '$[#]',
+        CASE type
+          WHEN 'novel' THEN 'roman'
+          WHEN 'comic' THEN 'bd'
+          WHEN 'manga' THEN 'manga'
+          WHEN 'essay' THEN 'essai'
+          ELSE 'autre'
+        END
+      )
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM json_each(books.tags) AS existing_tags
+        WHERE lower(trim(existing_tags.value)) = CASE books.type
+          WHEN 'novel' THEN 'roman'
+          WHEN 'comic' THEN 'bd'
+          WHEN 'manga' THEN 'manga'
+          WHEN 'essay' THEN 'essai'
+          ELSE 'autre'
+        END
+      );
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

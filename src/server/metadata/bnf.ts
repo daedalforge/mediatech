@@ -91,14 +91,14 @@ function fold(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Déduit le type de livre à partir des genres et sujets BnF. */
-export function inferBookTypeFromSubjects(subjects: readonly string[]): BookMetadata["type"] {
+/** Déduit un tag de type de livre à partir des genres et sujets BnF. */
+export function inferTypeTagFromSubjects(subjects: readonly string[]): string | null {
   const text = subjects.map(fold).join(" ");
   if (/\bmangas?\b/.test(text)) return "manga";
-  if (/\bbandes? dessin/.test(text)) return "comic";
-  if (/\bromans?\b/.test(text)) return "novel";
-  if (/\bessais?\b/.test(text)) return "essay";
-  return "other";
+  if (/\bbandes? dessin/.test(text)) return "bd";
+  if (/\bromans?\b/.test(text)) return "roman";
+  if (/\bessais?\b/.test(text)) return "essai";
+  return null;
 }
 
 function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata | null {
@@ -132,13 +132,16 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
   const subjects = fields
     .filter((field) => SUBJECT_TAGS.has(field.tag))
     .flatMap((field) => field.subfields.filter((subfield) => subfield.code === "a").map((subfield) => subfield.value));
-  const tags = normalizeTags(subjects.filter((subject) => subject.length <= 80)).slice(0, 3);
+  const typeTag = inferTypeTagFromSubjects(subjects);
+  const tags = normalizeTags([
+    ...(typeTag === null ? [] : [typeTag]),
+    ...subjects.filter((subject) => subject.length <= 80),
+  ]).slice(0, 3);
 
   return {
     title,
     author,
     isbn: requestedIsbn,
-    type: inferBookTypeFromSubjects(subjects),
     description: summary,
     tags,
     cover: null,

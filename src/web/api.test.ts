@@ -56,7 +56,6 @@ const book: Book = {
   title: "Dune",
   author: "Frank Herbert",
   isbn: null,
-  type: "novel",
   status: "to-read",
   rating: null,
   review: null,

@@ -149,7 +149,6 @@ export function createOpenLibraryMetadataProvider(
           title,
           author,
           isbn,
-          type: "novel" as const,
           description: cleanOptionalText(workDetails[index]?.description ?? null, 700),
           tags: normalizeTags(rawSubjects.filter((subject) => subject.length <= 80)).slice(0, 3),
           cover: doc.cover_i ? `${coversBaseUrl}/b/id/${doc.cover_i}-L.jpg` : null,

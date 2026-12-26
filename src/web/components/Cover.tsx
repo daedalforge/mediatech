@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { BOOK_TYPE_LABELS } from "../../domain/types.js";
 import { coverPalette, monogram, type CoverBook } from "../format.js";
 
 type CoverStyle = CSSProperties & {
@@ -51,7 +50,6 @@ export function Cover({ book, variant, onError }: CoverProps) {
 
   return (
     <span className="cover cover--large" style={style} aria-hidden="true">
-      <span className="cover__type">{BOOK_TYPE_LABELS[book.type]}</span>
       <span className="cover__rule" />
       <span className="cover__title">{book.title}</span>
       {book.author ? <span className="cover__author">{book.author}</span> : null}

@@ -1,4 +1,4 @@
-import { BOOK_TYPE_LABELS, type Book, type ReadingStatus } from "../../domain/types.js";
+import type { Book, ReadingStatus } from "../../domain/types.js";
 import { Icon } from "../icons.js";
 import { Cover } from "./Cover.js";
 import { RatingStars } from "./RatingStars.js";
@@ -33,12 +33,8 @@ export function BookCard({ book, locationLabel, onOpen, onStatusChange }: BookCa
         <h2 className="book-title">{book.title}</h2>
         <p className="book-meta">
           {book.author ? (
-            <>
-              <span className="meta__author">{book.author}</span>
-              <span className="meta__dot" aria-hidden="true">·</span>
-            </>
+            <span className="meta__author">{book.author}</span>
           ) : null}
-          <span className="meta__type">{BOOK_TYPE_LABELS[book.type]}</span>
         </p>
         <BookLocation label={locationLabel} />
         {book.tags.length > 0 ? (

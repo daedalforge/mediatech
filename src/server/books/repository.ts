@@ -1,4 +1,4 @@
-import { isBookType, isRating, isReadingStatus, normalizeTags } from "../../domain/library.js";
+import { isRating, isReadingStatus, normalizeTags } from "../../domain/library.js";
 import type { Book, Rating } from "../../domain/types.js";
 import type { SqliteDatabase } from "../db/database.js";
 
@@ -16,7 +16,6 @@ interface BookRow {
   title: string;
   author: string;
   isbn: string | null;
-  type: string;
   status: string;
   rating: number | null;
   review: string | null;
@@ -29,7 +28,7 @@ interface BookRow {
   finished_on: string | null;
 }
 
-const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.type, b.description, b.tags, b.cover, b.location_id, b.added_on";
+const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.description, b.tags, b.cover, b.location_id, b.added_on";
 const READ_COLUMNS = "COALESCE(br.status, 'to-read') AS status, br.rating AS rating, br.review AS review, br.started_on AS started_on, br.finished_on AS finished_on";
 const SELECT_COLUMNS = `${BOOK_COLUMNS}, ${READ_COLUMNS}`;
 
@@ -47,8 +46,8 @@ function parseTags(raw: string): string[] {
 }
 
 function rowToBook(row: BookRow): Book {
-  if (!isBookType(row.type) || !isReadingStatus(row.status) || typeof row.library_id !== "string") {
-    throw new Error("Type, statut ou bibliothèque invalide en base.");
+  if (!isReadingStatus(row.status) || typeof row.library_id !== "string") {
+    throw new Error("Statut ou bibliothèque invalide en base.");
   }
   let rating: Rating | null = null;
   if (row.rating !== null) {
@@ -61,7 +60,6 @@ function rowToBook(row: BookRow): Book {
     title: row.title,
     author: row.author,
     isbn: row.isbn,
-    type: row.type,
     status: row.status,
     rating,
     review: row.review,
@@ -111,7 +109,9 @@ export class SqliteBooksRepository implements BooksStore {
     const run = this.db.transaction((value: Book, readerId: string): void => {
       this.db
         .prepare(
-          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, location_id, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          // La colonne historique `type` n'est plus lue par le domaine ; on y écrit `other`
+          // pour satisfaire l'ancienne contrainte NOT NULL.
+          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, location_id, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, 'other', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
           value.id,
@@ -119,7 +119,6 @@ export class SqliteBooksRepository implements BooksStore {
           value.title,
           value.author,
           value.isbn,
-          value.type,
           value.status,
           value.rating,
           value.review,
@@ -140,13 +139,12 @@ export class SqliteBooksRepository implements BooksStore {
     const run = this.db.transaction((value: Book, readerId: string): void => {
       this.db
         .prepare(
-          "UPDATE books SET title = ?, author = ?, isbn = ?, type = ?, description = ?, tags = ?, cover = ?, location_id = ?, added_on = ? WHERE id = ? AND library_id = ?",
+          "UPDATE books SET title = ?, author = ?, isbn = ?, description = ?, tags = ?, cover = ?, location_id = ?, added_on = ? WHERE id = ? AND library_id = ?",
         )
         .run(
           value.title,
           value.author,
           value.isbn,
-          value.type,
           value.description,
           JSON.stringify(value.tags),
           value.cover,

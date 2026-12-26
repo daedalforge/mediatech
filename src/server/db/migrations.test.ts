@@ -151,6 +151,43 @@ describe("migrate", () => {
     expect(location).toEqual({ location_id: null });
   });
 
+  it("migre les types de livres existants en tags sans doublon", () => {
+    const database = freshDb();
+    const upToSix = MIGRATIONS.filter((migration) => migration.version <= 6);
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    const recordMigration = database.prepare(
+      "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+    );
+    for (const migration of upToSix) {
+      database.exec(migration.sql);
+      recordMigration.run(migration.version, migration.name, "2026-12-25T10:00:00.000Z");
+    }
+    const insertBook = database.prepare(
+      "INSERT INTO books (id, title, type, status, tags, added_on) VALUES (?, ?, ?, 'to-read', ?, '2026-12-25')",
+    );
+    insertBook.run("b1", "Roman", "novel", '["science-fiction"]');
+    insertBook.run("b2", "BD", "comic", '["bd"]');
+    insertBook.run("b3", "Manga", "manga", '["Manga"]');
+    insertBook.run("b4", "Essai", "essay", "[]");
+    insertBook.run("b5", "Autre", "other", "[]");
+
+    migrate(database);
+
+    const tagsById = Object.fromEntries(
+      (database.prepare("SELECT id, tags FROM books ORDER BY id").all() as Array<{ id: string; tags: string }>)
+        .map((row) => [row.id, JSON.parse(row.tags) as string[]]),
+    );
+    expect(tagsById).toEqual({
+      b1: ["science-fiction", "roman"],
+      b2: ["bd"],
+      b3: ["Manga"],
+      b4: ["essai"],
+      b5: ["autre"],
+    });
+  });
+
   it("active les clés étrangères et refuse une bibliothèque inexistante", () => {
     const database = freshDb();
     migrate(database);

@@ -9,7 +9,7 @@ import {
   countUnlocatedBooks,
   type LocationFilter,
 } from "../domain/locations.js";
-import type { Book, BookType, Location, LocationLevel, Rating, ReadingStatus, User } from "../domain/types.js";
+import type { Book, Location, LocationLevel, Rating, ReadingStatus, User } from "../domain/types.js";
 import type {
   BookMetadata,
   CreateBookPayload,
@@ -50,7 +50,6 @@ import {
   sortBooks,
   tagFacetCounts,
   tagFacetOptions,
-  typeFacetCounts,
   type BookSort,
   type BookView,
   type FacetSelection,
@@ -89,7 +88,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [locationFilter, setLocationFilter] = useState<LocationFilter>({ kind: "all" });
-  const [typeFilters, setTypeFilters] = useState<Set<BookType>>(new Set());
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
   const [sort, setSort] = useState<BookSort>(() => loadListPreferences().sort);
@@ -181,7 +179,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     setLocations([]);
     setActiveFilter("all");
     setLocationFilter({ kind: "all" });
-    setTypeFilters(new Set());
     setTagFilters(new Set());
     setRatingFilter("all");
     setFilterDialogOpen(false);
@@ -274,8 +271,8 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     [locationLabels],
   );
   const facets = useMemo<FacetSelection>(
-    () => ({ types: typeFilters, tags: tagFilters, rating: ratingFilter }),
-    [typeFilters, tagFilters, ratingFilter],
+    () => ({ tags: tagFilters, rating: ratingFilter }),
+    [tagFilters, ratingFilter],
   );
 
   const searchedBooks = useMemo(
@@ -321,7 +318,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     [locationFilter, locationLabels, locationScopeBooks, locations, sort],
   );
 
-  const typeCounts = useMemo(() => typeFacetCounts(facetScopeBooks, facets), [facets, facetScopeBooks]);
   const tagOptions = useMemo(() => tagFacetOptions(books), [books]);
   const tagCounts = useMemo(
     () => tagFacetCounts(facetScopeBooks, facets, tagOptions),
@@ -379,7 +375,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     if (loadState === "ready" && books.length === 0) {
       setActiveFilter("all");
       setQuery("");
-      setTypeFilters(new Set());
       setTagFilters(new Set());
       setRatingFilter("all");
       setLocationFilter({ kind: "all" });
@@ -426,22 +421,12 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       setLocationFilter({ kind: "all" });
       setQuery((current) => (current.trim() === "" || matchesSearch(book, current) ? current : ""));
       if (!matchesFacetFilters(book, facets)) {
-        setTypeFilters(new Set());
         setTagFilters(new Set());
         setRatingFilter("all");
       }
     },
     [facets],
   );
-
-  function handleTypeFilterChange(type: BookType, checked: boolean): void {
-    setTypeFilters((current) => {
-      const next = new Set(current);
-      if (checked) next.add(type);
-      else next.delete(type);
-      return next;
-    });
-  }
 
   function handleTagFilterChange(tag: string, checked: boolean): void {
     setTagFilters((current) => {
@@ -454,7 +439,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
 
   function clearFilters(): void {
     setActiveFilter("all");
-    setTypeFilters(new Set());
     setTagFilters(new Set());
     setRatingFilter("all");
     setLocationFilter({ kind: "all" });
@@ -559,7 +543,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   function showUnlocatedBooksFromManager(): void {
     setLocationManagerOpen(false);
     setActiveFilter("all");
-    setTypeFilters(new Set());
     setTagFilters(new Set());
     setRatingFilter("all");
     setLocationFilter({ kind: "unlocated" });
@@ -744,12 +727,10 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
             {showFilterRail ? (
               <FilterRail
                 facets={facets}
-                typeCounts={typeCounts}
                 tagOptions={tagOptions}
                 tagCounts={tagCounts}
                 ratingCounts={ratingCounts}
                 canClearFilters={hasActiveFilters}
-                onTypeChange={handleTypeFilterChange}
                 onTagChange={handleTagFilterChange}
                 onRatingChange={setRatingFilter}
                 onClearFilters={clearFilters}
@@ -919,7 +900,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                     <ActiveFilters
                       facets={facets}
                       tagOrder={tagOptions}
-                      onRemoveType={(type) => handleTypeFilterChange(type, false)}
                       onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                       onRemoveRating={() => setRatingFilter("all")}
                     />
@@ -1225,13 +1205,11 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       <FilterDialog
         open={filterDialogOpen}
         facets={facets}
-        typeCounts={typeCounts}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
         visibleCount={visibleBooks.length}
         canClearFilters={hasActiveFilters}
-        onTypeChange={handleTypeFilterChange}
         onTagChange={handleTagFilterChange}
         onRatingChange={setRatingFilter}
         onClearFilters={clearFilters}
