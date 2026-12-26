@@ -16,12 +16,12 @@ function emptySru(): string {
   </srw:searchRetrieveResponse>`;
 }
 
-function oneSruRecord(marcFields: string): string {
+function oneSruRecord(marcFields: string, mainTitle = "Titre"): string {
   return `<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/" xmlns:mxc="info:lc/xmlns/marcxchange-v2">
     <srw:numberOfRecords>1</srw:numberOfRecords>
     <srw:records><srw:record><srw:recordData>
       <mxc:record format="UNIMARC"><mxc:datafield tag="200" ind1="1" ind2=" ">
-        <mxc:subfield code="a">Titre</mxc:subfield>
+        <mxc:subfield code="a">${mainTitle}</mxc:subfield>
       </mxc:datafield>${marcFields}</mxc:record>
     </srw:recordData></srw:record></srw:records>
   </srw:searchRetrieveResponse>`;
@@ -106,6 +106,36 @@ describe("createBnFMetadataProvider", () => {
     const provider410 = createBnFMetadataProvider({ fetch: async () => xmlResponse(with410), now: () => 0 });
     const [result410] = await provider410.search("9780000000002");
     expect(result410?.tags).toEqual(["série bd"]);
+    expect(result410?.title).toBe("Titre");
+  });
+
+  it("distingue la série et la collection et préfixe le titre par la série", async () => {
+    const fields = `
+      <mxc:datafield tag="225" ind1=" " ind2=" "><mxc:subfield code="a">Milady</mxc:subfield></mxc:datafield>
+      <mxc:datafield tag="461" ind1=" " ind2="0"><mxc:subfield code="t">Le Seigneur des Anneaux</mxc:subfield><mxc:subfield code="v">1</mxc:subfield></mxc:datafield>
+      <mxc:datafield tag="608" ind1=" " ind2=" "><mxc:subfield code="a">Romans</mxc:subfield></mxc:datafield>`;
+    const provider = createBnFMetadataProvider({
+      fetch: async () => xmlResponse(oneSruRecord(fields)),
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("9780000000002");
+
+    expect(result?.title).toBe("Le Seigneur des Anneaux : Titre");
+    expect(result?.tags).toEqual(["roman", "le seigneur des anneaux", "milady"]);
+  });
+
+  it("ne répète pas la série déjà présente au début du titre", async () => {
+    const fields = `<mxc:datafield tag="461" ind1=" " ind2="0"><mxc:subfield code="t">Boruto</mxc:subfield></mxc:datafield>`;
+    const provider = createBnFMetadataProvider({
+      fetch: async () => xmlResponse(oneSruRecord(fields, "Boruto : two blue vortex. 1")),
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("9780000000002");
+
+    expect(result?.title).toBe("Boruto : two blue vortex. 1");
+    expect(result?.tags).toEqual(["boruto"]);
   });
 
   it("respecte le cache", async () => {

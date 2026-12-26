@@ -1,6 +1,6 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { normalizeTags } from "../../domain/library.js";
 import type { BookMetadata } from "../../shared/api.js";
+import { composeSeriesTitle, metadataTags } from "./format.js";
 import { normalizedIsbnQuery } from "./isbn.js";
 import type { FetchLike, MetadataProvider } from "./provider.js";
 import { cleanOptionalText } from "./text.js";
@@ -90,9 +90,12 @@ function personName(field: BnfField): string | null {
 function collectionTitle(fields: readonly BnfField[]): string | null {
   const value =
     fieldValue(fields.find((field) => field.tag === "225"), "a") ??
-    fieldValue(fields.find((field) => field.tag === "461"), "t") ??
     fieldValue(fields.find((field) => field.tag === "410"), "t");
   return cleanOptionalText(value, 80);
+}
+
+function seriesTitle(fields: readonly BnfField[]): string | null {
+  return cleanOptionalText(fieldValue(fields.find((field) => field.tag === "461"), "t"), 80);
 }
 
 function fold(value: string): string {
@@ -123,8 +126,8 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
   let rawTitle = mainTitle;
   if (subtitle) rawTitle += ` : ${subtitle}`;
   if (volume) rawTitle += `. ${volume}`;
-  const title = cleanOptionalText(rawTitle, 120);
-  if (!title) return null;
+  const baseTitle = cleanOptionalText(rawTitle, 120);
+  if (!baseTitle) return null;
 
   const people = fields
     .filter((field) => PERSON_TAGS.has(field.tag))
@@ -142,11 +145,14 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
     .flatMap((field) => field.subfields.filter((subfield) => subfield.code === "a").map((subfield) => subfield.value));
   const typeTag = inferTypeTagFromSubjects(subjects);
   const collection = collectionTitle(fields);
-  const tags = normalizeTags([
-    ...(typeTag === null ? [] : [typeTag]),
-    ...(collection === null ? [] : [collection]),
-    ...subjects.filter((subject) => subject.length <= 80),
-  ]).slice(0, 3);
+  const series = seriesTitle(fields);
+  const tags = metadataTags({
+    type: typeTag,
+    series: series === null ? [] : [series],
+    collection: collection === null ? [] : [collection],
+    subjects,
+  });
+  const title = composeSeriesTitle(series === null ? [] : [series], baseTitle) ?? baseTitle;
 
   return {
     title,

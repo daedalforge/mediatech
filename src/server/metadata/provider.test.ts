@@ -142,7 +142,69 @@ describe("createOpenLibraryMetadataProvider", () => {
 
     expect(calls.some((call) => call.endsWith("/isbn/9780000000002.json"))).toBe(true);
     expect(result?.description).toBe("Résumé depuis la recherche.");
+    expect(result?.title).toBe("Ma série : Tome");
     expect(result?.tags).toEqual(["ma série", "série longue", "aventure"]);
+  });
+
+  it("préfixe le titre par la série seulement pour une recherche par ISBN", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL5W",
+              title: "La Communauté de l'anneau",
+              author_name: ["J. R. R. Tolkien"],
+              isbn: ["9780000000003"],
+              series: ["Le Seigneur des Anneaux"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL5W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9780000000003.json") {
+        return jsonResponse({ series: ["Le Seigneur des Anneaux"] });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [byIsbn] = await provider.search("9780000000003");
+    expect(byIsbn?.title).toBe("Le Seigneur des Anneaux : La Communauté de l'anneau");
+    expect(byIsbn?.tags).toEqual(["le seigneur des anneaux"]);
+
+    const [byTitle] = await provider.search("La Communauté de l'anneau");
+    expect(byTitle?.title).toBe("La Communauté de l'anneau");
+    expect(byTitle?.tags).toEqual(["le seigneur des anneaux"]);
+  });
+
+  it("ne répète pas la série déjà présente au début du titre par ISBN", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL6W",
+              title: "Boruto : two blue vortex. 1",
+              author_name: ["Masashi Kishimoto"],
+              isbn: ["9780000000004"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL6W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9780000000004.json") {
+        return jsonResponse({ series: ["Boruto"] });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("9780000000004");
+    expect(result?.title).toBe("Boruto : two blue vortex. 1");
+    expect(result?.tags).toEqual(["boruto"]);
   });
 
   it("tolère une édition ou une description indisponible par ISBN", async () => {
