@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
 import type { Book, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
@@ -1943,5 +1943,53 @@ describe("App — liste Rayonnage", () => {
         .getAllByRole("button", { name: /Ouvrir la fiche de/ })
         .map((button) => button.querySelector(".table-book__title")?.textContent),
     ).toEqual(["Le Hobbit", "La Peste", "Dune", "Astérix"]);
+  });
+});
+
+describe("App — installer l'application", () => {
+  function beforeInstallPrompt(prompt: ReturnType<typeof vi.fn>): Event {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.defineProperty(event, "prompt", { value: prompt });
+    Object.defineProperty(event, "userChoice", {
+      value: Promise.resolve({ outcome: "accepted", platform: "web" }),
+    });
+    return event;
+  }
+
+  it("capture l'invite native, l'utilise et masque l'action après installation", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    const prompt = vi.fn(async () => undefined);
+    const event = beforeInstallPrompt(prompt);
+    window.dispatchEvent(event);
+    const install = await screen.findByRole("button", {
+      name: "Installer l’application",
+    });
+    expect(event.defaultPrevented).toBe(true);
+
+    await user.click(install);
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("appinstalled"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Installer l’application" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("montre les consignes d'installation sans invite native", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("button", { name: "Installer l’application" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Installer Mediatech" });
+    expect(within(dialog).getByText("iPhone et iPad")).toBeInTheDocument();
+    expect(within(dialog).getByText("Android")).toBeInTheDocument();
   });
 });

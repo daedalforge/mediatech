@@ -219,6 +219,15 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 - les tags viennent des sujets Open Library ou des genres/sujets BnF, limités à trois ; le tag de type déduit par la BnF est inclus en priorité ;
 - si les fournisseurs nécessaires sont indisponibles, l'API renvoie `502` et l'interface permet la saisie manuelle.
 
+## Application installable et scan d'ISBN
+
+Ces fonctionnalités n'ajoutent aucune route API ni aucun champ au schéma :
+
+- `GET /manifest.webmanifest`, les icônes sous `/icons/` et le service worker `/sw.js` sont servis comme fichiers statiques par le même serveur que l'interface ;
+- le service worker ne met jamais en cache les requêtes `/api/*` : sessions, bibliothèques, livres et couvertures restent soumis au réseau et au contrôle d'accès ;
+- le scan d'ISBN utilise la route existante `GET /api/metadata/search?q=<isbn>` après validation locale du code EAN-13 ; la caméra reste dans le navigateur et aucune image n'est téléversée ;
+- un ISBN-10 ou ISBN-13 saisi manuellement est envoyé à la même route de recherche de métadonnées.
+
 ## Persistance et migration
 
 SQLite (`src/server/db/`) avec migrations additives appliquées au démarrage. Le fichier est configurable via `DATABASE_PATH` et doit vivre sur un volume persistant en production.

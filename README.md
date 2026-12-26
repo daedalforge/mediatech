@@ -24,15 +24,29 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Liste façon Rayonnage** : rail de filtres persistant (statut, tags — types compris —, note), tri (ajout, lecture récente, titre, auteur, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
 - **Fiche non bloquante** : sur desktop, cliquer sur un autre livre bascule la fiche sans la fermer ; un clic en dehors, Échap ou le bouton « Fermer la fiche » la referme ; plein écran sur mobile ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
+- **Application sur téléphone** : Mediatech est une application web progressive (PWA) installable sur Android, iOS et ordinateur depuis le navigateur ; une fois installée, elle s'ouvre en mode autonome avec son icône sur l'écran d'accueil, et le service worker permet de lancer la coquille hors ligne sans mettre les données en cache ;
+- **Scan de l'ISBN** : depuis l'ajout d'un livre, scanner le code-barres du livre avec la caméra arrière ; l'ISBN est validé (EAN-13 978/979), la caméra est arrêtée dès la détection, la recherche de métadonnées est lancée et le formulaire est prérempli. Si un seul résultat correspond, il est appliqué automatiquement ; un ISBN peut aussi être saisi à la main en repli ;
 - **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books (API officielle avec clé optionnelle `GOOGLE_BOOKS_API_KEY`, puis ViewAPI sans clé) et service Couvertures du Catalogue général de la BnF ; téléchargement, validation et cache serveur dans SQLite avec provenance et date ; téléversement manuel d’une image (JPEG, PNG, WebP ou GIF, 2 Mo maximum) comme repli dans le formulaire et la fiche, y compris sans ISBN ; crédit BnF dans la fiche ; couverture de repli si aucune image n’est disponible ;
 - **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes et rôles administrateur ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes, rôles administrateur et applications natives publiées sur l'App Store ou le Play Store ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
 La direction retenue est un carnet de lecture calme et sobre. Elle est désormais implémentée dans l'application React (`src/web/`) : cartes, vraies couvertures, tags, recherche globale, fiche et ajout par recherche. La liste des livres adopte la direction **B — Rayonnage** : rail de filtres sombre et persistant, palettes sobres et collection au premier plan ; cette évolution reste fidèle à l'esprit du carnet. La maquette autonome [design/carnet.html](design/carnet.html) reste la référence pour le carnet ; [design/liste-livres.html](design/liste-livres.html) a guidé la direction B de la liste. La recherche de métadonnées de ces maquettes est simulée localement. L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
+
+## Sur téléphone (Android et iOS)
+
+Mediatech n'a pas besoin d'être publiée dans l'App Store ou le Play Store : elle s'installe directement depuis le navigateur du téléphone. L'action « Installer l'application » de la barre d'actions utilise l'invite native du navigateur quand elle existe, sinon elle affiche les consignes d'ajout à l'écran d'accueil.
+
+- **iPhone et iPad** : ouvrir Mediatech dans Safari, toucher le bouton **Partager**, puis **Sur l'écran d'accueil**.
+- **Android** : ouvrir Mediatech dans Chrome, toucher le menu **⋮**, puis **Installer l'application** ou **Ajouter à l'écran d'accueil**.
+- **Ordinateur** : dans Chrome ou Edge, utiliser l'icône d'installation de la barre d'adresse.
+
+L'application installée se lance en mode autonome et se comporte comme une application. Le lancement hors ligne est possible pour la coquille ; les bibliothèques, les livres et les couvertures nécessitent toujours le réseau et la session. La caméra et le service worker demandent HTTPS : la production et `localhost` sont conformes.
+
+Le scan d'ISBN se trouve dans **Ajouter un livre** : le bouton « Scanner l'ISBN avec la caméra » ouvre la caméra arrière, lit le code-barres EAN-13 et lance la recherche de métadonnées. Aucune image n'est envoyée au serveur ; si la caméra est indisponible, l'ISBN se saisit dans le même dialogue. Safari et les autres navigateurs iOS ne fournissant pas l'API `BarcodeDetector`, le décodage est assuré par `@zxing/browser`, chargé uniquement à l'ouverture du scanner.
 
 ## État du projet
 
@@ -49,6 +63,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
 - [x] Couvertures fiables : récupération par ISBN, cache serveur, action de rattrapage et téléversement manuel de secours
 - [x] Liste façon Rayonnage : filtres par facettes, tri, vues grille/liste et préférences locales
+- [x] Application installable sur Android et iOS (PWA) et scan de l'ISBN à la caméra avec repli manuel
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
 - [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique
 
@@ -59,6 +74,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - **Back** : Fastify 5 + TypeScript. En production, le même serveur sert le front compilé et l'API JSON.
 - **Base** : SQLite locale (`better-sqlite3`), fichier persistant.
 - **Tests** : Vitest + Testing Library (domaine, API, composants), Playwright (E2E) et axe-core ; l'image Docker est construite et testée en CI.
+- **Application installable et scan** : manifeste, icônes et service worker dans `public/` ; `@zxing/browser` chargé à la demande côté navigateur pour le scan, sans dépendance serveur supplémentaire.
 - **Accès** : comptes locaux (email + mot de passe, session par cookie) ; Basic Auth optionnel en production via `APP_PASSWORD` comme protection externe.
 
 ```
@@ -69,6 +85,7 @@ src/test/     configuration de test partagée
 e2e/          tests de bout en bout Playwright
 docs/         compréhension du métier
 design/       maquette du carnet et archives de design
+public/       manifeste PWA, icônes, service worker et polices
 Dockerfile    image de production
 fly.toml      configuration Fly.io
 ```

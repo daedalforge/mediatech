@@ -20,7 +20,10 @@ export type IconName =
   | "i-arrow-up-down"
   | "i-arrow-up"
   | "i-arrow-down"
-  | "i-chevron-down";
+  | "i-chevron-down"
+  | "i-camera"
+  | "i-download"
+  | "i-smartphone";
 
 export function Icon({ name, className = "icon" }: { name: IconName; className?: string }) {
   return (
@@ -53,6 +56,9 @@ export function IconSprite() {
       <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-5 5m5-5 5 5" /></symbol>
       <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m0 0-5-5m5 5 5-5" /></symbol>
       <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.5 8.4h3.1l1.2-2h6.4l1.2 2h3.1v10.2h-15z" /><circle cx="12" cy="13.4" r="3.1" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.2m0 0-3.7-3.7M12 14.2l3.7-3.7M5 19.2h14" /></symbol>
+      <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="7" y="3.2" width="10" height="17.6" rx="2" /><path d="M10.8 17.6h2.4" /></symbol>
     </svg>
   );
 }

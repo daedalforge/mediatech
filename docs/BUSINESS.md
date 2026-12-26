@@ -61,7 +61,7 @@ Un livre est une entrée rangée dans une bibliothèque. Ses informations biblio
 - **bibliothèque** (obligatoire, une seule) ;
 - **titre** (obligatoire) ;
 - **auteur** (facultatif ; plusieurs auteurs peuvent être saisis dans la même chaîne) ;
-- **ISBN** (facultatif, ISBN-10 ou ISBN-13) ;
+- **ISBN** (facultatif, ISBN-10 ou ISBN-13 ; il peut être saisi, trouvé par recherche ou lu par la caméra) ;
 - **tags** : étiquettes libres (type, catégorie, genre, envie, etc.) ; les types de livres
   (roman, bd, manga, essai, autre) sont des tags parmi les autres ;
 - **description** : résumé libre, facultatif ;
@@ -115,6 +115,22 @@ Les compteurs des facettes et des onglets de statut tiennent compte des autres f
 
 Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filtres, la recherche et le filtre d'emplacement ne sont pas mémorisés et repartent à zéro au changement de bibliothèque. Aucun changement d'API ni migration serveur n'est nécessaire pour cette liste : filtres, tri et vues sont calculés côté client.
 
+### 3.11 Application installable (PWA)
+
+Mediatech est une application web progressive : elle peut s'installer sur un téléphone Android ou iOS depuis le navigateur, sans passer par les boutiques d'applications, et aussi sur ordinateur. Une fois installée, elle s'ouvre en mode autonome, avec son icône sur l'écran d'accueil et sans barre d'adresse.
+
+Le manifeste fournit le nom, les icônes 192 px et 512 px, une icône maskable et la couleur de thème. Le service worker met en cache uniquement la coquille de l'application (page, scripts, styles, polices et icônes) pour permettre son lancement hors ligne ; les requêtes `/api/*` ne sont jamais mises en cache et restent soumises au réseau et à la session. Les données affichées hors ligne ne sont donc pas garanties.
+
+L'action « Installer l'application » utilise l'invite native du navigateur lorsqu'elle est disponible. Sinon, elle affiche les consignes d'ajout à l'écran d'accueil propres à iOS, Android et ordinateur. Elle disparaît quand l'application est lancée en mode installé.
+
+### 3.12 Scan de l'ISBN
+
+Depuis l'ajout d'un livre, l'utilisateur peut scanner le code-barres du livre avec la caméra arrière de son téléphone. Le code lu doit être un EAN-13 commençant par 978 ou 979 et dont la clé de contrôle est valide. Un ISBN-10 ou ISBN-13 saisi ou collé à la main est également accepté par la validation.
+
+Le scan se fait entièrement dans le navigateur : aucune image n'est envoyée au serveur. La caméra n'est ouverte qu'après une action explicite et elle est arrêtée dès qu'un ISBN valide est reconnu ou que le dialogue est fermé. Si la caméra est refusée, absente, occupée ou si le code n'est pas lisible, la saisie manuelle reste disponible dans le même dialogue.
+
+Un ISBN reconnu est inscrit dans le champ ISBN et déclenche la recherche de métadonnées existante. Quand un seul résultat correspond, le formulaire est prérempli ; quand plusieurs résultats correspondent, ils sont proposés ; quand aucun résultat n'est trouvé ou que la recherche est indisponible, l'ISBN reste saisi et la fiche peut être complétée manuellement.
+
 ## 4. Règles métier
 
 1. **Création d'un livre** : la date d'ajout est la date du jour. Le livre est créé dans la bibliothèque demandée, qui doit être accessible à l'utilisateur connecté (propriétaire ou membre). Le créateur est le premier membre à disposer d'un suivi de lecture pour ce livre ; les autres membres le voient par défaut « À lire », sans note ni avis. Un livre créé sans emplacement est « Non rangé ». Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
@@ -167,6 +183,8 @@ Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filt
 40. **Migration des couvertures téléversées** : la migration additive crée la table `cover_uploads` (identifiant, bibliothèque, type, données, date) avec suppression en cascade avec la bibliothèque ; elle ne modifie pas les livres existants. Une couverture téléversée référencée par un livre appartient obligatoirement à la bibliothèque de ce livre.
 41. **Types en tags et migration** : les types de livres `novel`, `comic`, `manga`, `essay` et `other` sont retirés du modèle et deviennent les tags normalisés `roman`, `bd`, `manga`, `essai` et `autre`. La migration additive recopie le type de chaque livre existant dans ses tags, sans doublon, et conserve la colonne historique `books.type` sans plus l'utiliser. Le formulaire, les cartes, la fiche, les filtres et les tris n'exposent plus de champ type distinct : les tags portent le type comme les autres étiquettes.
 42. **Bibliothèque par défaut** : chaque utilisateur désigne, parmi toutes les bibliothèques auxquelles il a accès (possédées ou partagées), celle qui s'ouvre à la connexion et au rechargement. La préférence est propre au compte et stockée côté serveur ; la modifier ne change ni les droits ni le choix des autres membres. À la création du compte, « Mon carnet » est la bibliothèque par défaut. Si la bibliothèque par défaut est supprimée ou n'est plus accessible, la première bibliothèque accessible restante (possédées puis partagées, de la plus ancienne à la plus récente) devient la bibliothèque par défaut ; s'il n'en reste aucune, la préférence est vide et la prochaine bibliothèque créée devient la bibliothèque par défaut.
+43. **Application installable** : Mediatech est installable depuis le navigateur sur Android, iOS et ordinateur, sans publication dans les boutiques. Le manifeste fournit le nom, les icônes 192/512/maskable et l'icône Apple ; le service worker met en cache la coquille de l'application et ses fichiers statiques, jamais les requêtes `/api/*`. L'action « Installer l'application » utilise l'invite native si le navigateur l'expose, sinon affiche les consignes d'installation. Elle est masquée quand l'application est déjà lancée en mode installé. L'installation n'ajoute aucune donnée utilisateur et ne modifie pas les comptes ni les bibliothèques.
+44. **Scan de l'ISBN** : le code-barres lu par la caméra est un EAN-13 978/979 à la clé de contrôle valide, converti en ISBN-13 compact. La caméra n'est ouverte qu'après une action explicite, s'arrête après la détection d'un ISBN valide ou à la fermeture du dialogue, et aucune image n'est envoyée au serveur. L'ISBN détecté est validé, écrit dans le champ ISBN et lance la recherche de métadonnées existante ; avec un seul résultat le formulaire est prérempli, avec plusieurs résultats ils sont proposés, sans résultat ou en cas de panne la saisie manuelle reste possible. Un ISBN-10 ou ISBN-13 saisi manuellement est accepté comme repli. Le scan ne contourne ni le cloisonnement des bibliothèques ni les règles de création et de modification d'un livre.
 
 ## 5. Parcours principaux
 
@@ -188,11 +206,13 @@ Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filt
 16. **Récupérer ou téléverser une couverture** : depuis la fiche ou le formulaire, demander la couverture par ISBN ; l'image est téléchargée, validée et mise en cache par le serveur. Si la récupération est indisponible ou sans résultat, ou pour un livre sans ISBN, téléverser une image JPEG, PNG, WebP ou GIF de 2 Mo maximum ; le serveur la valide par sa signature binaire et la stocke pour la bibliothèque.
 17. **Filtrer, trier et changer de vue** : depuis le rail de filtres, le bandeau de recherche et les contrôles de la liste, combiner tags (types compris), note, statut et emplacement ; retirer une puce ; trier par date, titre, auteur, note ou emplacement ; passer de la grille à la liste. Le tri et la vue restent mémorisés, les filtres repartent à zéro au changement de bibliothèque.
 18. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
+19. **Installer l'application** : depuis la barre d'actions du carnet, utiliser l'invite native du navigateur ou suivre les consignes affichées pour ajouter Mediatech à l'écran d'accueil sur iPhone, iPad, Android ou ordinateur. L'action est masquée quand l'application est déjà lancée en mode installé.
+20. **Ajouter un livre en scannant l'ISBN** : dans le formulaire d'ajout, ouvrir « Scanner l'ISBN avec la caméra », cadrer le code-barres du livre et laisser la caméra lire le code. Si la caméra est indisponible ou si le code résiste, saisir l'ISBN dans le même dialogue. L'ISBN est ensuite validé, la recherche de métadonnées est lancée et le formulaire est prérempli ou complété à la main.
 
 ## 6. Écrans attendus
 
 - **Connexion / inscription** : écran dédié, formulaire sobre et accessible. En création de compte, le nom affiché et la confirmation du mot de passe sont demandés.
-- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées, où la bibliothèque par défaut porte la mention « par défaut » ; badge « Par défaut » ou action « Définir par défaut » pour la bibliothèque active ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale, rail de filtres et choix de vue. Chaque carte montre la couverture, le titre, l'auteur, le statut, la note quand elle existe, l'emplacement (ou « Non rangé »), un aperçu des tags (type compris) et le suivi personnel du membre connecté. Le statut de chaque carte est modifiable directement. Une barre d'emplacements propose le filtre, le raccourci « Non rangés », le tri et l'affichage en grille ou en liste.
+- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées, où la bibliothèque par défaut porte la mention « par défaut » ; badge « Par défaut » ou action « Définir par défaut » pour la bibliothèque active ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale, rail de filtres et choix de vue. Chaque carte montre la couverture, le titre, l'auteur, le statut, la note quand elle existe, l'emplacement (ou « Non rangé »), un aperçu des tags (type compris) et le suivi personnel du membre connecté. Le statut de chaque carte est modifiable directement. Une barre d'emplacements propose le filtre, le raccourci « Non rangés », le tri et l'affichage en grille ou en liste. La barre d'actions propose aussi « Installer l'application » quand l'application n'est pas installée.
 - **Rail de filtres et contrôles de liste** : sur desktop, rail sombre persistant avec facettes tags (types compris) et note, réinitialisation, compteurs et puces de filtres actifs ; sur mobile, bouton « Filtres » ouvrant le même panneau dans un dialogue. La liste propose tri, vue et compteur de résultats.
 - **Vue liste dense** : tableau avec en-têtes triables, mini-couvertures, titre, auteur, tags, statut modifiable, note, emplacement et date d'ajout.
 - **Dialogue de bibliothèque** : fenêtre modale sobre pour créer ou renommer une bibliothèque, avec validation et message d'erreur si le nom existe déjà.
@@ -203,13 +223,15 @@ Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filt
 - **Dialogue Ranger / Déplacer** : arbre à choix unique Bâtiment › Salle › Étagère avec un choix « Non rangé » et le nombre de livres par emplacement.
 - **Dialogue Gérer les emplacements** : arborescence avec compteurs, « Nouveau bâtiment », actions ajouter/renommer/supprimer par ligne, total des livres non rangés et accès « Voir les livres ».
 - **Dialogue Filtrer par emplacement** : « Tous les emplacements », « Non rangés », arbre avec compteurs et sous-niveaux inclus, bouton « Gérer les emplacements » et confirmation du nombre de résultats.
-- **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible ; en ajout, un bloc de recherche par titre, auteur ou ISBN précède les champs manuels.
+- **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible ; en ajout, un bloc de recherche par titre, auteur ou ISBN précède les champs manuels, avec un bouton « Scanner l'ISBN avec la caméra ».
+- **Dialogue Scanner l'ISBN** : aperçu caméra avec cadre de visée, état de la caméra, message d'erreur explicite si elle est indisponible, et champ de saisie manuelle d'un ISBN-10 ou ISBN-13 dans le même dialogue.
+- **Dialogue Installer Mediatech** : consignes d'ajout à l'écran d'accueil pour iPhone/iPad, Android et ordinateur, avec un bouton de fermeture ; l'action est remplacée par le dialogue quand le navigateur n'expose pas d'invite native.
 - **États vides** : aucune bibliothèque, bibliothèque vide, filtre sans résultat, recherche sans résultat, emplacement sans livre, aucun livre non rangé.
-- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des emplacements, chargement des membres, couverture introuvable, fournisseur indisponible, image téléversée invalide ou trop volumineuse, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
+- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des emplacements, chargement des membres, couverture introuvable, fournisseur indisponible, image téléversée invalide ou trop volumineuse, caméra refusée, absente ou occupée, ISBN scanné ou saisi invalide, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
 
 ## 7. Hors périmètre actuel
 
-Prêts et emprunts, retards, achats, reventes, bénéfice, positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, codes-barres, films, jeux et musique, recherche de couverture par titre/auteur sans ISBN, fonctionnalités sociales ouvertes.
+Prêts et emprunts, retards, achats, reventes, bénéfice, positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, applications natives publiées sur l'App Store ou le Play Store, scan d'autres formats de codes-barres, films, jeux et musique, recherche de couverture par titre/auteur sans ISBN, fonctionnalités sociales ouvertes.
 
 ## 8. Évolutions possibles
 
@@ -234,6 +256,8 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 - un emplacement facultatif à n'importe quel niveau (bâtiment, salle ou étagère), avec le libellé « Salle » ;
 - tous les membres gèrent les emplacements ; un emplacement supprimé rend ses livres « Non rangés » ;
 - une bibliothèque par défaut « Mon carnet » est créée avec chaque compte, et chaque utilisateur peut ensuite choisir n'importe quelle bibliothèque accessible, y compris partagée, comme bibliothèque par défaut (préférence propre au compte) ;
+- application installable comme PWA sur Android, iOS et ordinateur, sans publication dans les boutiques ; la coquille peut se lancer hors ligne, mais les données restent en ligne ;
+- scan de l'ISBN par la caméra du téléphone avec validation du code, repli manuel et aucune image envoyée au serveur ;
 - les livres existants sans bibliothèque sont repris par le premier compte créé ;
 - suppression définitive d'un livre, et suppression en cascade des livres et des suivis d'une bibliothèque supprimée ;
 - le retrait d'un membre ou son départ supprime son suivi de lecture dans cette bibliothèque sans supprimer les livres ;
@@ -243,6 +267,7 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 ## 10. Implémentation actuelle
 
 - Types, constantes et libellés : `src/domain/types.ts`
+- Validation ISBN-10/ISBN-13 et lecture des EAN-13 : `src/domain/isbn.ts`
 - Appartenance, rôles et invitations : `src/server/libraries/`, API `/api/libraries/:id/members`, `/api/libraries/:id/invitations`, `/api/invitations`
 - Bibliothèque par défaut : préférence `users.default_library_id` (migration `v8`), API `PUT /api/libraries/:libraryId/default`, sélection à l'ouverture et marqueur dans `LibraryBar`
 - Règles de comptes et de bibliothèques : `src/domain/accounts.ts` (dont le choix de la bibliothèque par défaut)
@@ -251,9 +276,11 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 - Liste : `src/web/list-query.ts` (facettes, compteurs, tri, préférences locales) et composants `FacetFilters`, `FilterRail`, `FilterDialog`, `ListControls`, `BookTable`
 - Fiche et statut : `src/web/components/Drawer.tsx` (panneau non modal), `BookPanel`, `StatusSelect` (cartes et liste), pilotés par `src/web/Workspace.tsx`
 - Couvertures : `src/server/covers/` (cache SQLite, fournisseurs Open Library Cover, Google Books API/ViewAPI et service Couvertures de la BnF, téléversement validé par signature dans `cover_uploads`, routes `/api/covers/isbn/:isbn`, `/resolve`, `/meta`, `/api/libraries/:libraryId/covers` et `/api/covers/uploads/:id`)
-- Tests : `src/domain/library.test.ts`, `src/domain/accounts.test.ts`
+- Application installable : `public/manifest.webmanifest`, `public/icons/`, `public/sw.js`, enregistrement dans `src/web/main.tsx`, helpers `src/web/pwa.ts`, composant `InstallAppButton`
+- Scan de l'ISBN : `src/web/isbn-scan.ts` (décodeur `@zxing/browser` chargé à la demande), `src/web/components/ScanIsbnDialog.tsx`, intégration dans `src/web/components/BookFormDialog.tsx`
+- Tests : `src/domain/library.test.ts`, `src/domain/accounts.test.ts`, `src/domain/isbn.test.ts`, `src/web/isbn-scan.test.ts`, `src/web/pwa.test.ts`
 - API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), emplacements (`locations/`), couvertures (`covers/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
 - Sécurité : hachage scrypt des mots de passe, sessions opaques stockées hachées, cookie `HttpOnly`/`SameSite=Lax`/`Secure` en production, contrôle d'accès par appartenance (propriétaire ou membre), ressources non accessibles en `404`
-- Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque, gestion des bibliothèques, invitations, filtre et gestion des emplacements
+- Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque, gestion des bibliothèques, invitations, filtre et gestion des emplacements, action d'installation PWA et scanner d'ISBN
 - Maquette de référence : `design/carnet.html`
-- Tests d'intégration : Vitest (domaine, API, composants, helpers de liste), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes, rangement physique, couverture par ISBN, téléversement de couverture, filtres, tri, vues et persistance locale) et tests du suivi de lecture par membre
+- Tests d'intégration : Vitest (domaine, API, composants, helpers de liste, ISBN, scanner simulé, PWA), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes, rangement physique, couverture par ISBN, téléversement de couverture, filtres, tri, vues, persistance locale, installation, mode hors ligne, scan réel avec caméra factice et repli manuel) et tests du suivi de lecture par membre

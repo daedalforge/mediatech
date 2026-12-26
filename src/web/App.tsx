@@ -4,6 +4,7 @@ import { libraryApi, type LibraryApi } from "./api.js";
 import { AuthScreen } from "./components/AuthScreen.js";
 import { IconSprite } from "./icons.js";
 import { toErrorMessage } from "./format.js";
+import { isInstallPromptEvent, type InstallPromptEvent } from "./pwa.js";
 import { Workspace } from "./Workspace.js";
 
 interface AppProps {
@@ -18,6 +19,8 @@ type SessionState =
 
 export function App({ api = libraryApi }: AppProps) {
   const [session, setSession] = useState<SessionState>({ status: "loading" });
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [appInstalled, setAppInstalled] = useState(false);
 
   const checkSession = useCallback(async (): Promise<void> => {
     setSession({ status: "loading" });
@@ -35,6 +38,24 @@ export function App({ api = libraryApi }: AppProps) {
   useEffect(() => {
     void checkSession();
   }, [checkSession]);
+
+  useEffect(() => {
+    const handleBeforeInstall = (event: Event): void => {
+      if (!isInstallPromptEvent(event)) return;
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = (): void => {
+      setInstallPrompt(null);
+      setAppInstalled(true);
+    };
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
 
   const handleAuthenticated = useCallback((user: User): void => {
     setSession({ status: "authenticated", user });
@@ -85,7 +106,14 @@ export function App({ api = libraryApi }: AppProps) {
       ) : null}
 
       {session.status === "authenticated" ? (
-        <Workspace api={api} user={session.user} onLogout={handleLogout} />
+        <Workspace
+          api={api}
+          user={session.user}
+          onLogout={handleLogout}
+          installPrompt={installPrompt}
+          appInstalled={appInstalled}
+          onInstallPromptConsumed={() => setInstallPrompt(null)}
+        />
       ) : null}
     </>
   );
