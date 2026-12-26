@@ -188,6 +188,22 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 8,
+    name: "default_library_preference",
+    sql: `
+      ALTER TABLE users ADD COLUMN default_library_id TEXT REFERENCES libraries(id) ON DELETE SET NULL;
+
+      UPDATE users
+      SET default_library_id = (
+        SELECT l.id
+        FROM libraries l
+        JOIN library_members lm ON lm.library_id = l.id AND lm.user_id = users.id
+        ORDER BY CASE lm.role WHEN 'owner' THEN 0 ELSE 1 END, l.created_at ASC, l.rowid ASC
+        LIMIT 1
+      );
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

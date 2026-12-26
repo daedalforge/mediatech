@@ -48,7 +48,7 @@ Une bibliothèque est un espace de rangement partagé par un propriétaire et de
 - **date de création** ;
 - **identifiant stable**.
 
-Un utilisateur possède zéro, une ou plusieurs bibliothèques et peut être membre d'autres bibliothèques. Les noms sont uniques pour un même propriétaire, sans tenir compte de la casse ni des espaces superflus ; un membre peut donc voir une bibliothèque partagée portant le même nom qu'une des siennes. Chaque utilisateur reçoit une bibliothèque par défaut, « Mon carnet », à la création de son compte.
+Un utilisateur possède zéro, une ou plusieurs bibliothèques et peut être membre d'autres bibliothèques. Les noms sont uniques pour un même propriétaire, sans tenir compte de la casse ni des espaces superflus ; un membre peut donc voir une bibliothèque partagée portant le même nom qu'une des siennes. Chaque utilisateur reçoit une bibliothèque par défaut, « Mon carnet », à la création de son compte. Il peut ensuite désigner comme bibliothèque par défaut n'importe quelle bibliothèque à laquelle il a accès, y compris une bibliothèque partagée : c'est celle qui s'ouvre à la connexion et au rechargement, sur tous ses appareils. Ce choix est personnel et ne change ni les droits ni la bibliothèque par défaut des autres membres. Si la bibliothèque désignée est supprimée ou n'est plus accessible, la première bibliothèque accessible dans l'ordre de la liste (possédées puis partagées, de la plus ancienne à la plus récente) devient la bibliothèque par défaut.
 
 Le propriétaire peut renommer, supprimer et gérer les membres. Les membres peuvent consulter la bibliothèque, y ajouter, modifier et retirer des livres. Tous les membres peuvent gérer les emplacements physiques de la bibliothèque. Un membre peut quitter la bibliothèque ; le propriétaire ne peut pas la quitter ni être retiré. La suppression d'une bibliothèque supprime définitivement ses livres, ses emplacements, ses invitations et les suivis de lecture de ses membres.
 
@@ -166,12 +166,13 @@ Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filt
 
 40. **Migration des couvertures téléversées** : la migration additive crée la table `cover_uploads` (identifiant, bibliothèque, type, données, date) avec suppression en cascade avec la bibliothèque ; elle ne modifie pas les livres existants. Une couverture téléversée référencée par un livre appartient obligatoirement à la bibliothèque de ce livre.
 41. **Types en tags et migration** : les types de livres `novel`, `comic`, `manga`, `essay` et `other` sont retirés du modèle et deviennent les tags normalisés `roman`, `bd`, `manga`, `essai` et `autre`. La migration additive recopie le type de chaque livre existant dans ses tags, sans doublon, et conserve la colonne historique `books.type` sans plus l'utiliser. Le formulaire, les cartes, la fiche, les filtres et les tris n'exposent plus de champ type distinct : les tags portent le type comme les autres étiquettes.
+42. **Bibliothèque par défaut** : chaque utilisateur désigne, parmi toutes les bibliothèques auxquelles il a accès (possédées ou partagées), celle qui s'ouvre à la connexion et au rechargement. La préférence est propre au compte et stockée côté serveur ; la modifier ne change ni les droits ni le choix des autres membres. À la création du compte, « Mon carnet » est la bibliothèque par défaut. Si la bibliothèque par défaut est supprimée ou n'est plus accessible, la première bibliothèque accessible restante (possédées puis partagées, de la plus ancienne à la plus récente) devient la bibliothèque par défaut ; s'il n'en reste aucune, la préférence est vide et la prochaine bibliothèque créée devient la bibliothèque par défaut.
 
 ## 5. Parcours principaux
 
 1. **Créer un compte ou se connecter** : nom affiché, email et mot de passe ; la session est conservée au rechargement de la page.
 2. **Consulter** : voir les livres de la bibliothèque active en grille ou en liste, filtrer par statut, tags (types compris), note et emplacement, trier et lire les compteurs. Chaque carte montre son statut, sa note quand elle existe et son emplacement ou « Non rangé ».
-3. **Gérer ses bibliothèques** : choisir la bibliothèque active, en créer une nouvelle, la renommer ou la supprimer après confirmation. Le sélecteur distingue les bibliothèques possédées des bibliothèques partagées avec l'utilisateur.
+3. **Gérer ses bibliothèques** : choisir la bibliothèque active, en créer une nouvelle, la renommer ou la supprimer après confirmation. Le sélecteur distingue les bibliothèques possédées des bibliothèques partagées avec l'utilisateur. La bibliothèque active, possédée ou partagée, peut être désignée comme bibliothèque par défaut ; elle s'ouvre alors à la connexion et au rechargement.
 4. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, les tags et le chemin d'un emplacement de la bibliothèque active.
 5. **Ajouter manuellement** : titre, auteur, ISBN, statut initial, tags (type compris), description et, si un ISBN est saisi, récupération optionnelle de la couverture, dans la bibliothèque active.
 6. **Ajouter par recherche** : chercher un livre par titre, auteur ou ISBN et préremplir le formulaire depuis le résultat choisi.
@@ -191,7 +192,7 @@ Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filt
 ## 6. Écrans attendus
 
 - **Connexion / inscription** : écran dédié, formulaire sobre et accessible. En création de compte, le nom affiché et la confirmation du mot de passe sont demandés.
-- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale, rail de filtres et choix de vue. Chaque carte montre la couverture, le titre, l'auteur, le statut, la note quand elle existe, l'emplacement (ou « Non rangé »), un aperçu des tags (type compris) et le suivi personnel du membre connecté. Le statut de chaque carte est modifiable directement. Une barre d'emplacements propose le filtre, le raccourci « Non rangés », le tri et l'affichage en grille ou en liste.
+- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées, où la bibliothèque par défaut porte la mention « par défaut » ; badge « Par défaut » ou action « Définir par défaut » pour la bibliothèque active ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale, rail de filtres et choix de vue. Chaque carte montre la couverture, le titre, l'auteur, le statut, la note quand elle existe, l'emplacement (ou « Non rangé »), un aperçu des tags (type compris) et le suivi personnel du membre connecté. Le statut de chaque carte est modifiable directement. Une barre d'emplacements propose le filtre, le raccourci « Non rangés », le tri et l'affichage en grille ou en liste.
 - **Rail de filtres et contrôles de liste** : sur desktop, rail sombre persistant avec facettes tags (types compris) et note, réinitialisation, compteurs et puces de filtres actifs ; sur mobile, bouton « Filtres » ouvrant le même panneau dans un dialogue. La liste propose tri, vue et compteur de résultats.
 - **Vue liste dense** : tableau avec en-têtes triables, mini-couvertures, titre, auteur, tags, statut modifiable, note, emplacement et date d'ajout.
 - **Dialogue de bibliothèque** : fenêtre modale sobre pour créer ou renommer une bibliothèque, avec validation et message d'erreur si le nom existe déjà.
@@ -232,7 +233,7 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 - une liste filtrable et triable côté client, avec vues grille/liste et préférences de tri/vue locales au navigateur ;
 - un emplacement facultatif à n'importe quel niveau (bâtiment, salle ou étagère), avec le libellé « Salle » ;
 - tous les membres gèrent les emplacements ; un emplacement supprimé rend ses livres « Non rangés » ;
-- une bibliothèque par défaut « Mon carnet » est créée avec chaque compte ;
+- une bibliothèque par défaut « Mon carnet » est créée avec chaque compte, et chaque utilisateur peut ensuite choisir n'importe quelle bibliothèque accessible, y compris partagée, comme bibliothèque par défaut (préférence propre au compte) ;
 - les livres existants sans bibliothèque sont repris par le premier compte créé ;
 - suppression définitive d'un livre, et suppression en cascade des livres et des suivis d'une bibliothèque supprimée ;
 - le retrait d'un membre ou son départ supprime son suivi de lecture dans cette bibliothèque sans supprimer les livres ;
@@ -243,7 +244,8 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 
 - Types, constantes et libellés : `src/domain/types.ts`
 - Appartenance, rôles et invitations : `src/server/libraries/`, API `/api/libraries/:id/members`, `/api/libraries/:id/invitations`, `/api/invitations`
-- Règles de comptes et de bibliothèques : `src/domain/accounts.ts`
+- Bibliothèque par défaut : préférence `users.default_library_id` (migration `v8`), API `PUT /api/libraries/:libraryId/default`, sélection à l'ouverture et marqueur dans `LibraryBar`
+- Règles de comptes et de bibliothèques : `src/domain/accounts.ts` (dont le choix de la bibliothèque par défaut)
 - Règles pures des livres : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
 - Règles des emplacements : `src/domain/locations.ts` (noms, niveaux, arborescence, chemins, sous-arbres, filtre, comptages)
 - Liste : `src/web/list-query.ts` (facettes, compteurs, tri, préférences locales) et composants `FacetFilters`, `FilterRail`, `FilterDialog`, `ListControls`, `BookTable`

@@ -36,7 +36,7 @@ test.describe("comptes et bibliothèques", () => {
 
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet", "Romans"]);
+    await expect(page.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)", "Romans"]);
     await page.getByRole("combobox", { name: "Bibliothèque" }).selectOption({ label: "Romans" });
     await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
 
@@ -104,6 +104,63 @@ test.describe("comptes et bibliothèques", () => {
     }
   });
 
+  test("définit une bibliothèque partagée comme bibliothèque par défaut", async ({ browser }) => {
+    const contextA = await browser.newContext({ baseURL: E2E_BASE_URL });
+    const contextB = await browser.newContext({ baseURL: E2E_BASE_URL });
+    try {
+      const pageA = await contextA.newPage();
+      const pageB = await contextB.newPage();
+      await registerViaUi(pageA, "Compte A");
+      const accountB = await registerViaUi(pageB, "Compte B");
+
+      await pageA.getByRole("button", { name: "Partager" }).click();
+      const share = pageA.getByRole("dialog", { name: /Partager/ });
+      await share.getByLabel("Adresse e-mail").fill(accountB.email);
+      await share.getByRole("button", { name: "Inviter" }).click();
+      await expect(share.getByText(accountB.email, { exact: true })).toBeVisible();
+      await share.getByRole("button", { name: "Fermer", exact: true }).last().click();
+
+      await pageB.reload();
+      await pageB.getByRole("button", { name: /Accepter l’invitation/ }).click();
+      await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toHaveCount(0);
+
+      const librariesB = (await (await pageB.context().request.get("/api/libraries")).json()) as Array<{
+        id: string;
+        role: string;
+      }>;
+      const shared = librariesB.find((library) => library.role === "member");
+      if (!shared) throw new Error("Bibliothèque partagée introuvable.");
+
+      await pageB.getByRole("combobox", { name: "Bibliothèque" }).selectOption(shared.id);
+      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
+      await pageB.getByRole("button", { name: "Définir par défaut" }).click();
+      await expect(pageB.getByText("Par défaut", { exact: true })).toBeVisible();
+      await expect(
+        pageB.getByRole("combobox", { name: "Bibliothèque" }).locator("option"),
+      ).toHaveText(["Mon carnet", "Mon carnet (Compte A, par défaut)"]);
+
+      await pageB.reload();
+      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
+      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" })).toHaveValue(shared.id);
+      await expect(pageB.getByText("Par défaut", { exact: true })).toBeVisible();
+
+      const librariesA = (await (await pageA.context().request.get("/api/libraries")).json()) as Array<{
+        isDefault: boolean;
+      }>;
+      expect(librariesA[0]?.isDefault).toBe(true);
+
+      await pageB.getByRole("button", { name: "Se déconnecter" }).click();
+      await pageB.getByLabel("Adresse e-mail", { exact: true }).fill(accountB.email);
+      await pageB.getByLabel("Mot de passe", { exact: true }).fill(accountB.password);
+      await pageB.getByRole("button", { name: "Se connecter" }).click();
+      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
+      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" })).toHaveValue(shared.id);
+    } finally {
+      await contextA.close();
+      await contextB.close();
+    }
+  });
+
   test("isole les bibliothèques de deux comptes", async ({ browser }) => {
     const contextA = await browser.newContext({ baseURL: E2E_BASE_URL });
     const contextB = await browser.newContext({ baseURL: E2E_BASE_URL });
@@ -124,7 +181,7 @@ test.describe("comptes et bibliothèques", () => {
       if (!privateA) throw new Error("Bibliothèque privée introuvable.");
       const librariesB = await (await pageB.context().request.get("/api/libraries")).json() as Array<{ name: string }>;
       expect(librariesB.map((library) => library.name)).toEqual(["Mon carnet"]);
-      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet"]);
+      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)"]);
       await expect(pageB.getByText("Privée A")).toHaveCount(0);
 
       const foreignRead = await pageB.context().request.get(`/api/libraries/${privateA.id}`);
@@ -135,7 +192,7 @@ test.describe("comptes et bibliothèques", () => {
       expect(foreignWrite.status()).toBe(404);
       const foreignList = await pageB.context().request.get(`/api/libraries/${privateA.id}/books`);
       expect(foreignList.status()).toBe(404);
-      await expect(pageA.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet", "Privée A"]);
+      await expect(pageA.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)", "Privée A"]);
     } finally {
       await contextA.close();
       await contextB.close();

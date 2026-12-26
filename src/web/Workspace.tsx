@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pickDefaultLibraryId } from "../domain/accounts.js";
 import { matchesSearch, readingSummary } from "../domain/library.js";
 import {
   countBooksInLocation,
@@ -125,7 +126,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       setActiveLibraryId((current) =>
         current !== null && loaded.some((library) => library.id === current)
           ? current
-          : (loaded[0]?.id ?? null),
+          : pickDefaultLibraryId(loaded),
       );
       setLibrariesState("ready");
     } catch (error) {
@@ -467,12 +468,27 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     const target = libraries.find((library) => library.id === deleteLibraryId) ?? null;
     await api.deleteLibrary(deleteLibraryId);
     const remaining = libraries.filter((library) => library.id !== deleteLibraryId);
-    setLibraries(remaining);
+    const next = target?.isDefault
+      ? remaining.map((library, index) => ({ ...library, isDefault: index === 0 }))
+      : remaining;
+    setLibraries(next);
     setDeleteLibraryId(null);
     setActiveLibraryId((current) =>
-      current === deleteLibraryId ? (remaining[0]?.id ?? null) : current,
+      current === deleteLibraryId ? (next[0]?.id ?? null) : current,
     );
     notify(`La bibliothèque ${quote(target?.name ?? "")} a été supprimée.`);
+  }
+
+  async function handleSetDefaultLibrary(library: LibrarySummary): Promise<void> {
+    try {
+      await api.setDefaultLibrary(library.id);
+      setLibraries((current) =>
+        current.map((item) => ({ ...item, isDefault: item.id === library.id })),
+      );
+      notify(`La bibliothèque ${quote(library.name)} s’ouvrira par défaut.`);
+    } catch (error) {
+      notify(toErrorMessage(error, "Impossible de définir la bibliothèque par défaut."), true);
+    }
   }
 
   async function handleLocationNameSubmit(name: string): Promise<void> {
@@ -582,10 +598,13 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     const target = libraries.find((library) => library.id === libraryId) ?? null;
     await api.leaveLibrary(libraryId);
     const remaining = libraries.filter((library) => library.id !== libraryId);
-    setLibraries(remaining);
+    const next = target?.isDefault
+      ? remaining.map((library, index) => ({ ...library, isDefault: index === 0 }))
+      : remaining;
+    setLibraries(next);
     setShareLibraryId(null);
     setActiveLibraryId((current) =>
-      current === libraryId ? (remaining[0]?.id ?? null) : current,
+      current === libraryId ? (next[0]?.id ?? null) : current,
     );
     notify(`Vous avez quitté la bibliothèque ${quote(target?.name ?? "")}.`);
   }
@@ -747,6 +766,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                     onRename={(library) => setLibraryForm({ mode: "edit", libraryId: library.id })}
                     onDelete={(library) => setDeleteLibraryId(library.id)}
                     onShare={(library) => setShareLibraryId(library.id)}
+                    onSetDefault={(library) => void handleSetDefaultLibrary(library)}
                   />
                 ) : null}
                 <div className="masthead__head">

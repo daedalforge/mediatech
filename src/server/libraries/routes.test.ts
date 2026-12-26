@@ -7,6 +7,7 @@ import {
   type TestServer,
 } from "../../test/server.js";
 import type { Library } from "../../domain/types.js";
+import type { LibrarySummary } from "../../shared/api.js";
 
 let server: TestServer | null = null;
 
@@ -226,5 +227,114 @@ describe("API /api/libraries", () => {
     expect(deleted.statusCode).toBe(204);
     const count = server.db.prepare("SELECT COUNT(*) AS count FROM books").get() as { count: number };
     expect(count.count).toBe(0);
+  });
+
+  it("désigne une bibliothèque par défaut parmi les bibliothèques accessibles", async () => {
+    const { server, cookie } = await setup();
+    const list = async (): Promise<LibrarySummary[]> =>
+      (await server.app.inject({
+        method: "GET",
+        url: "/api/libraries",
+        headers: { cookie },
+      })).json() as LibrarySummary[];
+
+    const initial = await list();
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({ name: "Mon carnet", isDefault: true });
+
+    const romans = await createLibraryForTest(server, cookie, "Romans");
+    expect(
+      (await list()).map((library) => [library.name, library.isDefault]),
+    ).toEqual([
+      ["Mon carnet", true],
+      ["Romans", false],
+    ]);
+
+    const set = await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${romans.id}/default`,
+      headers: { cookie },
+    });
+    expect(set.statusCode).toBe(204);
+    expect(
+      (await list()).map((library) => [library.name, library.isDefault]),
+    ).toEqual([
+      ["Mon carnet", false],
+      ["Romans", true],
+    ]);
+    const detail = await server.app.inject({
+      method: "GET",
+      url: `/api/libraries/${romans.id}`,
+      headers: { cookie },
+    });
+    expect(detail.json()).toMatchObject({ id: romans.id, isDefault: true });
+
+    const outsider = await registerAccount(server, {
+      displayName: "Béatrice",
+      email: "beatrice@exemple.fr",
+      password: "autre-mot-de-passe",
+    });
+    const forbidden = await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${romans.id}/default`,
+      headers: { cookie: outsider.cookie },
+    });
+    expect(forbidden.statusCode).toBe(404);
+    expect(forbidden.json()).toEqual({ error: `Bibliothèque introuvable : ${romans.id}.` });
+
+    const invalid = await server.app.inject({
+      method: "PUT",
+      url: "/api/libraries/%20%20/default",
+      headers: { cookie },
+    });
+    expect(invalid.statusCode).toBe(400);
+    const missing = await server.app.inject({
+      method: "PUT",
+      url: "/api/libraries/inconnue/default",
+      headers: { cookie },
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it("retombe sur la première bibliothèque accessible quand la bibliothèque par défaut est supprimée", async () => {
+    const { server, cookie } = await setup();
+    const list = async (): Promise<LibrarySummary[]> =>
+      (await server.app.inject({
+        method: "GET",
+        url: "/api/libraries",
+        headers: { cookie },
+      })).json() as LibrarySummary[];
+
+    const initial = await list();
+    const monCarnet = initial[0];
+    if (!monCarnet) throw new Error("Bibliothèque par défaut attendue.");
+    const romans = await createLibraryForTest(server, cookie, "Romans");
+    expect((await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${romans.id}/default`,
+      headers: { cookie },
+    })).statusCode).toBe(204);
+
+    expect((await server.app.inject({
+      method: "DELETE",
+      url: `/api/libraries/${romans.id}`,
+      headers: { cookie },
+    })).statusCode).toBe(204);
+    expect((await list()).map((library) => [library.name, library.isDefault])).toEqual([
+      ["Mon carnet", true],
+    ]);
+
+    expect((await server.app.inject({
+      method: "DELETE",
+      url: `/api/libraries/${monCarnet.id}`,
+      headers: { cookie },
+    })).statusCode).toBe(204);
+    expect(await list()).toEqual([]);
+
+    const created = await createLibraryForTest(server, cookie, "Seule bibliothèque");
+    expect(created).toMatchObject({ name: "Seule bibliothèque" });
+    expect((await list()).map((library) => [library.name, library.isDefault])).toEqual([
+      ["Seule bibliothèque", true],
+    ]);
   });
 });

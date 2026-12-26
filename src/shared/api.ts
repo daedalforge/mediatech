@@ -80,6 +80,8 @@ export interface CoverMetadata {
 export interface LibrarySummary extends Library {
   readonly role: LibraryRole;
   readonly ownerName: string;
+  /** Vrai si l'utilisateur connecté a choisi cette bibliothèque comme bibliothèque par défaut. */
+  readonly isDefault: boolean;
 }
 
 /** Membre d'une bibliothèque. */

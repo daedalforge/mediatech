@@ -40,6 +40,7 @@ export interface LibraryApi {
   createLibrary(payload: CreateLibraryPayload): Promise<LibrarySummary>;
   updateLibrary(id: string, payload: UpdateLibraryPayload): Promise<LibrarySummary>;
   deleteLibrary(id: string): Promise<void>;
+  setDefaultLibrary(id: string): Promise<void>;
   listLibraryMembers(libraryId: string): Promise<LibraryMembersResponse>;
   inviteMember(libraryId: string, payload: InviteMemberPayload): Promise<LibraryInvitation>;
   cancelInvitation(libraryId: string, invitationId: string): Promise<void>;
@@ -137,6 +138,7 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     updateLibrary: (id, payload) =>
       request<LibrarySummary>(libraryPath(id), jsonRequest("PATCH", payload)),
     deleteLibrary: (id) => requestVoid(libraryPath(id), { method: "DELETE" }),
+    setDefaultLibrary: (id) => requestVoid(libraryPath(id, "/default"), { method: "PUT" }),
     listLibraryMembers: (libraryId) =>
       request<LibraryMembersResponse>(libraryPath(libraryId, "/members")),
     inviteMember: (libraryId, payload) =>

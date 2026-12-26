@@ -9,12 +9,14 @@ interface LibraryBarProps {
   readonly onRename: (library: LibrarySummary) => void;
   readonly onDelete: (library: LibrarySummary) => void;
   readonly onShare: (library: LibrarySummary) => void;
+  readonly onSetDefault: (library: LibrarySummary) => void;
 }
 
 function optionLabel(library: LibrarySummary): string {
-  return library.role === "member"
-    ? `${library.name} (${library.ownerName})`
-    : library.name;
+  if (library.role === "member") {
+    return `${library.name} (${library.ownerName}${library.isDefault ? ", par défaut" : ""})`;
+  }
+  return library.isDefault ? `${library.name} (par défaut)` : library.name;
 }
 
 export function LibraryBar({
@@ -25,6 +27,7 @@ export function LibraryBar({
   onRename,
   onDelete,
   onShare,
+  onSetDefault,
 }: LibraryBarProps) {
   const owned = libraries.filter((library) => library.role === "owner");
   const shared = libraries.filter((library) => library.role === "member");
@@ -60,6 +63,21 @@ export function LibraryBar({
         </select>
       </div>
       <div className="library-bar__actions">
+        {activeLibrary.isDefault ? (
+          <span className="library-default-badge">
+            <Icon name="i-star" />
+            <span>Par défaut</span>
+          </span>
+        ) : (
+          <button
+            className="btn btn--quiet btn--small"
+            type="button"
+            onClick={() => onSetDefault(activeLibrary)}
+          >
+            <Icon name="i-star" />
+            <span>Définir par défaut</span>
+          </button>
+        )}
         <button className="btn btn--quiet btn--small" type="button" onClick={onCreate}>
           <Icon name="i-plus" />
           <span>Nouvelle bibliothèque</span>
