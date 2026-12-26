@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from "react";
 import { FILTER_ORDER, FILTERS, type FilterKey } from "../filters.js";
-import { Icon } from "../icons.js";
+import { SearchBox } from "./SearchBox.js";
 
 interface LibraryToolbarProps {
   readonly counts: Record<FilterKey, number>;
@@ -8,6 +8,7 @@ interface LibraryToolbarProps {
   readonly query: string;
   readonly onFilterChange: (filter: FilterKey) => void;
   readonly onQueryChange: (query: string) => void;
+  readonly showSearch?: boolean;
 }
 
 export function LibraryToolbar({
@@ -16,9 +17,9 @@ export function LibraryToolbar({
   query,
   onFilterChange,
   onQueryChange,
+  showSearch = true,
 }: LibraryToolbarProps) {
   const tabRefs = useRef(new Map<FilterKey, HTMLButtonElement>());
-  const searchRef = useRef<HTMLInputElement>(null);
 
   function focusTab(filter: FilterKey): void {
     window.setTimeout(() => tabRefs.current.get(filter)?.focus(), 0);
@@ -67,43 +68,17 @@ export function LibraryToolbar({
           })}
         </div>
       </div>
-      <form
-        className="search"
-        role="search"
-        aria-label="Rechercher dans vos livres"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label className="sr-only" htmlFor="search-input">
-          Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type ou emplacement
-        </label>
-        <Icon name="i-search" className="icon search__icon" />
-        <input
-          ref={searchRef}
-          className="search__input"
-          id="search-input"
-          name="q"
-          type="search"
+      {showSearch ? (
+        <SearchBox
+          inputId="search-input"
+          formLabel="Rechercher dans vos livres"
+          label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type ou emplacement"
           placeholder="Rechercher dans toute la bibliothèque"
-          autoComplete="off"
-          spellCheck={false}
-          aria-controls="library-panel"
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={onQueryChange}
+          ariaControls="library-panel"
         />
-        {query ? (
-          <button
-            className="search__clear"
-            type="button"
-            aria-label="Effacer la recherche"
-            onClick={() => {
-              onQueryChange("");
-              searchRef.current?.focus();
-            }}
-          >
-            <Icon name="i-x" />
-          </button>
-        ) : null}
-      </form>
+      ) : null}
     </div>
   );
 }

@@ -40,7 +40,9 @@ export const SORT_HEADERS: Readonly<Record<SortHeaderKind, readonly [BookSort, B
 };
 
 export const LIST_PREFERENCES_KEY = "mediatech-list-preferences";
+export const MOBILE_VIEW_KEY = "mediatech-mobile-view";
 export const DEFAULT_LIST_PREFERENCES = { sort: "added-desc", view: "grid" } as const;
+export const DEFAULT_MOBILE_VIEW: BookView = "list";
 
 export interface FacetSelection {
   readonly tags: ReadonlySet<string>;
@@ -263,6 +265,29 @@ export function loadListPreferences(storage: PreferenceStorage | null = defaultS
     };
   } catch {
     return fallback;
+  }
+}
+
+/** Vue mobile : les lignes compactes sont l'affichage par défaut. */
+export function loadMobileView(storage: PreferenceStorage | null = defaultStorage()): BookView {
+  if (!storage) return DEFAULT_MOBILE_VIEW;
+  try {
+    const raw = storage.getItem(MOBILE_VIEW_KEY);
+    return isBookView(raw) ? raw : DEFAULT_MOBILE_VIEW;
+  } catch {
+    return DEFAULT_MOBILE_VIEW;
+  }
+}
+
+export function saveMobileView(
+  view: BookView,
+  storage: PreferenceStorage | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(MOBILE_VIEW_KEY, view);
+  } catch {
+    // Le stockage local est facultatif : la liste reste utilisable sans préférences.
   }
 }
 

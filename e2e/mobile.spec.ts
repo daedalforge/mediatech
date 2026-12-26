@@ -1,0 +1,169 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { attachSession, createAccount } from "./helpers.js";
+
+const MOBILE_BOOKS = [
+  { title: "Dune", author: "Frank Herbert", status: "read", rating: 5, tags: ["classique", "science-fiction"] },
+  { title: "La Peste", author: "Albert Camus", status: "to-read", tags: ["classique"] },
+  { title: "Le Hobbit", author: "J.R.R. Tolkien", status: "read", rating: 4, tags: ["fantasy"] },
+  { title: "Sapiens", author: "Yuval Noah Harari", status: "reading", tags: ["essai"] },
+  { title: "Les Fourmis", author: "Bernard Werber", status: "to-read", tags: ["science-fiction"] },
+  { title: "Akira, tome 1", author: "Katsuhiro Otomo", status: "read", rating: 4, tags: ["manga"] },
+  { title: "Le Petit Prince", author: "Antoine de Saint-Exupéry", status: "read", rating: 5, tags: ["classique"] },
+  { title: "Les Fleurs du mal", author: "Charles Baudelaire", status: "to-read", tags: ["poésie"] },
+] as const;
+
+async function firstLibraryId(request: APIRequestContext): Promise<string> {
+  const response = await request.get("/api/libraries");
+  expect(response.ok()).toBe(true);
+  const libraries = (await response.json()) as Array<{ id: string }>;
+  const first = libraries[0];
+  if (!first) throw new Error("Aucune bibliothèque de test.");
+  return first.id;
+}
+
+async function seedBooks(request: APIRequestContext, libraryId: string): Promise<void> {
+  for (const book of MOBILE_BOOKS) {
+    const response = await request.post(`/api/libraries/${libraryId}/books`, { data: book });
+    expect(response.status()).toBe(201);
+  }
+}
+
+async function prepareMobilePage(page: Page, request: APIRequestContext) {
+  const account = await createAccount(request, "Alex mobile");
+  await attachSession(page, account);
+  const libraryId = await firstLibraryId(request);
+  await seedBooks(request, libraryId);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+  await expect(page.locator(".mobile-book-list")).toBeVisible();
+  return { account, libraryId };
+}
+
+test.describe("carnet mobile — liste d’abord", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("la liste est dans le premier écran, les onglets collent et la feuille filtre", async ({ page, request }) => {
+    await prepareMobilePage(page, request);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    const geometry = (await page.evaluate(`(() => {
+      const list = document.querySelector(".mobile-book-list")?.getBoundingClientRect();
+      const first = document.querySelector(".mobile-book-item")?.getBoundingClientRect();
+      return {
+        listTop: list?.top ?? -1,
+        firstBottom: first?.bottom ?? -1,
+        viewportHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+        siteHeader: document.querySelector(".site-header") !== null,
+        masthead: document.querySelector(".masthead") !== null,
+        filterRail: document.querySelector(".filter-rail") !== null,
+        listControls: document.querySelector(".list-controls") !== null,
+        resultsBar: document.querySelector(".results-bar") !== null,
+        grid: document.querySelector(".books") !== null,
+      };
+    })()`)) as {
+      listTop: number;
+      firstBottom: number;
+      viewportHeight: number;
+      scrollWidth: number;
+      viewportWidth: number;
+      siteHeader: boolean;
+      masthead: boolean;
+      filterRail: boolean;
+      listControls: boolean;
+      resultsBar: boolean;
+      grid: boolean;
+    };
+    expect(geometry.listTop).toBeLessThanOrEqual(140);
+    expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
+    expect(geometry.firstBottom).toBeGreaterThan(0);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
+    expect(geometry.siteHeader).toBe(false);
+    expect(geometry.masthead).toBe(false);
+    expect(geometry.filterRail).toBe(false);
+    expect(geometry.listControls).toBe(false);
+    expect(geometry.resultsBar).toBe(false);
+    expect(geometry.grid).toBe(false);
+
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations).toEqual([]);
+
+    await page.evaluate("window.scrollTo(0, 500)");
+    await expect.poll(async () => JSON.parse(await page.evaluate(
+      `JSON.stringify({
+        bar: Math.round(document.querySelector(".mobile-appbar")?.getBoundingClientRect().top ?? -1),
+        toolbar: Math.round(document.querySelector(".toolbar")?.getBoundingClientRect().top ?? -1),
+      })`,
+    ))).toEqual({ bar: 0, toolbar: 56 });
+
+    await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
+    const controlsAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(controlsAccessibility.violations).toEqual([]);
+    await dialog.getByRole("searchbox").fill("Dune");
+    await expect(dialog.getByRole("button", { name: "Voir 1 livre" })).toBeVisible();
+    await dialog.getByRole("checkbox", { name: /#classique/ }).check();
+    await dialog.getByText("Grille", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(page.locator(".mobile-summary .results-count")).toHaveText("1 résultat");
+    await expect(page.locator(".mobile-summary")).toContainText("« Dune »");
+    await expect(page.locator(".books")).toBeVisible();
+    await expect(page.locator(".book-title")).toHaveText(["Dune"]);
+  });
+
+  test("les feuilles Bibliothèques et Réglages restent accessibles", async ({ page, request }) => {
+    const account = await createAccount(request, "Alex mobile");
+    await attachSession(page, account);
+    const libraryId = await firstLibraryId(request);
+    const extraLibraryResponse = await request.post("/api/libraries", { data: { name: "Le salon" } });
+    expect(extraLibraryResponse.status()).toBe(201);
+    const extraLibrary = (await extraLibraryResponse.json()) as { id: string };
+    await request.post(`/api/libraries/${extraLibrary.id}/books`, {
+      data: { title: "Le Hobbit", author: "J.R.R. Tolkien", status: "to-read" },
+    });
+    await request.post(`/api/libraries/${libraryId}/books`, {
+      data: { title: "Dune", author: "Frank Herbert", status: "read", rating: 5, tags: ["classique"] },
+    });
+    await page.goto("/");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Mon carnet" }).click();
+    const libraries = page.getByRole("dialog", { name: "Bibliothèques" });
+    await expect(libraries).toBeVisible();
+    const librariesAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(librariesAccessibility.violations).toEqual([]);
+    await libraries.getByRole("button", { name: /Le salon/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Le salon" })).toBeVisible();
+    await expect(page.locator(".mobile-book-list")).toBeVisible();
+
+    await page.getByRole("button", { name: /Réglages/ }).click();
+    const settings = page.getByRole("dialog", { name: "Réglages" });
+    await expect(settings).toBeVisible();
+    const settingsAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(settingsAccessibility.violations).toEqual([]);
+    await expect(settings).toContainText("Alex mobile");
+    await settings.getByRole("button", { name: "Installer l’application" }).click();
+    const install = page.getByRole("dialog", { name: "Installer Mediatech" });
+    await expect(install).toBeVisible();
+    const installAccessibility = await new AxeBuilder({ page }).include("dialog.dialog--small").analyze();
+    expect(installAccessibility.violations).toEqual([]);
+    await install.getByText("Fermer").click();
+    await expect(install).toBeHidden();
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "Gérer les emplacements" }).click();
+    await expect(page.getByRole("dialog", { name: "Gérer les emplacements" })).toBeVisible();
+    await page.getByRole("dialog", { name: "Gérer les emplacements" }).getByRole("button", { name: "Fermer" }).first().click();
+
+    await page.getByRole("button", { name: "Ajouter un livre" }).click();
+    const add = page.getByRole("dialog", { name: "Ajouter un livre" });
+    await expect(add).toBeVisible();
+    const addAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(addAccessibility.violations).toEqual([]);
+    await add.getByRole("button", { name: "Annuler" }).click();
+  });
+});

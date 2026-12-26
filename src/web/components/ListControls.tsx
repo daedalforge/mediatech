@@ -1,10 +1,10 @@
 import {
-  BOOK_SORTS,
-  SORT_GROUPS,
   type BookSort,
   type BookView,
 } from "../list-query.js";
 import { Icon } from "../icons.js";
+import { SortField } from "./SortField.js";
+import { ViewSwitch } from "./ViewSwitch.js";
 
 interface ListControlsProps {
   readonly filterKind: "all" | "unlocated" | "location";
@@ -20,11 +20,6 @@ interface ListControlsProps {
   readonly onViewChange: (view: BookView) => void;
   readonly onOpenFilters: () => void;
 }
-
-const VIEW_OPTIONS: readonly { readonly value: BookView; readonly label: string; readonly icon: "i-grid" | "i-list" }[] = [
-  { value: "grid", label: "Grille", icon: "i-grid" },
-  { value: "list", label: "Liste", icon: "i-list" },
-];
 
 export function ListControls({
   filterKind,
@@ -98,49 +93,9 @@ export function ListControls({
           ) : null}
         </button>
 
-        <label className="sort-field" htmlFor="sort-select">
-          <span className="sort-field__label">Trier</span>
-          <select
-            className="sort-select"
-            id="sort-select"
-            name="sort"
-            aria-label="Trier les livres"
-            value={sort}
-            onChange={(event) => onSortChange(event.target.value as BookSort)}
-          >
-            {SORT_GROUPS.map((group) => (
-              <optgroup label={group} key={group}>
-                {BOOK_SORTS.filter((option) => option.group === group).map((option) => (
-                  <option value={option.key} key={option.key}>
-                    {option.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <SortField sort={sort} onSortChange={onSortChange} />
 
-        <fieldset className="view-field">
-          <legend className="sr-only">Mode d’affichage</legend>
-          <div className="view-switch">
-            {VIEW_OPTIONS.map((option) => (
-              <label className="view-switch__option" key={option.value}>
-                <input
-                  className="vh"
-                  type="radio"
-                  name="view-mode"
-                  value={option.value}
-                  checked={view === option.value}
-                  onChange={() => onViewChange(option.value)}
-                />
-                <span className="view-switch__label">
-                  <Icon name={option.icon} />
-                  <span>{option.label}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <ViewSwitch view={view} onViewChange={onViewChange} />
       </div>
     </div>
   );
