@@ -52,7 +52,10 @@ async function main(): Promise<void> {
     books: new SqliteBooksRepository(db),
     libraries: new SqliteLibrariesRepository(db),
     locations: new SqliteLocationsRepository(db),
-    covers: new CoverService(new SqliteCoverCacheRepository(db), { now }),
+    covers: new CoverService(new SqliteCoverCacheRepository(db), {
+      now,
+      ...(config.googleBooksApiKey ? { googleBooksApiKey: config.googleBooksApiKey } : {}),
+    }),
     uploads,
     accounts,
     metadata: createIsbnFallbackMetadataProvider({

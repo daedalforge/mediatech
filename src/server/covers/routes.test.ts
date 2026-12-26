@@ -67,9 +67,9 @@ describe("API couvertures", () => {
     const fetchMock: CoverFetch = async (input) => {
       calls.push(String(input));
       if (String(input).includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response("var _GBSBookInfo = {};", {
         status: 200,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/javascript" },
       });
     };
     server = createTestServer({ coverFetch: fetchMock });
@@ -92,6 +92,41 @@ describe("API couvertures", () => {
     expect(invalid.statusCode).toBe(400);
     expect(invalid.json()).toEqual({ error: "ISBN invalide." });
     expect(calls).toHaveLength(2);
+  });
+
+  it("sert une couverture Google Books via ViewAPI sans clé API", async () => {
+    const calls: string[] = [];
+    const fetchMock: CoverFetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+      if (url.includes("books.google.com/books?")) {
+        return new Response(
+          `var _GBSBookInfo = ${JSON.stringify({
+            "ISBN:9782070368228": {
+              thumbnail_url: "https://books.google.com/books/content?id=abc&printsec=frontcover",
+            },
+          })};`,
+          { status: 200, headers: { "content-type": "application/javascript" } },
+        );
+      }
+      return new Response(new Uint8Array(imageBytes), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    };
+    server = createTestServer({ coverFetch: fetchMock });
+    const account = await registerAccount(server);
+
+    const response = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/isbn/9782070368228",
+      headers: { cookie: account.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("image/png");
+    expect(Buffer.from(response.rawPayload)).toEqual(Buffer.from(imageBytes));
+    expect(calls[1]).toContain("books.google.com/books?jscmd=viewapi");
   });
 
   it("retourne 502 quand les fournisseurs échouent, sans mettre en cache", async () => {

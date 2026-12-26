@@ -102,6 +102,19 @@ fly secrets list --app mediatech-daedalforge
 - Les mots de passe sont hachés avec scrypt ; les sessions durent 30 jours et sont invalidées à la déconnexion. Le cookie de session est `HttpOnly`, `SameSite=Lax` et `Secure` (par défaut en production). Pour un test HTTP local uniquement, définir `SESSION_COOKIE_SECURE=false` ; ne jamais désactiver cette option sur une URL publique.
 - Les accès aux bibliothèques et aux livres d'un autre compte renvoient `404`. L'interface ne liste que les bibliothèques de l'utilisateur connecté.
 
+## Couvertures Google Books (optionnel)
+
+Open Library Cover ne demande aucune clé. Le repli Google Books utilise par défaut l'API publique ViewAPI, sans clé. Pour utiliser l'API Google Books officielle (recommandé si disponible), créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :
+
+```bash
+fly secrets set GOOGLE_BOOKS_API_KEY='la-cle-google-books' --app mediatech-daedalforge
+fly secrets list --app mediatech-daedalforge
+```
+
+- `GOOGLE_BOOKS_API_KEY` est facultative ; sans elle, l'application continue d'interroger ViewAPI.
+- Si l'API officielle échoue malgré la clé, ViewAPI prend le relais.
+- Les clés ne sont jamais commitées ni affichées dans les journaux.
+
 ## Exploitation
 
 ```bash

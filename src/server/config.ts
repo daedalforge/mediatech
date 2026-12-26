@@ -26,6 +26,7 @@ const envSchema = z.object({
   APP_USERNAME: z.string().trim().min(1).default("mediatech"),
   APP_PASSWORD: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères.").optional(),
   SESSION_COOKIE_SECURE: z.enum(["true", "false"]).optional(),
+  GOOGLE_BOOKS_API_KEY: z.string().trim().min(1, "La clé Google Books est vide.").optional(),
 });
 
 export interface AppConfig {
@@ -37,6 +38,7 @@ export interface AppConfig {
   readonly timezone: string;
   readonly auth: AuthConfig | null;
   readonly secureCookies: boolean;
+  readonly googleBooksApiKey?: string;
 }
 
 /** Valide les variables d'environnement et retourne une configuration typée. */
@@ -61,5 +63,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     secureCookies: result.data.SESSION_COOKIE_SECURE
       ? result.data.SESSION_COOKIE_SECURE === "true"
       : result.data.NODE_ENV === "production",
+    ...(result.data.GOOGLE_BOOKS_API_KEY
+      ? { googleBooksApiKey: result.data.GOOGLE_BOOKS_API_KEY }
+      : {}),
   };
 }

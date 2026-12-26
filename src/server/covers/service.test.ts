@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type SqliteDatabase } from "../db/database.js";
 import { migrate } from "../db/migrations.js";
 import { SqliteCoverCacheRepository } from "./repository.js";
-import { CoverService, CoverServiceError, type CoverFetch } from "./service.js";
+import {
+  CoverService,
+  CoverServiceError,
+  type CoverFetch,
+  type CoverServiceOptions,
+} from "./service.js";
 
 let db: SqliteDatabase | null = null;
 
@@ -11,11 +16,15 @@ afterEach(() => {
   db = null;
 });
 
-function setup(fetchImpl: CoverFetch, now = () => new Date("2026-12-26T10:00:00.000Z")) {
+function setup(
+  fetchImpl: CoverFetch,
+  now = () => new Date("2026-12-26T10:00:00.000Z"),
+  options: Partial<CoverServiceOptions> = {},
+) {
   db = openDatabase(":memory:");
   migrate(db);
   const repository = new SqliteCoverCacheRepository(db);
-  const service = new CoverService(repository, { fetch: fetchImpl, now });
+  const service = new CoverService(repository, { fetch: fetchImpl, now, ...options });
   return { db, repository, service };
 }
 
@@ -33,6 +42,14 @@ function googleResponse(url: string | null) {
     }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
+}
+
+function viewApiResponse(isbn: string, url: string | null) {
+  const payload = url === null ? {} : { [`ISBN:${isbn}`]: { thumbnail_url: url } };
+  return new Response(`var _GBSBookInfo = ${JSON.stringify(payload)};`, {
+    status: 200,
+    headers: { "content-type": "application/javascript" },
+  });
 }
 
 describe("CoverService", () => {
@@ -59,14 +76,17 @@ describe("CoverService", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("bascule sur Google Books si Open Library ne trouve pas l’image", async () => {
+  it("bascule sur Google Books ViewAPI sans clé si Open Library ne trouve pas l’image", async () => {
     const calls: string[] = [];
     const { repository, service } = setup(async (input) => {
       const url = String(input);
       calls.push(url);
       if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
-      if (url.includes("googleapis.com")) {
-        return googleResponse("http://books.google.com/books/content?id=abc&printsec=frontcover");
+      if (url.includes("books.google.com/books?")) {
+        return viewApiResponse(
+          "9782070368228",
+          "http://books.google.com/books/content?id=abc&printsec=frontcover",
+        );
       }
       return imageResponse([9, 8], "image/png");
     });
@@ -74,9 +94,105 @@ describe("CoverService", () => {
     const image = await service.resolve("9782070368228");
     expect(image).toMatchObject({ contentType: "image/png", source: "google-books" });
     expect(calls[0]).toContain("covers.openlibrary.org/b/isbn/9782070368228-L.jpg");
-    expect(calls[1]).toContain("googleapis.com/books/v1/volumes?q=isbn");
+    expect(calls[1]).toContain("books.google.com/books?jscmd=viewapi");
     expect(calls[2]).toBe("https://books.google.com/books/content?id=abc&printsec=frontcover");
     expect(repository.find("9782070368228")?.status).toBe("found");
+  });
+
+  it("utilise l’API Google Books officielle avec sa clé quand elle est configurée", async () => {
+    const calls: string[] = [];
+    const { service } = setup(
+      async (input) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+        if (url.includes("googleapis.com")) {
+          expect(new URL(url).searchParams.get("key")).toBe("cle-google");
+          return googleResponse("https://books.google.com/books/content?id=cle&printsec=frontcover");
+        }
+        if (url.includes("books.google.com/books?")) {
+          throw new Error("ViewAPI ne doit pas être appelé si l’API officielle répond.");
+        }
+        return imageResponse([5, 6], "image/png");
+      },
+      undefined,
+      { googleBooksApiKey: "cle-google" },
+    );
+
+    const image = await service.resolve("9782070368228");
+    expect(image).toMatchObject({ source: "google-books", contentType: "image/png" });
+    expect(calls).toHaveLength(3);
+    expect(calls[1]).toContain("googleapis.com/books/v1/volumes?q=isbn");
+    expect(calls[2]).toBe("https://books.google.com/books/content?id=cle&printsec=frontcover");
+  });
+
+  it("se replie sur ViewAPI quand l’API Google officielle échoue", async () => {
+    const calls: string[] = [];
+    const { service } = setup(
+      async (input) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+        if (url.includes("googleapis.com")) {
+          return new Response(JSON.stringify({ error: "quota" }), {
+            status: 429,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.includes("books.google.com/books?")) {
+          return viewApiResponse(
+            "9782070368228",
+            "https://books.google.com/books/content?id=seconde-chance&printsec=frontcover",
+          );
+        }
+        return imageResponse([7], "image/jpeg");
+      },
+      undefined,
+      { googleBooksApiKey: "cle-google" },
+    );
+
+    const image = await service.resolve("9782070368228");
+    expect(image).toMatchObject({ source: "google-books", contentType: "image/jpeg" });
+    expect(calls).toHaveLength(4);
+    expect(calls[1]).toContain("googleapis.com");
+    expect(calls[2]).toContain("books.google.com/books?jscmd=viewapi");
+  });
+
+  it("considère une absence ViewAPI comme définitive même si l’API Google échoue", async () => {
+    const calls: string[] = [];
+    const { repository, service } = setup(
+      async (input) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+        if (url.includes("googleapis.com")) {
+          return new Response(JSON.stringify({ error: "quota" }), {
+            status: 429,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return viewApiResponse("9782070368228", null);
+      },
+      undefined,
+      { googleBooksApiKey: "cle-google" },
+    );
+
+    expect(await service.resolve("9782070368228")).toBeNull();
+    expect(calls).toHaveLength(3);
+    expect(repository.find("9782070368228")).toMatchObject({ status: "missing", data: null });
+  });
+
+  it("signale une réponse Google ViewAPI invalide", async () => {
+    const { service } = setup(async (input) => {
+      if (String(input).includes("covers.openlibrary.org")) {
+        return new Response(null, { status: 404 });
+      }
+      return new Response("<html>indisponible</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    });
+    await expect(service.resolve("9782070368228")).rejects.toBeInstanceOf(CoverServiceError);
   });
 
   it("met en cache négativement un ISBN sans image", async () => {
@@ -86,7 +202,7 @@ describe("CoverService", () => {
       if (String(input).includes("covers.openlibrary.org")) {
         return new Response(null, { status: 404 });
       }
-      return googleResponse(null);
+      return viewApiResponse("9782266307307", null);
     });
 
     expect(await service.resolve("9782266307307")).toBeNull();
@@ -116,7 +232,7 @@ describe("CoverService", () => {
       if (String(input).includes("covers.openlibrary.org")) {
         return new Response(null, { status: 404 });
       }
-      return googleResponse(null);
+      return viewApiResponse("9782070368228", null);
     }, () => now);
     expect(await service.resolve("9782070368228")).toBeNull();
     expect(calls).toBe(2);
@@ -128,7 +244,7 @@ describe("CoverService", () => {
   it("refuse une image de type invalide ou trop volumineuse", async () => {
     const { service } = setup(async (input) => {
       if (String(input).includes("covers.openlibrary.org")) return imageResponse([1], "text/html");
-      return googleResponse(null);
+      return viewApiResponse("9782070368228", null);
     });
     expect(await service.resolve("9782070368228")).toBeNull();
 
@@ -138,7 +254,7 @@ describe("CoverService", () => {
       if (String(input).includes("covers.openlibrary.org")) {
         return imageResponse([1], "image/jpeg", { "content-length": "999999999" });
       }
-      return googleResponse(null);
+      return viewApiResponse("9782070368228", null);
     });
     expect(await tooBig.service.resolve("9782070368228")).toBeNull();
   });
@@ -150,7 +266,7 @@ describe("CoverService", () => {
       if (String(input).includes("covers.openlibrary.org")) {
         return new Response(null, { status: 404 });
       }
-      return googleResponse("http://exemple.test/piege.jpg");
+      return viewApiResponse("9782070368228", "http://exemple.test/piege.jpg");
     });
     expect(await service.resolve("9782070368228")).toBeNull();
     expect(calls).toHaveLength(2);
