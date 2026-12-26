@@ -7,6 +7,7 @@ Multi-account reading tracker: each local user owns one or more libraries of boo
 Quick reminders (details in PLAYBOOK.md):
 
 - Every task requires a GitHub issue first; all work happens on a branch (never push to `main`), pushed and opened as a PR; branch names include the issue number, PRs use `Closes #N`
+- When all required CI checks on a PR are green, merge it automatically (squash) and watch the resulting `main` CI and `Deploy production` workflow; never merge red, pending or conflicting checks
 - Build components once, globally — reuse shared components across all views, never redevelop per view
 - Domain rules stay pure in `src/domain/`; keep `docs/BUSINESS.md` in sync
 - Every book belongs to a library; its owner manages the library and its members, while the owner and invited members can access its books. Non-members get 404; member attempts at owner-only actions get 403
