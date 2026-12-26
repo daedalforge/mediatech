@@ -6,6 +6,7 @@ import {
   createAccount,
   registerViaUi,
 } from "./helpers.js";
+import { fakeIsbnCameraScript } from "./fake-camera.js";
 
 let defaultLibraryId = "";
 
@@ -302,6 +303,86 @@ test.describe("carnet authentifié", () => {
     await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue("Un monde surveillé par Big Brother.");
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
+  });
+
+  test("propose la saisie manuelle quand la caméra est refusée", async ({ page }) => {
+    const metadata = {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070368228",
+      description: "Une épidémie à Oran.",
+      tags: ["roman"],
+      cover: null,
+    };
+    let searchedIsbn = "";
+    await page.route("**/api/metadata/search**", async (route) => {
+      searchedIsbn = new URL(route.request().url()).searchParams.get("q") ?? "";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+    await page.addInitScript(`(() => {
+      const reject = () => Promise.reject(new DOMException("Caméra refusée", "NotAllowedError"));
+      if (navigator.mediaDevices) {
+        Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+          configurable: true,
+          value: reject,
+        });
+      } else {
+        Object.defineProperty(navigator, "mediaDevices", {
+          configurable: true,
+          value: { getUserMedia: reject },
+        });
+      }
+    })();`);
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByRole("button", { name: "Scanner l’ISBN avec la caméra" }).click();
+    const scanner = page.getByRole("dialog", { name: "Scanner l’ISBN" });
+    await expect(scanner).toBeVisible();
+    await expect(scanner.getByRole("alert")).toContainText("L’accès à la caméra a été refusé");
+
+    await scanner.getByLabel("Ou saisissez l’ISBN").fill("9782070368228");
+    await scanner.getByRole("button", { name: "Utiliser cet ISBN" }).click();
+
+    await expect(scanner).toBeHidden();
+    await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
+    await expect(dialog.getByLabel("Auteur", { exact: true })).toHaveValue("Albert Camus");
+    await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
+    expect(searchedIsbn).toBe("9782070368228");
+  });
+
+  test("lit un code-barres ISBN avec la caméra et préremplit le formulaire", async ({ page }) => {
+    const metadata = {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070368228",
+      description: "Une épidémie à Oran.",
+      tags: ["roman"],
+      cover: null,
+    };
+    await page.route("**/api/metadata/search**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+    await page.addInitScript(fakeIsbnCameraScript("9782070368228"));
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByRole("button", { name: "Scanner l’ISBN avec la caméra" }).click();
+    const scanner = page.getByRole("dialog", { name: "Scanner l’ISBN" });
+    await expect(scanner).toBeVisible();
+    await expect(scanner).toBeHidden({ timeout: 15_000 });
+
+    await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
+    await expect(dialog.getByLabel("Auteur", { exact: true })).toHaveValue("Albert Camus");
+    await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
   });
 
   test("filtres et recherche affichent leurs états vides", async ({ page, request }) => {

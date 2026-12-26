@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { normalizeTags } from "../../domain/library.js";
+import { normalizeIsbn } from "../../domain/isbn.js";
 import {
   READING_STATUSES,
   READING_STATUS_LABELS,
@@ -14,8 +15,10 @@ import {
 } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
+import type { StartIsbnScan } from "../isbn-scan.js";
 import { Cover } from "./Cover.js";
 import { Modal } from "./Modal.js";
+import { ScanIsbnDialog } from "./ScanIsbnDialog.js";
 
 interface BookFormDialogProps {
   readonly open: boolean;
@@ -27,6 +30,8 @@ interface BookFormDialogProps {
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
   readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
   readonly onUploadCover: (image: File) => Promise<CoverResponse>;
+  /** Point d'injection pour les tests ; le scanner caméra réel est utilisé par défaut. */
+  readonly startScan?: StartIsbnScan;
 }
 
 interface LookupMessage {
@@ -44,6 +49,7 @@ export function BookFormDialog({
   onSearchMetadata,
   onRetrieveCover,
   onUploadCover,
+  startScan,
 }: BookFormDialogProps) {
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -64,6 +70,7 @@ export function BookFormDialog({
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
+  const [scanOpen, setScanOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
@@ -73,7 +80,10 @@ export function BookFormDialog({
   }, [cover]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setScanOpen(false);
+      return;
+    }
     const editing = mode === "edit" ? book : null;
     setTitle(editing?.title ?? "");
     setAuthor(editing?.author ?? "");
@@ -93,6 +103,7 @@ export function BookFormDialog({
     setUploadBusy(false);
     setPreviewFailed(false);
     setCoverNotice(null);
+    setScanOpen(false);
     lookupSeq.current += 1;
   }, [open, mode, book?.id]);
 
@@ -106,6 +117,13 @@ export function BookFormDialog({
       lookupInputRef.current?.focus();
       return;
     }
+    await runLookup(query);
+  }
+
+  async function runLookup(
+    query: string,
+    options: { readonly scanned?: boolean } = {},
+  ): Promise<void> {
     const sequence = lookupSeq.current + 1;
     lookupSeq.current = sequence;
     setLookupBusy(true);
@@ -114,23 +132,48 @@ export function BookFormDialog({
     try {
       const results = await onSearchMetadata(query);
       if (sequence !== lookupSeq.current) return;
+      const onlyCandidate = results.length === 1 ? results[0] : null;
+      if (options.scanned && onlyCandidate) {
+        applyMetadata(onlyCandidate);
+        return;
+      }
       setLookupResults(results);
       setLookupMessage({
         text:
           results.length === 0
-            ? "Aucun livre trouvé. Essayez un autre titre, auteur ou ISBN."
+            ? options.scanned
+              ? "Aucun livre trouvé pour cet ISBN. Complétez la fiche manuellement."
+              : "Aucun livre trouvé. Essayez un autre titre, auteur ou ISBN."
             : `${plural(results.length, "résultat", "résultats")} dans le catalogue. Choisissez un livre pour préremplir le formulaire.`,
       });
     } catch (error) {
       if (sequence !== lookupSeq.current) return;
       setLookupResults([]);
+      const message = toErrorMessage(
+        error,
+        "La recherche de métadonnées est indisponible pour le moment.",
+      );
       setLookupMessage({
-        text: toErrorMessage(error, "La recherche de métadonnées est indisponible pour le moment."),
+        text: options.scanned
+          ? `${message} Vous pouvez compléter la fiche manuellement.`
+          : message,
         error: true,
       });
     } finally {
       if (sequence === lookupSeq.current) setLookupBusy(false);
     }
+  }
+
+  function handleScannedIsbn(value: string): void {
+    const scannedIsbn = normalizeIsbn(value);
+    if (scannedIsbn === null) return;
+    setScanOpen(false);
+    setLookupQuery(scannedIsbn);
+    setIsbn(scannedIsbn);
+    setTitleError("");
+    setServerError("");
+    setCoverNotice(null);
+    void runLookup(scannedIsbn, { scanned: true });
   }
 
   function applyMetadata(candidate: BookMetadata): void {
@@ -260,6 +303,7 @@ export function BookFormDialog({
     : "L’enregistrement a échoué.";
 
   return (
+    <>
     <Modal open={open} className="dialog" labelledBy="form-heading" onClose={onClose}>
       <div className="dialog__head">
         <h2 className="dialog__title" id="form-heading">{mode === "add" ? "Ajouter un livre" : "Modifier le livre"}</h2>
@@ -292,6 +336,16 @@ export function BookFormDialog({
             </button>
           </div>
           <p className="lookup__examples" id="lookup-examples">Exemples&nbsp;: 9782070368228, «&nbsp;La Peste&nbsp;», «&nbsp;Tolkien&nbsp;».</p>
+          <button
+            className="btn btn--secondary btn--small lookup__scan"
+            type="button"
+            onClick={() => setScanOpen(true)}
+            disabled={submitting}
+            aria-haspopup="dialog"
+          >
+            <Icon name="i-camera" />
+            <span>Scanner l’ISBN avec la caméra</span>
+          </button>
           <p
             className={`lookup__status${lookupMessage?.error ? " is-error" : ""}`}
             role="status"
@@ -574,5 +628,12 @@ export function BookFormDialog({
         </div>
       </form>
     </Modal>
+    <ScanIsbnDialog
+      open={scanOpen}
+      onClose={() => setScanOpen(false)}
+      onDetected={handleScannedIsbn}
+      {...(startScan ? { startScan } : {})}
+    />
+    </>
   );
 }

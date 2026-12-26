@@ -102,6 +102,13 @@ fly secrets list --app mediatech-daedalforge
 - Les mots de passe sont hachés avec scrypt ; les sessions durent 30 jours et sont invalidées à la déconnexion. Le cookie de session est `HttpOnly`, `SameSite=Lax` et `Secure` (par défaut en production). Pour un test HTTP local uniquement, définir `SESSION_COOKIE_SECURE=false` ; ne jamais désactiver cette option sur une URL publique.
 - Les accès aux bibliothèques et aux livres d'un autre compte renvoient `404`. L'interface ne liste que les bibliothèques de l'utilisateur connecté.
 
+## Application installable et caméra
+
+- L'application est une PWA : `manifest.webmanifest`, les icônes et `sw.js` sont copiés dans le build et servis par Fastify comme les autres fichiers statiques ; aucune route API ni configuration Fly supplémentaire n'est nécessaire.
+- La caméra et le service worker exigent un contexte sécurisé. Fly fournit HTTPS en production ; en local, utiliser `http://127.0.0.1` ou `http://localhost`, pas une adresse IP distante en HTTP.
+- Le service worker met en cache la coquille de l'application et les fichiers statiques, jamais `/api/*`. Après un déploiement, le navigateur recharge la page depuis le réseau et récupère les nouveaux fichiers ; aucune migration n'est nécessaire.
+- L'action « Installer l'application » et le scan d'ISBN n'ajoutent aucun secret ni variable d'environnement. La caméra reste dans le navigateur et aucune image n'est téléversée.
+
 ## Couvertures Google Books (optionnel)
 
 Open Library Cover et le service Couvertures du Catalogue général de la BnF ne demandent aucune clé. Le repli Google Books utilise par défaut l'API publique ViewAPI, sans clé. Pour utiliser l'API Google Books officielle (recommandé si disponible), créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :

@@ -28,6 +28,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { EmptyState } from "./components/EmptyState.js";
 import { FilterDialog } from "./components/FilterDialog.js";
 import { FilterRail } from "./components/FilterRail.js";
+import { InstallAppButton } from "./components/InstallAppButton.js";
 import { InvitationsPanel } from "./components/InvitationsPanel.js";
 import { LibraryBar } from "./components/LibraryBar.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
@@ -41,6 +42,7 @@ import { MoveBookDialog } from "./components/MoveBookDialog.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
 import { Icon } from "./icons.js";
+import type { InstallPromptEvent } from "./pwa.js";
 import {
   activeFacetCount,
   hasActiveFacets,
@@ -61,6 +63,9 @@ interface WorkspaceProps {
   readonly api?: LibraryApi;
   readonly user: User;
   readonly onLogout: () => Promise<void>;
+  readonly installPrompt: InstallPromptEvent | null;
+  readonly appInstalled: boolean;
+  readonly onInstallPromptConsumed: () => void;
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
@@ -78,7 +83,14 @@ interface ToastState {
   readonly error: boolean;
 }
 
-export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) {
+export function Workspace({
+  api = libraryApi,
+  user,
+  onLogout,
+  installPrompt,
+  appInstalled,
+  onInstallPromptConsumed,
+}: WorkspaceProps) {
   const [libraries, setLibraries] = useState<LibrarySummary[]>([]);
   const [librariesState, setLibrariesState] = useState<LoadState>("loading");
   const [librariesError, setLibrariesError] = useState("");
@@ -792,6 +804,11 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                         <Icon name="i-pin" />
                         <span>Gérer les emplacements</span>
                       </button>
+                      <InstallAppButton
+                        promptEvent={installPrompt}
+                        installed={appInstalled}
+                        onPromptConsumed={onInstallPromptConsumed}
+                      />
                       <button
                         className="btn btn--primary"
                         type="button"
