@@ -36,20 +36,20 @@ async function prepareMobilePage(page: Page, request: APIRequestContext) {
   await seedBooks(request, libraryId);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-  await expect(page.locator(".mobile-book-list")).toBeVisible();
+  await expect(page.locator(".books")).toBeVisible();
   return { account, libraryId };
 }
 
-test.describe("carnet mobile — liste d’abord", () => {
+test.describe("carnet mobile — cartes par défaut", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("la liste est dans le premier écran, les onglets collent et la feuille filtre", async ({ page, request }) => {
+  test("les cartes sont dans le premier écran, les onglets collent et la feuille filtre", async ({ page, request }) => {
     await prepareMobilePage(page, request);
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     const geometry = (await page.evaluate(`(() => {
-      const list = document.querySelector(".mobile-book-list")?.getBoundingClientRect();
-      const first = document.querySelector(".mobile-book-item")?.getBoundingClientRect();
+      const list = document.querySelector(".books")?.getBoundingClientRect();
+      const first = document.querySelector(".book-item")?.getBoundingClientRect();
       return {
         listTop: list?.top ?? -1,
         firstBottom: first?.bottom ?? -1,
@@ -62,6 +62,10 @@ test.describe("carnet mobile — liste d’abord", () => {
         listControls: document.querySelector(".list-controls") !== null,
         resultsBar: document.querySelector(".results-bar") !== null,
         grid: document.querySelector(".books") !== null,
+        mobileList: document.querySelector(".mobile-book-list") !== null,
+        columns: document.querySelector(".books")
+          ? getComputedStyle(document.querySelector(".books")).gridTemplateColumns.split(" ").length
+          : 0,
       };
     })()`)) as {
       listTop: number;
@@ -75,6 +79,8 @@ test.describe("carnet mobile — liste d’abord", () => {
       listControls: boolean;
       resultsBar: boolean;
       grid: boolean;
+      mobileList: boolean;
+      columns: number;
     };
     expect(geometry.listTop).toBeLessThanOrEqual(140);
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
@@ -85,7 +91,9 @@ test.describe("carnet mobile — liste d’abord", () => {
     expect(geometry.filterRail).toBe(false);
     expect(geometry.listControls).toBe(false);
     expect(geometry.resultsBar).toBe(false);
-    expect(geometry.grid).toBe(false);
+    expect(geometry.grid).toBe(true);
+    expect(geometry.mobileList).toBe(false);
+    expect(geometry.columns).toBe(1);
 
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations).toEqual([]);
@@ -105,7 +113,6 @@ test.describe("carnet mobile — liste d’abord", () => {
     await dialog.getByRole("searchbox").fill("Dune");
     await expect(dialog.getByRole("button", { name: "Voir 1 livre" })).toBeVisible();
     await dialog.getByRole("checkbox", { name: /#classique/ }).check();
-    await dialog.getByText("Grille", { exact: true }).click();
     await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
     await expect(dialog).toBeHidden();
 
@@ -139,7 +146,7 @@ test.describe("carnet mobile — liste d’abord", () => {
     expect(librariesAccessibility.violations).toEqual([]);
     await libraries.getByRole("button", { name: /Le salon/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Le salon" })).toBeVisible();
-    await expect(page.locator(".mobile-book-list")).toBeVisible();
+    await expect(page.locator(".books")).toBeVisible();
 
     await page.getByRole("button", { name: /Réglages/ }).click();
     const settings = page.getByRole("dialog", { name: "Réglages" });

@@ -179,8 +179,8 @@ async function renderMobile() {
   return { ...fake, ...view };
 }
 
-describe("carnet mobile — direction Liste d'abord", () => {
-  it("affiche la liste compacte par défaut et une barre mobile dédiée", async () => {
+describe("carnet mobile — cartes par défaut", () => {
+  it("affiche les cartes par défaut et une barre mobile dédiée", async () => {
     const { container } = await renderMobile();
 
     expect(screen.getByRole("heading", { level: 1, name: "La bibliothèque du salon" })).toBeInTheDocument();
@@ -190,9 +190,11 @@ describe("carnet mobile — direction Liste d'abord", () => {
     expect(screen.getByRole("button", { name: "Ajouter un livre" })).toBeInTheDocument();
 
     const panel = screen.getByRole("tabpanel", { name: /Tous/ });
-    expect(within(panel).getAllByRole("listitem")).toHaveLength(2);
-    expect(container.querySelector(".mobile-book-list")).not.toBeNull();
-    expect(container.querySelector(".books")).toBeNull();
+    expect(panel.querySelectorAll(".book-item")).toHaveLength(2);
+    expect(container.querySelector(".books")).not.toBeNull();
+    expect(container.querySelector(".mobile-book-list")).toBeNull();
+    expect(within(panel).getByText("Maison › Salon › Étagère A")).toBeInTheDocument();
+    expect(within(panel).getByText("science-fiction")).toBeInTheDocument();
     expect(container.querySelector(".site-header")).toBeNull();
     expect(container.querySelector(".masthead")).toBeNull();
     expect(container.querySelector(".filter-rail")).toBeNull();
@@ -200,7 +202,7 @@ describe("carnet mobile — direction Liste d'abord", () => {
     expect(container.querySelector(".results-bar")).toBeNull();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
 
-    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("list"));
+    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("grid"));
     expect(JSON.parse(window.localStorage.getItem(LIST_PREFERENCES_KEY) ?? "{}")).toMatchObject({
       view: "grid",
     });
@@ -217,7 +219,7 @@ describe("carnet mobile — direction Liste d'abord", () => {
       expect(within(dialog).getByRole("button", { name: "Voir 1 livre" })).toBeInTheDocument(),
     );
     await user.click(within(dialog).getByRole("checkbox", { name: /#classique/ }));
-    await user.click(within(dialog).getByRole("radio", { name: "Grille" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Liste" }));
     await user.click(within(dialog).getByRole("button", { name: "Voir 1 livre" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Rechercher et filtrer" })).not.toBeInTheDocument(),
@@ -226,9 +228,9 @@ describe("carnet mobile — direction Liste d'abord", () => {
     expect(screen.getByText("1 résultat")).toBeInTheDocument();
     expect(screen.getByText("« Dune »")).toBeInTheDocument();
     expect(screen.getByText("#classique")).toBeInTheDocument();
-    expect(container.querySelector(".books")).not.toBeNull();
-    expect(container.querySelector(".mobile-book-list")).toBeNull();
-    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("grid"));
+    expect(container.querySelector(".books")).toBeNull();
+    expect(container.querySelector(".mobile-book-list")).not.toBeNull();
+    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("list"));
 
     await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
     expect(screen.getByText("#classique")).toBeInTheDocument();

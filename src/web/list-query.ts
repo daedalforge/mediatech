@@ -40,9 +40,9 @@ export const SORT_HEADERS: Readonly<Record<SortHeaderKind, readonly [BookSort, B
 };
 
 export const LIST_PREFERENCES_KEY = "mediatech-list-preferences";
-export const MOBILE_VIEW_KEY = "mediatech-mobile-view";
+export const MOBILE_VIEW_KEY = "mediatech-mobile-view-v2";
 export const DEFAULT_LIST_PREFERENCES = { sort: "added-desc", view: "grid" } as const;
-export const DEFAULT_MOBILE_VIEW: BookView = "list";
+export const DEFAULT_MOBILE_VIEW: BookView = "grid";
 
 export interface FacetSelection {
   readonly tags: ReadonlySet<string>;
@@ -268,7 +268,7 @@ export function loadListPreferences(storage: PreferenceStorage | null = defaultS
   }
 }
 
-/** Vue mobile : les lignes compactes sont l'affichage par défaut. */
+/** Vue mobile : les cartes sont l'affichage par défaut. */
 export function loadMobileView(storage: PreferenceStorage | null = defaultStorage()): BookView {
   if (!storage) return DEFAULT_MOBILE_VIEW;
   try {
