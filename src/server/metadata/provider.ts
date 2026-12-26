@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { normalizeTags } from "../../domain/library.js";
 import type { BookMetadata } from "../../shared/api.js";
+import { composeSeriesTitle, metadataTags } from "./format.js";
 import { normalizedIsbnQuery } from "./isbn.js";
 import { cleanOptionalText } from "./text.js";
 
@@ -111,13 +111,6 @@ function editionDetailsFromJson(value: unknown): EditionDetails {
   };
 }
 
-function metadataTags(series: readonly string[], subjects: readonly string[]): string[] {
-  return normalizeTags([
-    ...series.filter((entry) => entry.length <= 80),
-    ...subjects.filter((subject) => subject.length <= 80),
-  ]).slice(0, 3);
-}
-
 async function readJson(response: Response): Promise<unknown> {
   if (!response.ok) throw new Error(`Open Library a répondu ${response.status}.`);
   return (await response.json()) as unknown;
@@ -187,8 +180,8 @@ export function createOpenLibraryMetadataProvider(
     ]);
 
     const results = docs.flatMap((doc, index) => {
-      const title = cleanOptionalText(doc.title, 120);
-      if (!title) return [];
+      const baseTitle = cleanOptionalText(doc.title, 120);
+      if (!baseTitle) return [];
       const authors = (doc.author_name ?? []).join(", ");
       const author = cleanOptionalText(authors, 80) ?? "";
       const isbn = isbnQuery ?? pickIsbn(doc.isbn);
@@ -198,6 +191,9 @@ export function createOpenLibraryMetadataProvider(
         ...seriesFrom(doc.series),
         ...(isbnQuery ? edition.series : []),
       ];
+      const title = isbnQuery
+        ? (composeSeriesTitle(series, baseTitle) ?? baseTitle)
+        : baseTitle;
       return [
         {
           title,
@@ -209,7 +205,7 @@ export function createOpenLibraryMetadataProvider(
               (isbnQuery ? edition.description : null),
             700,
           ),
-          tags: metadataTags(series, rawSubjects),
+          tags: metadataTags({ series, collection: [], subjects: rawSubjects }),
           cover: doc.cover_i ? `${coversBaseUrl}/b/id/${doc.cover_i}-L.jpg` : null,
         },
       ];

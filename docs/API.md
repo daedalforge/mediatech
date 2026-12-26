@@ -216,7 +216,9 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 - repli : pour une requête ISBN-10/ISBN-13 (avec ou sans tirets) sans résultat Open Library, ou si Open Library échoue, l'API interroge la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), même timeout et même cache ;
 - la recherche accepte un titre, un auteur ou un ISBN ; les recherches titre/auteur ne sont pas envoyées à la BnF ;
 - les résultats Open Library ne proposent pas de type ; la BnF ajoute aux tags le type déduit des genres/sujets (`manga`, `bd`, `roman` ou `essai`) et fournit une couverture nulle (l'interface peut ensuite récupérer une couverture par ISBN ou afficher la couverture de repli) ;
-- les tags viennent des sujets Open Library ou des genres/sujets BnF, limités à trois ; le tag de type déduit par la BnF est inclus en priorité ;
+- les tags viennent de la série et de la collection fournies par le fournisseur, puis des sujets Open Library ou des genres/sujets BnF, limités à trois ; le tag de type déduit par la BnF, la série et la collection sont inclus en priorité ;
+- pour une recherche par ISBN, le titre renvoyé est préfixé par la série (`Série : Titre`) quand elle est connue, sans répéter une série déjà présente au début du titre ; les recherches par titre/auteur gardent leur titre d'origine ;
+- Open Library fournit la série (`series` de la notice et de l'édition) ; la BnF fournit la série (461$t) et la collection (225$a ou 410$t) ;
 - si les fournisseurs nécessaires sont indisponibles, l'API renvoie `502` et l'interface permet la saisie manuelle.
 
 ## Application installable et scan d'ISBN
