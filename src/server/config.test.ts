@@ -61,6 +61,12 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ APP_PASSWORD: "court" })).toThrow(/Configuration invalide/);
   });
 
+  it("lit la clé Google Books optionnelle", () => {
+    expect(loadConfig({}).googleBooksApiKey).toBeUndefined();
+    expect(loadConfig({ GOOGLE_BOOKS_API_KEY: "  cle-google  " }).googleBooksApiKey).toBe("cle-google");
+    expect(() => loadConfig({ GOOGLE_BOOKS_API_KEY: "   " })).toThrow(/Configuration invalide/);
+  });
+
   it("active le cookie Secure en production, sauf demande explicite contraire", () => {
     expect(loadConfig({ NODE_ENV: "production" }).secureCookies).toBe(true);
     expect(loadConfig({ NODE_ENV: "production", SESSION_COOKIE_SECURE: "false" }).secureCookies).toBe(false);

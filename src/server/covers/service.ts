@@ -11,6 +11,8 @@ export interface CoverServiceOptions {
   readonly userAgent?: string;
   readonly openLibraryCoverBaseUrl?: string;
   readonly googleBooksApiBaseUrl?: string;
+  readonly googleBooksViewApiBaseUrl?: string;
+  readonly googleBooksApiKey?: string;
   readonly missingCacheTtlMs?: number;
 }
 
@@ -32,6 +34,7 @@ const DEFAULT_MAX_BYTES = MAX_COVER_BYTES;
 const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_OPEN_LIBRARY_COVER_BASE_URL = "https://covers.openlibrary.org";
 const DEFAULT_GOOGLE_BOOKS_API_BASE_URL = "https://www.googleapis.com/books/v1/volumes";
+const DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL = "https://books.google.com/books";
 const DEFAULT_MISSING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_IMAGE_TYPES = new Set<string>(ALLOWED_COVER_CONTENT_TYPES);
 const GOOGLE_IMAGE_HOSTS = ["books.google.com", "books.googleusercontent.com"];
@@ -68,6 +71,34 @@ function googleCoverUrl(value: unknown): string | null {
   return null;
 }
 
+function googleViewApiCoverUrl(text: string, isbn: string): string | null {
+  const match = /^var\s+_GBSBookInfo\s*=\s*([\s\S]*)$/.exec(text.trim());
+  if (!match?.[1]) throw new CoverServiceError();
+  const json = match[1].trim().replace(/;$/, "").trim();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(json);
+  } catch {
+    throw new CoverServiceError();
+  }
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new CoverServiceError();
+  }
+  const info = (payload as Record<string, unknown>)[`ISBN:${isbn}`];
+  if (typeof info !== "object" || info === null || Array.isArray(info)) return null;
+  const raw = (info as { thumbnail_url?: unknown }).thumbnail_url;
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!isGoogleImageHost(parsed.hostname)) return null;
+    parsed.protocol = "https:";
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Résout et met en cache une couverture par ISBN, sans accepter d'URL fournie par l'utilisateur. */
 export class CoverService {
   private readonly repository: CoverCacheStore;
@@ -78,6 +109,8 @@ export class CoverService {
   private readonly userAgent: string;
   private readonly openLibraryCoverBaseUrl: string;
   private readonly googleBooksApiBaseUrl: string;
+  private readonly googleBooksViewApiBaseUrl: string;
+  private readonly googleBooksApiKey: string;
   private readonly missingCacheTtlMs: number;
 
   constructor(repository: CoverCacheStore, options: CoverServiceOptions = {}) {
@@ -89,6 +122,8 @@ export class CoverService {
     this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
     this.openLibraryCoverBaseUrl = (options.openLibraryCoverBaseUrl ?? DEFAULT_OPEN_LIBRARY_COVER_BASE_URL).replace(/\/$/, "");
     this.googleBooksApiBaseUrl = options.googleBooksApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_API_BASE_URL;
+    this.googleBooksViewApiBaseUrl = options.googleBooksViewApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL;
+    this.googleBooksApiKey = (options.googleBooksApiKey ?? "").trim();
     this.missingCacheTtlMs = options.missingCacheTtlMs ?? DEFAULT_MISSING_CACHE_TTL_MS;
   }
 
@@ -166,8 +201,31 @@ export class CoverService {
   }
 
   private async googleBooks(isbn: string): Promise<CoverImage | null> {
+    let officialError: unknown = null;
+    let definitiveMissing = false;
+    if (this.googleBooksApiKey !== "") {
+      try {
+        const image = await this.googleBooksApi(isbn);
+        if (image) return image;
+        definitiveMissing = true;
+      } catch (error) {
+        officialError = error;
+      }
+    }
+    try {
+      const image = await this.googleBooksViewApi(isbn);
+      if (image) return image;
+      definitiveMissing = true;
+    } catch (error) {
+      if (!definitiveMissing) throw officialError ?? error;
+    }
+    return null;
+  }
+
+  private async googleBooksApi(isbn: string): Promise<CoverImage | null> {
     const api = new URL(this.googleBooksApiBaseUrl);
     api.searchParams.set("q", `isbn:${isbn}`);
+    api.searchParams.set("key", this.googleBooksApiKey);
     const response = await this.fetchWithTimeout(api.toString(), "application/json");
     if (response.status === 404) return null;
     if (!response.ok) throw new CoverServiceError();
@@ -178,6 +236,28 @@ export class CoverService {
       throw new CoverServiceError();
     }
     const imageUrl = googleCoverUrl(payload);
+    if (!imageUrl) return null;
+    const imageResponse = await this.fetchWithTimeout(imageUrl, "image/*");
+    return this.imageFromResponse(imageResponse, "google-books");
+  }
+
+  private async googleBooksViewApi(isbn: string): Promise<CoverImage | null> {
+    const api = new URL(this.googleBooksViewApiBaseUrl);
+    api.searchParams.set("jscmd", "viewapi");
+    api.searchParams.set("bibkeys", `ISBN:${isbn}`);
+    const response = await this.fetchWithTimeout(
+      api.toString(),
+      "application/javascript, application/json;q=0.9, */*;q=0.8",
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) throw new CoverServiceError();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      throw new CoverServiceError();
+    }
+    const imageUrl = googleViewApiCoverUrl(text, isbn);
     if (!imageUrl) return null;
     const imageResponse = await this.fetchWithTimeout(imageUrl, "image/*");
     return this.imageFromResponse(imageResponse, "google-books");

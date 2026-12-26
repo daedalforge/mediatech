@@ -143,11 +143,11 @@ Un emplacement physique appartient à une bibliothèque et est partagé avec ses
 
 ## Couvertures
 
-Les couvertures sont récupérées par le serveur à partir de l'ISBN, jamais à partir d'une URL fournie par l'utilisateur. Le service interroge Open Library Cover par ISBN, puis Google Books en repli. Les images sont limitées à 2 Mo et acceptées uniquement en JPEG, PNG, WebP ou GIF ; les requêtes ont un délai maximal et un User-Agent. Une image trouvée est mise en cache dans SQLite ; une absence ou une image invalide est conservée en cache négatif pendant 24 heures ; une panne des fournisseurs n'est pas mise en cache.
+Les couvertures sont récupérées par le serveur à partir de l'ISBN, jamais à partir d'une URL fournie par l'utilisateur. Le service interroge Open Library Cover par ISBN, puis Google Books en repli : l'API officielle avec la clé optionnelle `GOOGLE_BOOKS_API_KEY`, et l'API publique ViewAPI Google Books sans clé si l'API officielle échoue ou n'est pas configurée. Les images sont limitées à 2 Mo et acceptées uniquement en JPEG, PNG, WebP ou GIF ; les requêtes ont un délai maximal et un User-Agent. Une image trouvée est mise en cache dans SQLite ; une absence ou une image invalide est conservée en cache négatif pendant 24 heures ; une panne de toutes les sources n'est pas mise en cache.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/covers/isbn/:isbn` | Renvoie l'image (`Content-Type` image) depuis le cache ou après récupération. `404` si aucune couverture n'existe, `400` si l'ISBN est invalide, `502` si les fournisseurs sont indisponibles. |
+| `GET` | `/api/covers/isbn/:isbn` | Renvoie l'image (`Content-Type` image) depuis le cache ou après récupération. `404` si aucune couverture n'existe (ou si toutes les sources répondent qu'il n'y en a pas), `400` si l'ISBN est invalide, `502` si les fournisseurs sont indisponibles. |
 | `POST` | `/api/covers/isbn/:isbn/resolve` | Résout et met en cache la couverture, puis renvoie `{ "cover": "/api/covers/isbn/<isbn>" }`. Mêmes erreurs que `GET`. |
 | `POST` | `/api/libraries/:libraryId/covers` | Téléverse une image pour la bibliothèque. Corps binaire brut (`Content-Type: image/jpeg`, `image/png`, `image/webp`, `image/gif` ou `application/octet-stream`), 2 Mo maximum. Le serveur détecte le format par signature binaire. Réponse `201 { "cover": "/api/covers/uploads/<id>" }`. `400` si l'image est absente, vide, invalide ou trop volumineuse, `404` si la bibliothèque n'est pas accessible, `413` au-delà de la limite. |
 | `GET` | `/api/covers/uploads/:id` | Sert une image téléversée (`Content-Type` image, `X-Content-Type-Options: nosniff`) aux membres de sa bibliothèque. `404` si l'image n'existe pas ou n'est pas accessible. |
@@ -197,7 +197,7 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
 - `status` : `to-read`, `reading`, `read`.
 - `rating` : entier 1 à 5 ou `null`.
 - `locationId` : identifiant d'un emplacement de la même bibliothèque, ou `null` si le livre est non rangé. Un emplacement d'une autre bibliothèque est refusé (`400`).
-- `cover` : URL `http(s)`, chemin local `/api/covers/isbn/<isbn>` produit par le service de couvertures ou couverture téléversée `/api/covers/uploads/<id>` appartenant à la même bibliothèque. Une chaîne vide, un chemin local invalide ou une couverture téléversée d'une autre bibliothèque est refusé (`400`).
+- `cover` : URL `http(s)`, chemin local `/api/covers/isbn/<isbn>` produit par le service de couvertures ou couverture téléversée `/api/covers/uploads/<id>` appartenant à la même bibliothèque. Une chaîne vide, un chemin local invalide ou une couverture téléversée d'une autre bibliothèque est refusé (`400`). Les URL d'image Google Books autorisées côté serveur restent limitées aux hôtes `books.google.com` et `*.googleusercontent.com`.
 - Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma. Une couverture locale passe par `/api/covers/isbn/<isbn>` ou `/api/covers/uploads/<id>` ; les couvertures déjà enregistrées sous forme d'URL externe restent affichables.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
