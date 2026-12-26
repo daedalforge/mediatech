@@ -8,6 +8,7 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 - **Maquette interactive** : [carnet.html](carnet.html)
 - **Liste des livres** : [liste-livres.html](liste-livres.html) — trois directions comparées ; la direction **B — Rayonnage** est retenue et implémentée
 - **Localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère ; maquette implémentée
+- **Mobile** : [mobile.html](mobile.html) — trois directions pour remettre la liste des livres dans le premier écran ; proposition en attente de choix
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
 `carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les deux évolutions retenues pour la liste et la localisation sont, elles, implémentées dans l'application React (`src/web/`).
@@ -45,6 +46,22 @@ La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**. Les liv
 Les décisions produit couvertes par la maquette — suivi personnel par membre, rôles, invitations et cache des couvertures — ont été traitées dans les issues #41, #42 et #44. La présente maquette reste un artefact de conception ; l’implémentation vit dans `src/web/`.
 
 Le fichier est autonome : polices, couvertures, styles et script sont intégrés, sans aucune requête réseau. Le tri et la vue choisis sont mémorisés dans `localStorage` ; les données de démonstration restent en mémoire. Vérifications effectuées : de 320 à 1440 px sans débordement horizontal, captures desktop et mobile, audit axe sans violation, et parcours rejoués (filtres, combinaisons, effacement, recherche, tri d'en-tête, vues, changement de bibliothèque, invitation, retrait d'un membre, fiche, notes).
+
+## La liste d'abord — maquette mobile
+
+[mobile.html](mobile.html) est une maquette autonome du carnet sur mobile, cadrée à 390 × 844 px. Elle part d'une mesure de l'application actuelle avec 13 livres : à cette taille, la liste commence à 811 px, le premier livre à 817 px et la première carte mesure 431 px. Dans un navigateur mobile, rien de la liste n'est visible au premier écran.
+
+La maquette compare trois directions interactives :
+
+| Direction | Parti pris | Ce qu'elle change |
+| --- | --- | --- |
+| **A — Liste d'abord** | En-tête compact, onglets de statut collants, recherche et filtres dans une feuille, ajout en pastille flottante, lignes compactes. | La liste commence à 101 px ; le premier livre est visible sans défiler. Direction recommandée. |
+| **B — Carnet de poche** | Barre du bas Livres / Ajouter / Réglages, grille de couvertures par défaut. | L'ajout et les réglages sont au pouce ; la liste reste dans le premier écran. |
+| **C — Recherche d'abord** | Champ de recherche toujours visible, liste en lignes compactes. | La recherche reste disponible en permanence ; la liste commence à 157 px. |
+
+Les trois directions conservent les onglets de statut, la recherche, les filtres, le tri, le choix grille/liste, la fiche, le changement de statut depuis la liste et la réinitialisation des filtres au changement de bibliothèque. La gestion de la bibliothèque passe par son nom (choix et gestion) et par Réglages (compte, emplacements, installation). Le formulaire d'ajout et les écrans de partage et d'emplacements sont simplifiés dans la maquette ; les formulaires complets et les actions de retrait restent ceux de l'application. Aucune règle métier ni route API n'est modifiée.
+
+Le fichier est autonome : polices, couvertures, styles, script et capture de l'application actuelle sont intégrés, sans aucune requête réseau. Le tri et la vue sont mémorisés dans `localStorage` ; les données de démonstration restent en mémoire. Vérifications effectuées : de 320 à 1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur la page et les feuilles principales, focus piégé dans les feuilles et rendu au déclencheur, et 57 vérifications de parcours (onglets, recherche, filtres, tri, vues, fiche, statut, note, ajout, bibliothèques, réglages, connexion).
 
 ## La localisation des livres
 
