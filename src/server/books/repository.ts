@@ -23,12 +23,13 @@ interface BookRow {
   description: string | null;
   tags: string;
   cover: string | null;
+  location_id: string | null;
   added_on: string;
   started_on: string | null;
   finished_on: string | null;
 }
 
-const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.type, b.description, b.tags, b.cover, b.added_on";
+const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.type, b.description, b.tags, b.cover, b.location_id, b.added_on";
 const READ_COLUMNS = "COALESCE(br.status, 'to-read') AS status, br.rating AS rating, br.review AS review, br.started_on AS started_on, br.finished_on AS finished_on";
 const SELECT_COLUMNS = `${BOOK_COLUMNS}, ${READ_COLUMNS}`;
 
@@ -67,6 +68,7 @@ function rowToBook(row: BookRow): Book {
     description: row.description,
     tags: parseTags(row.tags),
     cover: row.cover,
+    locationId: row.location_id,
     addedOn: row.added_on,
     startedOn: row.started_on,
     finishedOn: row.finished_on,
@@ -109,7 +111,7 @@ export class SqliteBooksRepository implements BooksStore {
     const run = this.db.transaction((value: Book, readerId: string): void => {
       this.db
         .prepare(
-          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, location_id, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
           value.id,
@@ -124,6 +126,7 @@ export class SqliteBooksRepository implements BooksStore {
           value.description,
           JSON.stringify(value.tags),
           value.cover,
+          value.locationId,
           value.addedOn,
           value.startedOn,
           value.finishedOn,
@@ -137,7 +140,7 @@ export class SqliteBooksRepository implements BooksStore {
     const run = this.db.transaction((value: Book, readerId: string): void => {
       this.db
         .prepare(
-          "UPDATE books SET title = ?, author = ?, isbn = ?, type = ?, description = ?, tags = ?, cover = ?, added_on = ? WHERE id = ? AND library_id = ?",
+          "UPDATE books SET title = ?, author = ?, isbn = ?, type = ?, description = ?, tags = ?, cover = ?, location_id = ?, added_on = ? WHERE id = ? AND library_id = ?",
         )
         .run(
           value.title,
@@ -147,6 +150,7 @@ export class SqliteBooksRepository implements BooksStore {
           value.description,
           JSON.stringify(value.tags),
           value.cover,
+          value.locationId,
           value.addedOn,
           value.id,
           value.libraryId,

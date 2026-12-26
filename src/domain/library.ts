@@ -22,7 +22,7 @@ function foldText(value: string): string {
     .toLowerCase();
 }
 
-function searchableText(book: Book): string {
+function searchableText(book: Book, locationPath = ""): string {
   const isbn = book.isbn ?? "";
   const parts = [
     book.title,
@@ -33,6 +33,7 @@ function searchableText(book: Book): string {
     isbn.replace(/[^0-9x]/gi, ""),
     book.description ?? "",
     book.tags.join(" "),
+    locationPath,
   ];
   return foldText(parts.join(" ")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
@@ -66,17 +67,17 @@ export function setTags(book: Book, tags: readonly string[]): Book {
 }
 
 /**
- * Recherche globale : titre, auteur, type, ISBN, description et tags.
+ * Recherche globale : titre, auteur, type, ISBN, description, tags et emplacement.
  * Insensible à la casse et aux accents ; tous les mots de la requête doivent apparaître.
  */
-export function matchesSearch(book: Book, query: string): boolean {
+export function matchesSearch(book: Book, query: string, locationPath = ""): boolean {
   const tokens = foldText(query)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(/\s+/)
     .filter((token) => token !== "");
   if (tokens.length === 0) return true;
-  const haystack = searchableText(book);
+  const haystack = searchableText(book, locationPath);
   return tokens.every((token) => haystack.includes(token));
 }
 
@@ -106,6 +107,7 @@ export function createBook(input: NewBook, today: string): Book {
     description: cleanOptionalText(input.description ?? null),
     tags: normalizeTags(input.tags ?? []),
     cover: cleanOptionalText(input.cover ?? null),
+    locationId: input.locationId ?? null,
     addedOn: today,
     startedOn: status === "reading" ? today : null,
     finishedOn: status === "read" ? today : null,
@@ -124,6 +126,7 @@ export function updateBook(book: Book, patch: BookPatch, today: string): Book {
   }
   if (patch.tags !== undefined) next = setTags(next, patch.tags);
   if (patch.cover !== undefined) next = { ...next, cover: cleanOptionalText(patch.cover) };
+  if (patch.locationId !== undefined) next = { ...next, locationId: patch.locationId };
   if (patch.rating !== undefined) next = setRating(next, patch.rating);
   if (patch.review !== undefined) next = setReview(next, patch.review);
   if (patch.status !== undefined) next = changeReadingStatus(next, patch.status, today);

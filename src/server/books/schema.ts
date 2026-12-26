@@ -17,6 +17,7 @@ const coverSchema = z
 const tagsSchema = z
   .array(z.string().trim().max(80, "Un tag est trop long."))
   .max(30, "Le livre ne peut pas avoir plus de 30 tags.");
+const locationIdSchema = z.string().trim().min(1, "Identifiant d'emplacement manquant.").max(100, "Identifiant d'emplacement trop long.");
 
 export const createBookSchema = z
   .object({
@@ -30,6 +31,7 @@ export const createBookSchema = z
     description: z.string().max(700, "La description est trop longue.").nullable().optional(),
     tags: tagsSchema.optional(),
     cover: coverSchema.nullable().optional(),
+    locationId: locationIdSchema.nullable().optional(),
   })
   .strict();
 
@@ -45,6 +47,7 @@ export const updateBookSchema = z
     description: z.string().max(700, "La description est trop longue.").nullable().optional(),
     tags: tagsSchema.optional(),
     cover: coverSchema.nullable().optional(),
+    locationId: locationIdSchema.nullable().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "Aucune modification fournie." });

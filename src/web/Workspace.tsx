@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { matchesSearch, readingSummary } from "../domain/library.js";
-import type { Book, Rating, ReadingStatus, User } from "../domain/types.js";
+import {
+  countBooksInLocation,
+  locationLevelForParent,
+  locationPathLabels,
+  locationSubtreeIds,
+  matchesLocationFilter,
+  countUnlocatedBooks,
+  type LocationFilter,
+} from "../domain/locations.js";
+import type { Book, Location, LocationLevel, Rating, ReadingStatus, User } from "../domain/types.js";
 import type {
   BookMetadata,
   CreateBookPayload,
@@ -19,6 +28,11 @@ import { LibraryBar } from "./components/LibraryBar.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
 import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
 import { LibraryToolbar } from "./components/LibraryToolbar.js";
+import { LocationFilterBar, type BookSort } from "./components/LocationFilterBar.js";
+import { LocationFilterDialog } from "./components/LocationFilterDialog.js";
+import { LocationManagerDialog } from "./components/LocationManagerDialog.js";
+import { LocationNameDialog } from "./components/LocationNameDialog.js";
+import { MoveBookDialog } from "./components/MoveBookDialog.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
 import { Icon } from "./icons.js";
@@ -34,6 +48,9 @@ type BookFormState = { readonly mode: "add" } | { readonly mode: "edit"; readonl
 type LibraryFormState =
   | { readonly mode: "create" }
   | { readonly mode: "edit"; readonly libraryId: string };
+type LocationNameFormState =
+  | { readonly mode: "add"; readonly parentId: string | null; readonly level: LocationLevel }
+  | { readonly mode: "rename"; readonly locationId: string };
 
 interface ToastState {
   readonly id: number;
@@ -49,9 +66,17 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   const [librariesError, setLibrariesError] = useState("");
   const [activeLibraryId, setActiveLibraryId] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
+  const [locationFilter, setLocationFilter] = useState<LocationFilter>({ kind: "all" });
+  const [sort, setSort] = useState<BookSort>("recent");
+  const [locationFilterOpen, setLocationFilterOpen] = useState(false);
+  const [locationManagerOpen, setLocationManagerOpen] = useState(false);
+  const [locationNameForm, setLocationNameForm] = useState<LocationNameFormState | null>(null);
+  const [deleteLocationId, setDeleteLocationId] = useState<string | null>(null);
+  const [movingBookId, setMovingBookId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [panelBookId, setPanelBookId] = useState<string | null>(null);
   const [formState, setFormState] = useState<BookFormState | null>(null);
@@ -110,9 +135,13 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       setLoadState("loading");
       setLoadError("");
       try {
-        const loaded = await api.listBooks(libraryId);
+        const [loadedBooks, loadedLocations] = await Promise.all([
+          api.listBooks(libraryId),
+          api.listLocations(libraryId),
+        ]);
         if (request !== booksRequest.current) return;
-        setBooks(loaded);
+        setBooks(loadedBooks);
+        setLocations(loadedLocations);
         setLoadState("ready");
       } catch (error) {
         if (request !== booksRequest.current) return;
@@ -126,7 +155,15 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   useEffect(() => {
     booksRequest.current += 1;
     setBooks([]);
+    setLocations([]);
     setActiveFilter("all");
+    setLocationFilter({ kind: "all" });
+    setSort("recent");
+    setLocationFilterOpen(false);
+    setLocationManagerOpen(false);
+    setLocationNameForm(null);
+    setDeleteLocationId(null);
+    setMovingBookId(null);
     setQuery("");
     setPanelBookId(null);
     setFormState(null);
@@ -186,6 +223,19 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     () => (deleteBookId ? (books.find((book) => book.id === deleteBookId) ?? null) : null),
     [books, deleteBookId],
   );
+  const locationLabels = useMemo(() => locationPathLabels(locations), [locations]);
+  const deletingLocation = useMemo(
+    () => (deleteLocationId ? (locations.find((location) => location.id === deleteLocationId) ?? null) : null),
+    [deleteLocationId, locations],
+  );
+  const movingBook = useMemo(
+    () => (movingBookId ? (books.find((book) => book.id === movingBookId) ?? null) : null),
+    [books, movingBookId],
+  );
+  const selectedLocationLabel = useMemo(() => {
+    if (!selectedBook || selectedBook.locationId === null) return null;
+    return locationLabels.get(selectedBook.locationId) ?? null;
+  }, [locationLabels, selectedBook]);
 
   const summary = useMemo(() => readingSummary(books), [books]);
   const counts: Record<FilterKey, number> = {
@@ -196,21 +246,59 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   };
 
   const searchActive = /[\p{L}\p{N}]/u.test(query);
-  const visibleBooks = useMemo(
+  const baseBooks = useMemo(
     () =>
       books.filter(
         (book) =>
-          (activeFilter === "all" || book.status === activeFilter) && matchesSearch(book, query),
+          (activeFilter === "all" || book.status === activeFilter) &&
+          matchesSearch(
+            book,
+            query,
+            book.locationId === null ? "" : (locationLabels.get(book.locationId) ?? ""),
+          ),
       ),
-    [books, activeFilter, query],
+    [books, activeFilter, query, locationLabels],
   );
+  const visibleBooks = useMemo(() => {
+    const filtered = baseBooks.filter((book) =>
+      matchesLocationFilter(book, locations, locationFilter),
+    );
+    if (sort === "recent") return filtered;
+    const comparePath = (book: Book): string | null =>
+      book.locationId === null ? null : (locationLabels.get(book.locationId) ?? null);
+    return [...filtered].sort((first, second) => {
+      const firstPath = comparePath(first);
+      const secondPath = comparePath(second);
+      if (firstPath === null && secondPath !== null) return 1;
+      if (firstPath !== null && secondPath === null) return -1;
+      if (firstPath !== null && secondPath !== null) {
+        const pathOrder = firstPath.localeCompare(secondPath, "fr", { sensitivity: "base" });
+        if (pathOrder !== 0) return pathOrder;
+      }
+      return first.title.localeCompare(second.title, "fr", { sensitivity: "base" });
+    });
+  }, [baseBooks, locationFilter, locationLabels, locations, sort]);
   const searchElsewhereCount = useMemo(
     () =>
       searchActive && activeFilter !== "all"
-        ? books.filter((book) => book.status !== activeFilter && matchesSearch(book, query)).length
+        ? books.filter(
+            (book) =>
+              book.status !== activeFilter &&
+              matchesSearch(
+                book,
+                query,
+                book.locationId === null ? "" : (locationLabels.get(book.locationId) ?? ""),
+              ),
+          ).length
         : 0,
-    [books, activeFilter, query, searchActive],
+    [books, activeFilter, query, searchActive, locationLabels],
   );
+  const unlocatedCount = useMemo(() => countUnlocatedBooks(baseBooks), [baseBooks]);
+  const locationFilterLabel = useMemo(() => {
+    if (locationFilter.kind === "all") return "Tous les emplacements";
+    if (locationFilter.kind === "unlocated") return "Non rangés";
+    return locationLabels.get(locationFilter.locationId) ?? "Emplacement introuvable";
+  }, [locationFilter, locationLabels]);
 
   useEffect(() => {
     if (loadState === "ready" && books.length === 0) {
@@ -245,10 +333,22 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         );
         return;
       }
-      if (activeFilter === "all") {
+      if (visibleBooks.length === 0) {
+        if (locationFilter.kind === "unlocated") {
+          setResultsMessage("Aucun livre non rangé.");
+        } else if (locationFilter.kind === "location") {
+          setResultsMessage("Aucun livre dans cet emplacement.");
+        } else {
+          setResultsMessage(FILTERS[activeFilter].emptyTitle ?? "Aucun livre.");
+        }
+        return;
+      }
+      if (locationFilter.kind === "unlocated") {
+        setResultsMessage(`${plural(visibleBooks.length, "livre", "livres")} non rangés.`);
+      } else if (locationFilter.kind === "location") {
+        setResultsMessage(`${plural(visibleBooks.length, "livre", "livres")} dans cet emplacement.`);
+      } else if (activeFilter === "all") {
         setResultsMessage(`${plural(visibleBooks.length, "livre", "livres")} dans cette bibliothèque.`);
-      } else if (visibleBooks.length === 0) {
-        setResultsMessage(FILTERS[activeFilter].emptyTitle ?? "Aucun livre.");
       } else {
         const suffix =
           activeFilter === "to-read" ? "à lire" : activeFilter === "reading" ? "en cours" : "lus";
@@ -256,7 +356,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [activeFilter, books.length, loadState, query, searchActive, visibleBooks.length]);
+  }, [activeFilter, books.length, loadState, locationFilter.kind, query, searchActive, visibleBooks.length]);
 
   const anyDialogOpen =
     selectedBook !== null ||
@@ -264,7 +364,12 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     deletingBook !== null ||
     libraryForm !== null ||
     deletingLibrary !== null ||
-    sharingLibrary !== null;
+    sharingLibrary !== null ||
+    locationFilterOpen ||
+    locationManagerOpen ||
+    locationNameForm !== null ||
+    deletingLocation !== null ||
+    movingBook !== null;
   useEffect(() => {
     document.documentElement.classList.toggle("has-dialog", anyDialogOpen);
     return () => document.documentElement.classList.remove("has-dialog");
@@ -274,6 +379,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     setActiveFilter((current) =>
       current === "all" || current === book.status ? current : book.status,
     );
+    setLocationFilter({ kind: "all" });
     setQuery((current) => (current.trim() === "" || matchesSearch(book, current) ? current : ""));
   }, []);
 
@@ -306,6 +412,62 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       current === deleteLibraryId ? (remaining[0]?.id ?? null) : current,
     );
     notify(`La bibliothèque ${quote(target?.name ?? "")} a été supprimée.`);
+  }
+
+  async function handleLocationNameSubmit(name: string): Promise<void> {
+    if (!locationNameForm) return;
+    const libraryId = requireActiveLibrary();
+    if (locationNameForm.mode === "rename") {
+      const updated = await api.updateLocation(libraryId, locationNameForm.locationId, { name });
+      setLocations((current) =>
+        current.map((location) => (location.id === updated.id ? updated : location)),
+      );
+      notify(`L’emplacement ${quote(updated.name)} a été renommé.`);
+      return;
+    }
+    const created = await api.createLocation(libraryId, {
+      name,
+      parentId: locationNameForm.parentId,
+    });
+    setLocations((current) => [...current, created]);
+    notify(`L’emplacement ${quote(created.name)} a été créé.`);
+  }
+
+  async function handleDeleteLocation(): Promise<void> {
+    if (!deleteLocationId) return;
+    const target = locations.find((location) => location.id === deleteLocationId) ?? null;
+    const libraryId = requireActiveLibrary();
+    const ids = locationSubtreeIds(locations, deleteLocationId);
+    await api.deleteLocation(libraryId, deleteLocationId);
+    setLocations((current) => current.filter((location) => !ids.has(location.id)));
+    setBooks((current) =>
+      current.map((book) =>
+        book.locationId !== null && ids.has(book.locationId)
+          ? { ...book, locationId: null }
+          : book,
+      ),
+    );
+    setDeleteLocationId(null);
+    setLocationFilter((current) =>
+      current.kind === "location" && ids.has(current.locationId) ? { kind: "all" } : current,
+    );
+    notify(`L’emplacement ${quote(target?.name ?? "")} a été supprimé.`);
+  }
+
+  async function handleMoveBook(bookId: string, locationId: string | null): Promise<void> {
+    const libraryId = requireActiveLibrary();
+    const updated = await api.updateBook(libraryId, bookId, { locationId });
+    setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
+    setMovingBookId(null);
+    if (locationId === null) notify(`${quote(updated.title)} n’est plus rangé.`);
+    else notify(`${quote(updated.title)} est rangé dans ${locationLabels.get(locationId) ?? "cet emplacement"}.`);
+  }
+
+  function showUnlocatedBooksFromManager(): void {
+    setLocationManagerOpen(false);
+    setLocationFilter({ kind: "unlocated" });
+    setActiveFilter("all");
+    setQuery("");
   }
 
   async function handleAcceptInvitation(invitation: InvitationForUser): Promise<void> {
@@ -408,6 +570,39 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   const showLibraryBar = librariesState === "ready" && activeLibrary !== null;
   const bookLoading = activeLibrary !== null && (loadState === "idle" || loadState === "loading");
 
+  const locationFormParent =
+    locationNameForm?.mode === "add" && locationNameForm.parentId
+      ? (locations.find((location) => location.id === locationNameForm.parentId) ?? null)
+      : null;
+  const locationFormTarget =
+    locationNameForm?.mode === "rename"
+      ? (locations.find((location) => location.id === locationNameForm.locationId) ?? null)
+      : null;
+  let locationNameTitle = "Nouveau bâtiment";
+  let locationNameHint = "Exemple : Maison, Bureau, résidence secondaire.";
+  let locationNameInitial = "";
+  let locationNameSubmitLabel = "Créer";
+  if (locationNameForm?.mode === "rename") {
+    locationNameTitle = `Renommer ${quote(locationFormTarget?.name ?? "cet emplacement")}`;
+    locationNameHint = "Le nouveau nom s’appliquera partout dans la bibliothèque.";
+    locationNameInitial = locationFormTarget?.name ?? "";
+    locationNameSubmitLabel = "Renommer";
+  } else if (locationNameForm?.mode === "add" && locationNameForm.level === "room") {
+    locationNameTitle = `Nouvelle salle dans ${quote(locationFormParent?.name ?? "ce bâtiment")}`;
+    locationNameHint = "Exemple : Salon, Chambre, Bureau.";
+  } else if (locationNameForm?.mode === "add" && locationNameForm.level === "shelf") {
+    locationNameTitle = `Nouvelle étagère dans ${quote(locationFormParent?.name ?? "cette salle")}`;
+    locationNameHint = "Exemple : Étagère A, Étagère du haut.";
+  }
+  const deletingLocationBookCount = deletingLocation
+    ? countBooksInLocation(books, locations, deletingLocation.id)
+    : 0;
+  const deletingLocationBody =
+    "Cette action retire l’emplacement de l’arborescence. Les livres qui y sont rangés, ainsi que ceux de ses sous-emplacements, ne sont pas supprimés : ils passent « Non rangés ». " +
+    (deletingLocationBookCount === 0
+      ? "Aucun livre n’est rangé ici."
+      : `${plural(deletingLocationBookCount, "livre", "livres")} ${deletingLocationBookCount > 1 ? "seront marqués" : "sera marqué"} « Non rangés ».`);
+
   return (
     <>
       <header className="site-header">
@@ -461,6 +656,15 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
               </div>
               {activeLibrary ? (
                 <div className="masthead__actions">
+                  <button
+                    className="btn btn--secondary"
+                    type="button"
+                    onClick={() => setLocationManagerOpen(true)}
+                    disabled={loadState !== "ready"}
+                  >
+                    <Icon name="i-pin" />
+                    <span>Gérer les emplacements</span>
+                  </button>
                   <button
                     className="btn btn--primary"
                     type="button"
@@ -572,6 +776,16 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                   onFilterChange={setActiveFilter}
                   onQueryChange={setQuery}
                 />
+                <LocationFilterBar
+                  filterKind={locationFilter.kind}
+                  filterLabel={locationFilterLabel}
+                  unlocatedCount={unlocatedCount}
+                  sort={sort}
+                  onOpenFilter={() => setLocationFilterOpen(true)}
+                  onClearFilter={() => setLocationFilter({ kind: "all" })}
+                  onShowUnlocated={() => setLocationFilter({ kind: "unlocated" })}
+                  onSortChange={setSort}
+                />
                 {searchActive && visibleBooks.length > 0 ? (
                   <p className="results-line">
                     {plural(visibleBooks.length, "résultat", "résultats")} pour {quote(query.trim())}
@@ -596,9 +810,68 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                   {visibleBooks.length > 0 ? (
                     <ul className="books" id="books" role="list">
                       {visibleBooks.map((book) => (
-                        <BookCard key={book.id} book={book} onOpen={setPanelBookId} />
+                        <BookCard
+                          key={book.id}
+                          book={book}
+                          locationLabel={
+                            book.locationId === null
+                              ? null
+                              : (locationLabels.get(book.locationId) ?? null)
+                          }
+                          onOpen={setPanelBookId}
+                        />
                       ))}
                     </ul>
+                  ) : locationFilter.kind !== "all" ? (
+                    <EmptyState
+                      icon="i-pin"
+                      title={
+                        locationFilter.kind === "unlocated"
+                          ? "Aucun livre non rangé."
+                          : "Aucun livre dans cet emplacement."
+                      }
+                      text={
+                        activeFilter !== "all" || searchActive
+                          ? `Aucun livre ne correspond à ce filtre d’emplacement avec ${
+                              [
+                                activeFilter !== "all" ? `le statut ${quote(FILTERS[activeFilter].tabLabel)}` : null,
+                                searchActive ? `la recherche ${quote(query.trim())}` : null,
+                              ].filter(Boolean).join(" et ")
+                            }.`
+                          : locationFilter.kind === "unlocated"
+                            ? "Tous les livres de cette bibliothèque ont un emplacement."
+                            : "Aucun livre n’est rangé dans cet emplacement pour l’instant."
+                      }
+                      actions={
+                        <>
+                          <button
+                            className="btn btn--primary"
+                            type="button"
+                            onClick={() => setLocationFilter({ kind: "all" })}
+                          >
+                            Voir tous les emplacements
+                          </button>
+                          {activeFilter !== "all" ? (
+                            <button
+                              className="btn btn--secondary"
+                              type="button"
+                              onClick={() => setActiveFilter("all")}
+                            >
+                              Voir tous les statuts
+                            </button>
+                          ) : null}
+                          {searchActive ? (
+                            <button
+                              className="btn btn--secondary"
+                              type="button"
+                              onClick={clearSearchAndFocus}
+                            >
+                              Effacer la recherche
+                            </button>
+                          ) : null}
+                        </>
+                      }
+                    />
                   ) : searchActive ? (
                     searchElsewhereCount > 0 ? (
                       <EmptyState
@@ -628,7 +901,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                       <EmptyState
                         icon="i-search"
                         title="Aucun livre ne correspond à votre recherche."
-                        text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag ou description de cette bibliothèque. Vérifiez l’orthographe ou essayez un autre mot.`}
+                        text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag, description ou emplacement de cette bibliothèque. Vérifiez l’orthographe ou essayez un autre mot.`}
                         actions={
                           <>
                             <button
@@ -701,9 +974,11 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
 
       <BookPanel
         book={selectedBook}
+        locationLabel={selectedLocationLabel}
         onClose={() => setPanelBookId(null)}
         onEdit={(book) => setFormState({ mode: "edit", bookId: book.id })}
         onRemove={(book) => setDeleteBookId(book.id)}
+        onMove={(book) => setMovingBookId(book.id)}
         onUpdateStatus={(id, status) => updateFromPanel(id, { status })}
         onUpdateRating={(id, rating) => updateFromPanel(id, { rating })}
         onUpdateReview={(id, review) => updateFromPanel(id, { review })}
@@ -758,6 +1033,68 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         onClose={() => setShareLibraryId(null)}
         onLeave={handleLeaveLibrary}
         onNotify={(message) => notify(message)}
+      />
+
+      <LocationFilterDialog
+        open={locationFilterOpen}
+        locations={locations}
+        books={baseBooks}
+        filter={locationFilter}
+        onApply={(filter) => {
+          setLocationFilter(filter);
+          setLocationFilterOpen(false);
+        }}
+        onClose={() => setLocationFilterOpen(false)}
+        onManage={() => {
+          setLocationFilterOpen(false);
+          setLocationManagerOpen(true);
+        }}
+      />
+
+      <LocationManagerDialog
+        open={locationManagerOpen}
+        locations={locations}
+        books={books}
+        onClose={() => setLocationManagerOpen(false)}
+        onNewBuilding={() =>
+          setLocationNameForm({ mode: "add", parentId: null, level: "building" })
+        }
+        onAddChild={(parent) => {
+          const level = locationLevelForParent(parent);
+          if (level) setLocationNameForm({ mode: "add", parentId: parent.id, level });
+        }}
+        onRename={(location) => setLocationNameForm({ mode: "rename", locationId: location.id })}
+        onDelete={(location) => setDeleteLocationId(location.id)}
+        onShowUnlocated={showUnlocatedBooksFromManager}
+      />
+
+      <LocationNameDialog
+        open={locationNameForm !== null}
+        title={locationNameTitle}
+        hint={locationNameHint}
+        initialName={locationNameInitial}
+        submitLabel={locationNameSubmitLabel}
+        onClose={() => setLocationNameForm(null)}
+        onSubmit={handleLocationNameSubmit}
+      />
+
+      <ConfirmDialog
+        open={deletingLocation !== null}
+        title={`Supprimer ${quote(deletingLocation?.name ?? "cet emplacement")} ?`}
+        body={deletingLocationBody}
+        confirmLabel="Supprimer"
+        danger
+        onConfirm={handleDeleteLocation}
+        onClose={() => setDeleteLocationId(null)}
+      />
+
+      <MoveBookDialog
+        open={movingBook !== null}
+        book={movingBook}
+        locations={locations}
+        books={books}
+        onClose={() => setMovingBookId(null)}
+        onMove={handleMoveBook}
       />
     </>
   );

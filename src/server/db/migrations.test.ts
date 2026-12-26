@@ -28,6 +28,7 @@ describe("migrate", () => {
     expect(tables.map((row) => row.name)).toContain("library_members");
     expect(tables.map((row) => row.name)).toContain("library_invitations");
     expect(tables.map((row) => row.name)).toContain("book_reads");
+    expect(tables.map((row) => row.name)).toContain("locations");
     expect(tables.map((row) => row.name)).toContain("schema_migrations");
     const versions = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
@@ -142,6 +143,10 @@ describe("migrate", () => {
         finished_on: "2026-12-24",
       },
     ]);
+    const location = database
+      .prepare("SELECT location_id FROM books WHERE id = 'b1'")
+      .get() as { location_id: string | null };
+    expect(location).toEqual({ location_id: null });
   });
 
   it("active les clés étrangères et refuse une bibliothèque inexistante", () => {

@@ -32,6 +32,7 @@ function makeBook(overrides: Partial<Book> = {}): Book {
     description: null,
     tags: [],
     cover: null,
+    locationId: null,
     addedOn: "2024-02-14",
     startedOn: null,
     finishedOn: null,
@@ -58,6 +59,14 @@ describe("setTags", () => {
     expect(tagged.tags).toEqual(["science-fiction", "classique"]);
     expect(tagged.title).toBe("Dune");
     expect(book.tags).toEqual([]);
+    expect(book.locationId).toBeNull();
+  });
+
+  it("range un livre et le retire de son emplacement", () => {
+    const book = makeBook();
+    const placed = updateBook(book, { locationId: "loc-1" }, TODAY);
+    expect(placed.locationId).toBe("loc-1");
+    expect(updateBook(placed, { locationId: null }, TODAY).locationId).toBeNull();
   });
 
   it("retourne le même objet si les tags sont identiques après normalisation", () => {
@@ -86,6 +95,9 @@ describe("matchesSearch", () => {
     expect(matchesSearch(book, "epidemie")).toBe(true);
     expect(matchesSearch(book, "philosophie")).toBe(true);
     expect(matchesSearch(book, "dune")).toBe(false);
+    expect(matchesSearch(book, "salon")).toBe(false);
+    expect(matchesSearch(book, "salon", "Maison › Salon › Étagère A")).toBe(true);
+    expect(matchesSearch(book, "maison étagère", "Maison › Salon › Étagère A")).toBe(true);
   });
 
   it("exige tous les mots et accepte une requête vide", () => {
@@ -112,6 +124,7 @@ describe("createBook", () => {
       description: null,
       tags: [],
       cover: null,
+      locationId: null,
       addedOn: TODAY,
       startedOn: null,
       finishedOn: null,

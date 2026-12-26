@@ -21,7 +21,7 @@ Une requête bloquée par Basic Auth reçoit `401` avec `WWW-Authenticate` et `{
 
 ## Format des erreurs
 
-Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, livre, membre, invitation ou route introuvable), `409` (email, nom de bibliothèque, membre ou invitation déjà présent), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
+Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, emplacement, livre, membre, invitation ou route introuvable), `409` (email, nom de bibliothèque, emplacement, membre ou invitation déjà présent), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
 
 ## Comptes
 
@@ -70,7 +70,7 @@ Une bibliothèque a un propriétaire et des membres invités. Chaque réponse co
 | `GET` | `/api/libraries/:libraryId` | Détail d'une bibliothèque accessible. |
 | `POST` | `/api/libraries` | Crée une bibliothèque dont l'utilisateur est propriétaire. Corps : `{ "name": "..." }`. Réponse `201`. `409` si le nom existe déjà pour cet utilisateur (casse et espaces ignorés). |
 | `PATCH` | `/api/libraries/:libraryId` | Renomme une bibliothèque. Réservé au propriétaire. Corps : `{ "name": "..." }`. Réponse `200` ; `403` pour un membre. |
-| `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque, ses livres, ses invitations et les suivis de ses membres. Réservé au propriétaire. Réponse `204`. |
+| `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque, ses emplacements, ses livres, ses invitations et les suivis de ses membres. Réservé au propriétaire. Réponse `204`. |
 | `GET` | `/api/libraries/:libraryId/members` | Liste les membres. Le propriétaire reçoit aussi les invitations en attente ; un membre reçoit une liste d'invitations vide. |
 | `DELETE` | `/api/libraries/:libraryId/members/:userId` | Retire un membre (jamais le propriétaire) et supprime son suivi de lecture dans cette bibliothèque. Réservé au propriétaire. Réponse `204`. |
 | `POST` | `/api/libraries/:libraryId/leave` | Permet à un membre de quitter la bibliothèque ; supprime son suivi. `403` pour le propriétaire, `404` hors de la bibliothèque. Réponse `204`. |
@@ -114,18 +114,45 @@ Le propriétaire invite l'adresse d'un compte local existant ; aucun e-mail n'es
 
 Une invitation n'est visible et acceptable que par le compte dont l'adresse correspond. Toute autre tentative répond `404` (`Invitation introuvable : <id>.`). Il n'existe ni expiration automatique, ni lien partageable, ni rôle lecture seule.
 
+## Emplacements
+
+Un emplacement physique appartient à une bibliothèque et est partagé avec ses membres. L'arborescence comporte trois niveaux : `building` (bâtiment), `room` (salle) et `shelf` (étagère). Tous les membres peuvent créer, renommer et supprimer des emplacements et déplacer des livres.
+
+```json
+{
+  "id": "uuid-emplacement",
+  "libraryId": "uuid-bibliotheque",
+  "parentId": null,
+  "level": "building",
+  "name": "Maison",
+  "createdAt": "2026-12-26T10:20:00.000Z"
+}
+```
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| `GET` | `/api/libraries/:libraryId/locations` | Liste les emplacements de la bibliothèque, dans l'ordre de création. |
+| `POST` | `/api/libraries/:libraryId/locations` | Crée un emplacement. Corps : `{ "name": "...", "parentId": null \| "uuid" }`. Sans parent : bâtiment ; dans un bâtiment : salle ; dans une salle : étagère. Réponse `201`. |
+| `PATCH` | `/api/libraries/:libraryId/locations/:locationId` | Renomme un emplacement. Corps : `{ "name": "..." }`. Réponse `200`. |
+| `DELETE` | `/api/libraries/:libraryId/locations/:locationId` | Supprime l'emplacement et ses sous-emplacements ; les livres concernés deviennent `locationId: null`. Réponse `204`. |
+
+- Le nom est obligatoire, nettoyé (NFC, espaces réduits), limité à 80 caractères et unique entre frères à la casse près (`409` sinon).
+- Un parent doit appartenir à la même bibliothèque (`404` sinon) et une étagère ne peut pas contenir de sous-emplacement (`400`).
+- Une bibliothèque ou un emplacement sans accès répond `404` ; toute route exige une session valide.
+- La suppression est en cascade sur les sous-emplacements et ne supprime jamais de livre. La réponse ne contient pas de compte de livres : l'interface le calcule depuis la liste de la bibliothèque.
+
 ## Livres
 
 Un livre appartient à une seule bibliothèque. Toutes les routes livres sont préfixées par cette bibliothèque, accessible à l'utilisateur (propriétaire ou membre).
 
-Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, date d'ajout) sont communes à tous les membres. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
+Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, emplacement, date d'ajout) sont communes à tous les membres. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
 | `GET` | `/api/libraries/:libraryId/books` | Liste les livres de la bibliothèque, du plus récent au plus ancien, avec le suivi du membre connecté. |
 | `GET` | `/api/libraries/:libraryId/books/:id` | Détail d'un livre de la bibliothèque. |
-| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover` facultatifs. Le créateur obtient son propre suivi ; les autres membres le voient en `to-read`. Réponse `201`. |
-| `PATCH` | `/api/libraries/:libraryId/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut, note, avis et dates n'affectent que le suivi du membre connecté ; les champs bibliographiques sont communs. Les changements de statut appliquent les règles de dates du domaine. |
+| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover`, `locationId` facultatifs. Le créateur obtient son propre suivi ; les autres membres le voient en `to-read`. Réponse `201`. |
+| `PATCH` | `/api/libraries/:libraryId/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut, note, avis et dates n'affectent que le suivi du membre connecté ; les champs bibliographiques, dont `locationId`, sont communs. Les changements de statut appliquent les règles de dates du domaine. |
 | `DELETE` | `/api/libraries/:libraryId/books/:id` | Supprime un livre, ses suivis et son accès pour tous les membres. Réponse `204`. |
 
 ```json
@@ -142,6 +169,7 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
   "description": "Un désert.",
   "tags": ["science-fiction", "classique"],
   "cover": "https://covers.openlibrary.org/b/id/123-L.jpg",
+  "locationId": "uuid-emplacement",
   "addedOn": "2026-12-25",
   "startedOn": "2026-12-01",
   "finishedOn": "2026-12-24"
@@ -151,10 +179,12 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
 - `type` : `novel`, `comic`, `manga`, `essay`, `other`.
 - `status` : `to-read`, `reading`, `read`.
 - `rating` : entier 1 à 5 ou `null`.
-- Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`) sont normalisés par le domaine ou le schéma.
+- `locationId` : identifiant d'un emplacement de la même bibliothèque, ou `null` si le livre est non rangé. Un emplacement d'une autre bibliothèque est refusé (`400`).
+- Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
 - Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
+- L'emplacement est une information partagée : la création, la modification et la suppression d'un emplacement, comme le déplacement d'un livre, sont accessibles à tous les membres.
 
 ## Recherche de métadonnées
 
@@ -182,3 +212,10 @@ La migration `v3` ajoute le partage et le suivi par membre :
 - `book_reads` : statut, dates, note et avis d'un membre pour un livre, avec clé primaire `(book_id, user_id)` ; les valeurs existantes des livres sont recopiées pour le propriétaire de leur bibliothèque.
 
 Les colonnes historiques de suivi de `books` sont conservées pour la compatibilité mais ne servent plus de source de vérité au profit de `book_reads`. La migration reste additive et n'efface aucune donnée.
+
+La migration `v4` ajoute les emplacements physiques :
+
+- `locations` : arborescence de la bibliothèque (`parent_id`, `level`, `name`), avec des index uniques sur les noms frères ;
+- `books.location_id` : référence facultative vers un emplacement, avec `ON DELETE SET NULL` pour que supprimer un emplacement ne supprime jamais de livre.
+
+Les livres existants ont un `location_id` null et sont donc « Non rangés ». La suppression d'une bibliothèque supprime ses emplacements par cascade, comme ses livres. La migration est additive et n'efface aucune donnée existante.

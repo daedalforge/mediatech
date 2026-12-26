@@ -16,7 +16,7 @@ Les comptes permettent à plusieurs personnes d'utiliser la même installation s
 
 - **Le statut de lecture au centre** : À lire, En cours, Lu. C'est l'information la plus visible et la plus rapide à changer.
 - **Simplicité** : pas de prêts, d'achats, de reventes ni de gestion de stock.
-- **Recherche globale** : un seul champ cherche dans toutes les informations d'un livre d'une bibliothèque, y compris sa description et ses tags.
+- **Recherche globale** : un seul champ cherche dans toutes les informations d'un livre d'une bibliothèque, y compris sa description, ses tags et son emplacement.
 - **Sobriété** : une seule vue principale par bibliothèque, une fiche, un formulaire. L'interface respire.
 - **Données cloisonnées et partage choisi** : comptes locaux, aucune fonctionnalité sociale ouverte. Une bibliothèque n'est visible que par son propriétaire et les membres invités ; le suivi de lecture reste propre à chaque membre.
 - **Bibliothèques multiples** : un utilisateur peut organiser ses lectures dans plusieurs bibliothèques (par exemple « Romans », « BD », « À lire cet été ») et les gérer librement.
@@ -50,7 +50,7 @@ Une bibliothèque est un espace de rangement partagé par un propriétaire et de
 
 Un utilisateur possède zéro, une ou plusieurs bibliothèques et peut être membre d'autres bibliothèques. Les noms sont uniques pour un même propriétaire, sans tenir compte de la casse ni des espaces superflus ; un membre peut donc voir une bibliothèque partagée portant le même nom qu'une des siennes. Chaque utilisateur reçoit une bibliothèque par défaut, « Mon carnet », à la création de son compte.
 
-Le propriétaire peut renommer, supprimer et gérer les membres. Les membres peuvent consulter la bibliothèque, y ajouter, modifier et retirer des livres. Un membre peut quitter la bibliothèque ; le propriétaire ne peut pas la quitter ni être retiré. La suppression d'une bibliothèque supprime définitivement ses livres, ses invitations et les suivis de lecture de ses membres.
+Le propriétaire peut renommer, supprimer et gérer les membres. Les membres peuvent consulter la bibliothèque, y ajouter, modifier et retirer des livres. Tous les membres peuvent gérer les emplacements physiques de la bibliothèque. Un membre peut quitter la bibliothèque ; le propriétaire ne peut pas la quitter ni être retiré. La suppression d'une bibliothèque supprime définitivement ses livres, ses emplacements, ses invitations et les suivis de lecture de ses membres.
 
 **Invitations.** Le propriétaire invite l'adresse e-mail d'un compte local existant. L'invitation apparaît dans le carnet de la personne invitée, qui peut l'accepter ou la refuser ; elle ne donne aucun accès avant acceptation. Le propriétaire peut annuler une invitation en attente. Il n'y a ni envoi d'e-mail, ni lien ou code d'invitation, ni expiration automatique, ni rôle « lecture seule ». Un retrait ou un départ supprime le suivi de lecture du membre pour les livres de cette bibliothèque ; les livres eux-mêmes restent.
 
@@ -66,6 +66,7 @@ Un livre est une entrée rangée dans une bibliothèque. Ses informations biblio
 - **tags** : étiquettes libres (catégorie, genre, envie, etc.) ;
 - **description** : résumé libre, facultatif ;
 - **couverture** : image ou référence d'image, facultative ;
+- **emplacement** : bâtiment, salle ou étagère de la bibliothèque, facultatif ; sans emplacement, le livre est « Non rangé » ;
 - **date d'ajout** de l'entrée dans la bibliothèque ;
 - pour chaque membre : **statut de lecture** (À lire, En cours, Lu), **date de début**, **date de fin**, **note** (1 à 5 ou absente) et **avis** (texte libre).
 
@@ -85,15 +86,26 @@ Les tags sont des étiquettes libres et sans hiérarchie qui précisent la caté
 
 ### 3.7 Recherche globale
 
-La recherche porte sur tous les champs textuels d'un livre de la bibliothèque active : titre, auteur, ISBN, type, description et tags. Elle est insensible à la casse et aux accents. Une requête de plusieurs mots exige que chaque mot apparaisse quelque part dans la fiche. Un ISBN est trouvé avec ou sans tirets. La recherche ne sort jamais de la bibliothèque active.
+La recherche porte sur tous les champs textuels d'un livre de la bibliothèque active : titre, auteur, ISBN, type, description, tags et chemin de son emplacement (bâtiment, salle, étagère). Elle est insensible à la casse et aux accents. Une requête de plusieurs mots exige que chaque mot apparaisse quelque part dans la fiche ou son emplacement. Un ISBN est trouvé avec ou sans tirets. La recherche ne sort jamais de la bibliothèque active.
 
 ### 3.8 Couverture
 
 La couverture est optionnelle. Elle peut provenir d'une recherche de métadonnées ; lorsqu'elle est absente, l'interface affiche une couverture de repli sobre.
 
+### 3.9 Emplacement (Location)
+
+Un emplacement est un lieu physique de rangement, propre à une bibliothèque et partagé avec ses membres. L'arborescence comporte trois niveaux : **Bâtiment › Salle › Étagère**. Une étagère appartient à une salle, une salle à un bâtiment, et un bâtiment n'a pas de parent.
+
+- **nom** (obligatoire, 80 caractères maximum, nettoyé et unique entre emplacements frères) ;
+- **niveau** : bâtiment, salle ou étagère ;
+- **parent** (facultatif pour un bâtiment, obligatoire pour une salle ou une étagère) ;
+- **identifiant stable** et bibliothèque de rattachement.
+
+Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : sur une étagère, dans une salle, dans un bâtiment, ou aucun emplacement (« Non rangé »). L'emplacement est une information partagée : tous les membres le voient et peuvent le modifier. Un emplacement supprimé retire aussi ses sous-emplacements et laisse les livres concernés « Non rangés » ; il ne supprime jamais de livre.
+
 ## 4. Règles métier
 
-1. **Création d'un livre** : la date d'ajout est la date du jour. Le livre est créé dans la bibliothèque demandée, qui doit être accessible à l'utilisateur connecté (propriétaire ou membre). Le créateur est le premier membre à disposer d'un suivi de lecture pour ce livre ; les autres membres le voient par défaut « À lire », sans note ni avis. Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
+1. **Création d'un livre** : la date d'ajout est la date du jour. Le livre est créé dans la bibliothèque demandée, qui doit être accessible à l'utilisateur connecté (propriétaire ou membre). Le créateur est le premier membre à disposer d'un suivi de lecture pour ce livre ; les autres membres le voient par défaut « À lire », sans note ni avis. Un livre créé sans emplacement est « Non rangé ». Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
 2. **Passage à En cours** : la date de début devient la date du jour et la date de fin est effacée. Depuis Lu, cela démarre une relecture.
 3. **Passage à Lu** : la date de fin devient la date du jour ; la date de début existante est conservée. Depuis À lire, aucune date de début n'est créée.
 4. **Passage à À lire** : les dates de début et de fin sont effacées.
@@ -104,19 +116,25 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 9. **Suppression d'un livre** : un livre retiré quitte la bibliothèque et disparaît pour tous ses membres, avec les suivis de lecture associés ; pas de corbeille ni d'historique dans la version actuelle.
 10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste de la bibliothèque active.
 11. **Tags** : les tags sont normalisés (NFC, minuscules, espaces réduits) et dédupliqués avant enregistrement.
-12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description et tags de la bibliothèque active ; elle est insensible aux accents et à la casse.
+12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description, tags et chemin d'emplacement de la bibliothèque active ; elle est insensible aux accents et à la casse.
 13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library. Pour une requête ISBN sans résultat (ou si Open Library est indisponible), la BnF Catalogue général est interrogée en repli ; les résultats préremplissent le formulaire (titre, auteur, ISBN, type, tags et description quand ils sont disponibles). Une couverture peut être générée par l'interface lorsqu'aucune image n'est fournie. Si les services sont indisponibles, la saisie manuelle reste possible.
 14. **Comptes locaux** : l'inscription demande un nom affiché, un email unique et un mot de passe d'au moins 8 caractères. L'email est normalisé en minuscules. Le mot de passe est haché avec scrypt et n'apparaît jamais en clair dans la base, les réponses ou les journaux. Une connexion échouée renvoie un message générique. Un utilisateur peut être propriétaire de ses bibliothèques et membre de celles partagées avec lui.
 15. **Cloisonnement** : une fois connecté, un utilisateur ne peut lister, consulter, créer, modifier ou supprimer que les bibliothèques auxquelles il a accès et les livres qu'elles contiennent. Toute route API protégée exige une session valide. Tenter d'atteindre une bibliothèque ou un livre sans en être propriétaire ou membre renvoie `404`, comme pour une ressource inexistante. Un membre qui tente une action réservée au propriétaire (renommer, supprimer, gérer les membres) reçoit `403`.
-16. **Bibliothèques** : un utilisateur peut créer, renommer et supprimer les bibliothèques dont il est propriétaire. Le nom est obligatoire, limité à 80 caractères et nettoyé (NFC, espaces réduits). Deux bibliothèques d'un même utilisateur ne peuvent pas porter le même nom, à la casse et aux espaces près. Supprimer une bibliothèque supprime définitivement ses livres, ses invitations en attente et les suivis de lecture de ses membres.
+16. **Bibliothèques** : un utilisateur peut créer, renommer et supprimer les bibliothèques dont il est propriétaire. Le nom est obligatoire, limité à 80 caractères et nettoyé (NFC, espaces réduits). Deux bibliothèques d'un même utilisateur ne peuvent pas porter le même nom, à la casse et aux espaces près. Supprimer une bibliothèque supprime définitivement ses livres, ses emplacements, ses invitations en attente et les suivis de lecture de ses membres.
 17. **Reprise des livres existants** : lors de la première inscription sur une base issue de la version mono-utilisateur, les livres qui n'ont pas encore de bibliothèque sont rattachés à la bibliothèque par défaut « Mon carnet » de ce premier compte. Les comptes suivants ne reprennent jamais de livres orphelins.
 18. **Session** : le cookie de session est `HttpOnly`, `SameSite=Lax`, limité au chemin `/`, expirant après 30 jours, et marqué `Secure` en production. Un jeton absent, invalide ou expiré est refusé avec `401`. La déconnexion supprime la session côté serveur et efface le cookie.
 19. **Rôles dans une bibliothèque** : le propriétaire gère le nom, la suppression et les membres. Un membre peut consulter et compléter les livres ; il ne peut ni renommer ni supprimer la bibliothèque, ni inviter ou retirer des membres. Un membre peut quitter la bibliothèque. Le propriétaire ne peut pas quitter sa propre bibliothèque ni en être retiré.
 20. **Invitations** : seul le propriétaire invite, à partir de l'adresse e-mail d'un compte local existant. Une invitation en attente ne donne pas accès à la bibliothèque. La personne invitée peut l'accepter (elle devient membre), la refuser, ou le propriétaire peut l'annuler. Une invitation vers un membre existant ou déjà en attente est refusée. Les invitations d'une bibliothèque supprimée disparaissent.
-21. **Suivi de lecture par membre** : le statut, les dates de début et de fin, la note et l'avis sont propres à chaque membre et ne sont pas visibles ni modifiables par les autres membres. Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, date d'ajout) sont communes.
+21. **Suivi de lecture par membre** : le statut, les dates de début et de fin, la note et l'avis sont propres à chaque membre et ne sont pas visibles ni modifiables par les autres membres. Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, date d'ajout, emplacement) sont communes.
 22. **Retrait et départ** : retirer un membre ou quitter une bibliothèque supprime son appartenance et son suivi de lecture pour les livres de cette bibliothèque ; les livres et le suivi des autres membres restent. Un membre retiré perd immédiatement l'accès (`404` sur la bibliothèque).
 23. **Création de bibliothèque** : le créateur en devient propriétaire. La bibliothèque par défaut « Mon carnet » créée à l'inscription a son propriétaire comme seul membre.
 24. **Reprise des données existantes** : la migration qui introduit le partage crée une appartenance de propriétaire pour chaque bibliothèque existante et copie, pour chaque livre, le statut, les dates, la note et l'avis existants dans le suivi de son propriétaire. Les livres sans bibliothèque restent en attente et sont repris par le premier compte créé, comme avant.
+25. **Arborescence des emplacements** : chaque bibliothèque possède son propre arbre Bâtiment › Salle › Étagère. Les noms sont uniques entre frères à la casse près, nettoyés (NFC, espaces réduits) et limités à 80 caractères. Une étagère ne peut pas contenir de sous-emplacement. Un emplacement d'une autre bibliothèque n'est jamais utilisable.
+26. **Affectation d'un livre** : un livre a au plus un emplacement, facultatif, à n'importe quel niveau. L'emplacement est partagé avec les membres de la bibliothèque ; les membres le voient et peuvent le déplacer. Un nouveau livre est « Non rangé » par défaut.
+27. **Gestion des emplacements** : tous les membres d'une bibliothèque peuvent créer, renommer et supprimer ses emplacements. Aucune action de gestion d'emplacement n'est réservée au propriétaire.
+28. **Suppression d'un emplacement** : supprimer un bâtiment ou une salle retire aussi ses sous-emplacements. Les livres qui y étaient rangés ne sont jamais supprimés : ils deviennent « Non rangés ». La confirmation indique le nombre de livres concernés. Les livres de cet emplacement affichent « Non rangé ».
+29. **Filtre, recherche et tri par emplacement** : sélectionner un bâtiment inclut ses salles et ses étagères ; sélectionner une salle inclut ses étagères ; un filtre « Non rangés » isole les livres sans emplacement. La recherche inclut le chemin des emplacements. Le tri par emplacement ordonne les chemins et place les livres non rangés en dernier.
+30. **Migration des emplacements** : la migration additive crée la table des emplacements et une référence facultative `location_id` sur les livres. Les livres existants restent « Non rangés ».
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -128,38 +146,44 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 ## 5. Parcours principaux
 
 1. **Créer un compte ou se connecter** : nom affiché, email et mot de passe ; la session est conservée au rechargement de la page.
-2. **Consulter** : voir les livres de la bibliothèque active en cartes, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs.
+2. **Consulter** : voir les livres de la bibliothèque active en cartes, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs. Chaque carte montre son emplacement ou « Non rangé ».
 3. **Gérer ses bibliothèques** : choisir la bibliothèque active, en créer une nouvelle, la renommer ou la supprimer après confirmation. Le sélecteur distingue les bibliothèques possédées des bibliothèques partagées avec l'utilisateur.
-4. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, le type et les tags de la bibliothèque active.
+4. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, le type, les tags et le chemin d'un emplacement de la bibliothèque active.
 5. **Ajouter manuellement** : titre, auteur, ISBN, type, statut initial, tags et description dans la bibliothèque active.
 6. **Ajouter par recherche** : chercher un livre par titre, auteur ou ISBN et préremplir le formulaire depuis le résultat choisi.
-7. **Ouvrir une fiche** : couverture, titre, auteur, type, ISBN, description, tags, statut, dates, note et avis.
+7. **Ouvrir une fiche** : couverture, titre, auteur, type, ISBN, description, tags, statut, dates, note, avis et emplacement avec une action « Ranger le livre » ou « Déplacer ».
 8. **Changer de statut** : passer un livre de À lire à En cours puis à Lu, ou revenir en arrière.
 9. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
 10. **Modifier** : corriger le titre, l'auteur, l'ISBN, le type, les tags ou la description.
 11. **Retirer** : supprimer un livre de sa bibliothèque après confirmation.
 12. **Partager** : un propriétaire ouvre « Partager », consulte les membres, invite un compte local existant, annule une invitation en attente ou retire un membre. La personne invitée voit l'invitation dans son carnet et peut l'accepter ou la refuser. Un membre peut consulter les membres et quitter la bibliothèque.
-13. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
+13. **Ranger un livre** : depuis sa fiche, « Ranger le livre » ouvre le choix d'un bâtiment, d'une salle, d'une étagère ou « Non rangé ». Le nouvel emplacement est immédiatement partagé avec les membres.
+14. **Gérer les emplacements** : ouvrir « Gérer les emplacements », créer un bâtiment, une salle ou une étagère, renommer ou supprimer. La suppression d'un emplacement habité est confirmée avec le nombre de livres qui deviendront « Non rangés ».
+15. **Filtrer, rechercher et trier par emplacement** : choisir un emplacement ou « Non rangés » depuis la barre de la bibliothèque, rechercher un nom de lieu, trier par « Emplacement ».
+16. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
 
 ## 6. Écrans attendus
 
 - **Connexion / inscription** : écran dédié, formulaire sobre et accessible. En création de compte, le nom affiché et la confirmation du mot de passe sont demandés.
-- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale et grille de cartes. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut, un aperçu des tags et le suivi personnel du membre connecté.
+- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale et grille de cartes. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut, l'emplacement (ou « Non rangé »), un aperçu des tags et le suivi personnel du membre connecté. Une barre d'emplacements propose le filtre, le raccourci « Non rangés » et le tri par emplacement.
 - **Dialogue de bibliothèque** : fenêtre modale sobre pour créer ou renommer une bibliothèque, avec validation et message d'erreur si le nom existe déjà.
 - **Invitations reçues** : bandeau listant les bibliothèques partagées en attente, avec « Accepter » et « Refuser ».
 - **Dialogue Partager / Membres** : liste des membres avec leur rôle, invitations en attente à annuler, formulaire d'invitation par e-mail pour le propriétaire ; pour un membre, liste des membres et action « Quitter la bibliothèque » après confirmation.
-- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : couverture, titre, auteur, type, ISBN, description, tags, statut, note, avis, dates et actions.
+- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : couverture, titre, auteur, type, ISBN, emplacement partagé avec l'action « Ranger le livre » ou « Déplacer », description, tags, statut, note, avis, dates et actions.
+- **Dialogue Ranger / Déplacer** : arbre à choix unique Bâtiment › Salle › Étagère avec un choix « Non rangé » et le nombre de livres par emplacement.
+- **Dialogue Gérer les emplacements** : arborescence avec compteurs, « Nouveau bâtiment », actions ajouter/renommer/supprimer par ligne, total des livres non rangés et accès « Voir les livres ».
+- **Dialogue Filtrer par emplacement** : « Tous les emplacements », « Non rangés », arbre avec compteurs et sous-niveaux inclus, bouton « Gérer les emplacements » et confirmation du nombre de résultats.
 - **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible ; en ajout, un bloc de recherche par titre, auteur ou ISBN précède les champs manuels.
-- **États vides** : aucune bibliothèque, bibliothèque vide, filtre sans résultat, recherche sans résultat.
-- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des membres, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
+- **États vides** : aucune bibliothèque, bibliothèque vide, filtre sans résultat, recherche sans résultat, emplacement sans livre, aucun livre non rangé.
+- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des emplacements, chargement des membres, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
 
 ## 7. Hors périmètre actuel
 
-Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales ouvertes.
+Prêts et emprunts, retards, achats, reventes, bénéfice, positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales ouvertes.
 
 ## 8. Évolutions possibles
 
-Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèques nationales…), un repli BnF pour les recherches titre/auteur, ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, rôle lecture seule, transfert de propriété, notifications, gestion du profil et du mot de passe par l'utilisateur. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal ni le cloisonnement des bibliothèques.
+Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèques nationales…), un repli BnF pour les recherches titre/auteur, ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, rôle lecture seule, transfert de propriété, plan visuel par étagère, notifications, gestion du profil et du mot de passe par l'utilisateur. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal ni le cloisonnement des bibliothèques.
 
 ## 9. Hypothèses à confirmer
 
@@ -167,17 +191,21 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèq
 - trois statuts de lecture, sans « abandonné » ;
 - auteur, ISBN, tags, description et couverture facultatifs ;
 - tags libres, normalisés en minuscules et sans doublons ;
-- la recherche globale inclut la description et les tags, dans la limite de la bibliothèque active ;
+- la recherche globale inclut la description, les tags et le chemin d'emplacement, dans la limite de la bibliothèque active ;
 - l'ajout par ISBN/recherche utilise Open Library, avec un repli BnF pour les ISBN ; en cas d'indisponibilité des deux, la saisie manuelle reste le repli ;
 - une seule date de début et de fin (pas d'historique de relecture) ;
 - comptes locaux avec inscription libre, sans vérification d'email ni réinitialisation de mot de passe dans cette version ;
 - chaque bibliothèque a un propriétaire et des membres invités ; il n'y a ni rôle administrateur ni rôle lecture seule ;
 - le suivi de lecture (statut, dates, note, avis) est propre à chaque membre ;
 - les propriétaires gèrent leurs bibliothèques ; les membres complètent les livres des bibliothèques partagées ;
+- une arborescence d'emplacements propre à chaque bibliothèque, partagée avec ses membres ;
+- un emplacement facultatif à n'importe quel niveau (bâtiment, salle ou étagère), avec le libellé « Salle » ;
+- tous les membres gèrent les emplacements ; un emplacement supprimé rend ses livres « Non rangés » ;
 - une bibliothèque par défaut « Mon carnet » est créée avec chaque compte ;
 - les livres existants sans bibliothèque sont repris par le premier compte créé ;
 - suppression définitive d'un livre, et suppression en cascade des livres et des suivis d'une bibliothèque supprimée ;
 - le retrait d'un membre ou son départ supprime son suivi de lecture dans cette bibliothèque sans supprimer les livres ;
+- la suppression d'une bibliothèque supprime ses emplacements, ses livres et les suivis associés ;
 - pas de prêts ni de gestion de stock.
 
 ## 10. Implémentation actuelle
@@ -186,9 +214,10 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèq
 - Appartenance, rôles et invitations : `src/server/libraries/`, API `/api/libraries/:id/members`, `/api/libraries/:id/invitations`, `/api/invitations`
 - Règles de comptes et de bibliothèques : `src/domain/accounts.ts`
 - Règles pures des livres : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
+- Règles des emplacements : `src/domain/locations.ts` (noms, niveaux, arborescence, chemins, sous-arbres, filtre, comptages)
 - Tests : `src/domain/library.test.ts`, `src/domain/accounts.test.ts`
-- API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
+- API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), emplacements (`locations/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
 - Sécurité : hachage scrypt des mots de passe, sessions opaques stockées hachées, cookie `HttpOnly`/`SameSite=Lax`/`Secure` en production, contrôle d'accès par appartenance (propriétaire ou membre), ressources non accessibles en `404`
-- Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque et gestion des bibliothèques
+- Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque, gestion des bibliothèques, invitations, filtre et gestion des emplacements
 - Maquette de référence : `design/carnet.html`
-- Tests d'intégration : Vitest (domaine, API, composants), Playwright (E2E, dont cloisonnement entre deux comptes et partage entre deux comptes) et tests du suivi de lecture par membre
+- Tests d'intégration : Vitest (domaine, API, composants), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes et rangement physique) et tests du suivi de lecture par membre

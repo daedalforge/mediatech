@@ -12,7 +12,8 @@ export type IconName =
   | "i-trash"
   | "i-alert"
   | "i-book"
-  | "i-users";
+  | "i-users"
+  | "i-pin";
 
 export function Icon({ name, className = "icon" }: { name: IconName; className?: string }) {
   return (
@@ -37,6 +38,7 @@ export function IconSprite() {
       <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.3" /><path d="M12 7.7v5.2M12 16.2h.01" /></symbol>
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M5.5 6.2c0-1 .8-1.7 1.7-1.7h10.3v13.3H7.2c-.9 0-1.7.8-1.7 1.7z" /><path d="M5.5 19.5c0 1 .8 1.7 1.7 1.7h10.3v-3.2" /><path d="M8.8 8.5h5.4" /></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5" /><path d="M16 5.7a3 3 0 0 1 0 5.8M17.5 14.4c2 .4 3.2 2.1 3.5 4.6" /></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.2-5.5 6.2-11a6.2 6.2 0 1 0-12.4 0C5.8 15.5 12 21 12 21z" /><circle cx="12" cy="10" r="2.2" /></symbol>
     </svg>
   );
 }
