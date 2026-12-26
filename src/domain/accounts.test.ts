@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canAccessLibrary,
+  canManageLibrary,
   createLibrary,
   createUser,
   normalizeDisplayName,
@@ -65,8 +65,8 @@ describe("bibliothèques", () => {
     expect(renameLibrary(library, "  Romans  ")).toBe(library);
   });
 
-  it("n'autorise l'accès qu'au propriétaire", () => {
-    expect(canAccessLibrary("u1", library)).toBe(true);
-    expect(canAccessLibrary("u2", library)).toBe(false);
+  it("réserve la gestion au propriétaire", () => {
+    expect(canManageLibrary("owner")).toBe(true);
+    expect(canManageLibrary("member")).toBe(false);
   });
 });

@@ -32,7 +32,16 @@ export interface User {
   createdAt: string;
 }
 
-/** Bibliothèque personnelle : elle appartient à un seul utilisateur. */
+/** Rôle d'un utilisateur dans une bibliothèque. */
+export const LIBRARY_ROLES = ["owner", "member"] as const;
+export type LibraryRole = (typeof LIBRARY_ROLES)[number];
+
+export const LIBRARY_ROLE_LABELS: Record<LibraryRole, string> = {
+  owner: "Propriétaire",
+  member: "Membre",
+};
+
+/** Bibliothèque : un propriétaire et des membres invités. */
 export interface Library {
   id: string;
   ownerId: string;

@@ -68,6 +68,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   registerAccountRoutes(app, { accounts: options.accounts, secureCookies });
   registerLibraryRoutes(app, {
     libraries: options.libraries,
+    accounts: options.accounts,
     now: options.now,
     newId: options.newId,
   });

@@ -25,6 +25,9 @@ describe("migrate", () => {
     expect(tables.map((row) => row.name)).toContain("users");
     expect(tables.map((row) => row.name)).toContain("sessions");
     expect(tables.map((row) => row.name)).toContain("libraries");
+    expect(tables.map((row) => row.name)).toContain("library_members");
+    expect(tables.map((row) => row.name)).toContain("library_invitations");
+    expect(tables.map((row) => row.name)).toContain("book_reads");
     expect(tables.map((row) => row.name)).toContain("schema_migrations");
     const versions = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
@@ -76,6 +79,69 @@ describe("migrate", () => {
       version: number;
     }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
+  });
+
+  it("migre une base v2 en conservant les bibliothèques et leur suivi de lecture", () => {
+    const database = freshDb();
+    const initial = MIGRATIONS.find((migration) => migration.version === 1);
+    const accounts = MIGRATIONS.find((migration) => migration.version === 2);
+    if (!initial || !accounts) throw new Error("Migrations v1 et v2 attendues.");
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    database.exec(initial.sql);
+    database
+      .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, 'create_books', ?)")
+      .run("2026-12-25T10:00:00.000Z");
+    database.exec(accounts.sql);
+    database
+      .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (2, 'create_accounts_and_libraries', ?)")
+      .run("2026-12-25T10:00:00.000Z");
+    database
+      .prepare(
+        "INSERT INTO users (id, email, display_name, password_hash, created_at) VALUES ('u1', 'albert@exemple.fr', 'Albert', 'hash', '2026-12-25T10:00:00.000Z')",
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO libraries (id, owner_id, name, created_at) VALUES ('l1', 'u1', 'Mon carnet', '2026-12-25T10:00:00.000Z')",
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO books (id, library_id, title, type, status, rating, review, tags, added_on, started_on, finished_on) VALUES ('b1', 'l1', 'Dune', 'novel', 'read', 5, 'Relu', '[]', '2026-12-20', '2026-12-21', '2026-12-24')",
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO books (id, library_id, title, type, status, tags, added_on) VALUES ('orphelin', NULL, 'Sans bibliothèque', 'novel', 'reading', '[]', '2026-12-20')",
+      )
+      .run();
+
+    migrate(database);
+
+    expect(
+      database
+        .prepare("SELECT library_id, user_id, role, joined_at FROM library_members")
+        .all(),
+    ).toEqual([
+      { library_id: "l1", user_id: "u1", role: "owner", joined_at: "2026-12-25T10:00:00.000Z" },
+    ]);
+    expect(
+      database
+        .prepare("SELECT book_id, user_id, status, rating, review, started_on, finished_on FROM book_reads")
+        .all(),
+    ).toEqual([
+      {
+        book_id: "b1",
+        user_id: "u1",
+        status: "read",
+        rating: 5,
+        review: "Relu",
+        started_on: "2026-12-21",
+        finished_on: "2026-12-24",
+      },
+    ]);
   });
 
   it("active les clés étrangères et refuse une bibliothèque inexistante", () => {

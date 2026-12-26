@@ -50,6 +50,60 @@ test.describe("comptes et bibliothèques", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
   });
 
+  test("partage une bibliothèque avec un autre compte et garde un suivi de lecture par membre", async ({ browser }) => {
+    const contextA = await browser.newContext({ baseURL: E2E_BASE_URL });
+    const contextB = await browser.newContext({ baseURL: E2E_BASE_URL });
+    try {
+      const pageA = await contextA.newPage();
+      const pageB = await contextB.newPage();
+      await registerViaUi(pageA, "Compte A");
+      const accountB = await registerViaUi(pageB, "Compte B");
+
+      await pageA.getByRole("button", { name: "Ajouter un livre" }).click();
+      const addDialog = pageA.getByRole("dialog", { name: "Ajouter un livre" });
+      await addDialog.getByLabel("Titre", { exact: true }).fill("Dune");
+      await addDialog.getByLabel("Auteur", { exact: true }).fill("Frank Herbert");
+      await addDialog.getByRole("button", { name: "Ajouter le livre" }).click();
+      await expect(addDialog).toBeHidden();
+      await expect(pageA.getByRole("heading", { name: "Dune" })).toBeVisible();
+      await pageA.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+      const panelA = pageA.getByRole("dialog", { name: "Dune" });
+      await panelA.locator("label[for='ps-reading']").click();
+      await expect(panelA.locator("#ps-reading")).toBeChecked();
+      await panelA.getByRole("button", { name: "Fermer la fiche" }).click();
+      await expect(pageA.getByText("1 livre · 1 en cours · 0 lu")).toBeVisible();
+
+      await pageA.getByRole("button", { name: "Partager" }).click();
+      const share = pageA.getByRole("dialog", { name: /Partager/ });
+      await share.getByLabel("Adresse e-mail").fill(accountB.email);
+      await share.getByRole("button", { name: "Inviter" }).click();
+      await expect(share.getByText(accountB.email, { exact: true })).toBeVisible();
+      await share.getByRole("button", { name: "Fermer", exact: true }).last().click();
+
+      await pageB.reload();
+      await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toBeVisible();
+      await pageB.getByRole("button", { name: /Accepter l’invitation/ }).click();
+      await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toHaveCount(0);
+      await pageB.getByRole("combobox", { name: "Bibliothèque" }).selectOption({ label: "Mon carnet (Compte A)" });
+      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
+      await expect(pageB.getByRole("heading", { name: "Dune" })).toBeVisible();
+      await expect(pageB.getByText("1 livre · 0 en cours · 0 lu")).toBeVisible();
+
+      await pageB.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+      const panelB = pageB.getByRole("dialog", { name: "Dune" });
+      await panelB.locator("label[for='ps-read']").click();
+      await expect(panelB.locator("#ps-read")).toBeChecked();
+      await panelB.getByRole("button", { name: "Fermer la fiche" }).click();
+      await expect(pageB.getByText("1 livre · 0 en cours · 1 lu")).toBeVisible();
+
+      await pageA.reload();
+      await expect(pageA.getByText("1 livre · 1 en cours · 0 lu")).toBeVisible();
+    } finally {
+      await contextA.close();
+      await contextB.close();
+    }
+  });
+
   test("isole les bibliothèques de deux comptes", async ({ browser }) => {
     const contextA = await browser.newContext({ baseURL: E2E_BASE_URL });
     const contextB = await browser.newContext({ baseURL: E2E_BASE_URL });

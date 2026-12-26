@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { matchesSearch, readingSummary } from "../domain/library.js";
-import type { Book, Library, Rating, ReadingStatus, User } from "../domain/types.js";
-import type { BookMetadata, CreateBookPayload, UpdateBookPayload } from "../shared/api.js";
+import type { Book, Rating, ReadingStatus, User } from "../domain/types.js";
+import type {
+  BookMetadata,
+  CreateBookPayload,
+  InvitationForUser,
+  LibrarySummary,
+  UpdateBookPayload,
+} from "../shared/api.js";
 import { libraryApi, type LibraryApi } from "./api.js";
 import { BookCard } from "./components/BookCard.js";
 import { BookFormDialog } from "./components/BookFormDialog.js";
 import { BookPanel } from "./components/BookPanel.js";
 import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { EmptyState } from "./components/EmptyState.js";
+import { InvitationsPanel } from "./components/InvitationsPanel.js";
 import { LibraryBar } from "./components/LibraryBar.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
+import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
 import { LibraryToolbar } from "./components/LibraryToolbar.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
@@ -36,7 +44,7 @@ interface ToastState {
 const BOOKS_EMPTY_MESSAGE = "Cette bibliothèque est vide.";
 
 export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) {
-  const [libraries, setLibraries] = useState<Library[]>([]);
+  const [libraries, setLibraries] = useState<LibrarySummary[]>([]);
   const [librariesState, setLibrariesState] = useState<LoadState>("loading");
   const [librariesError, setLibrariesError] = useState("");
   const [activeLibraryId, setActiveLibraryId] = useState<string | null>(null);
@@ -50,10 +58,17 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   const [deleteBookId, setDeleteBookId] = useState<string | null>(null);
   const [libraryForm, setLibraryForm] = useState<LibraryFormState | null>(null);
   const [deleteLibraryId, setDeleteLibraryId] = useState<string | null>(null);
+  const [shareLibraryId, setShareLibraryId] = useState<string | null>(null);
+  const [invitations, setInvitations] = useState<InvitationForUser[]>([]);
+  const [invitationBusyId, setInvitationBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [resultsMessage, setResultsMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const booksRequest = useRef(0);
+
+  const notify = useCallback((message: string, error = false): void => {
+    setToast({ id: Date.now(), message, error });
+  }, []);
 
   const loadLibraries = useCallback(async (): Promise<void> => {
     setLibrariesState("loading");
@@ -76,6 +91,18 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   useEffect(() => {
     void loadLibraries();
   }, [loadLibraries]);
+
+  const loadInvitations = useCallback(async (): Promise<void> => {
+    try {
+      setInvitations(await api.listInvitations());
+    } catch (error) {
+      notify(toErrorMessage(error, "Impossible de charger les invitations."), true);
+    }
+  }, [api, notify]);
+
+  useEffect(() => {
+    void loadInvitations();
+  }, [loadInvitations]);
 
   const loadBooks = useCallback(
     async (libraryId: string): Promise<void> => {
@@ -110,10 +137,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     else setLoadState("idle");
   }, [activeLibraryId, loadBooks]);
 
-  const notify = useCallback((message: string, error = false): void => {
-    setToast({ id: Date.now(), message, error });
-  }, []);
-
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 4_000);
@@ -126,6 +149,13 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         ? (libraries.find((library) => library.id === activeLibraryId) ?? null)
         : null,
     [libraries, activeLibraryId],
+  );
+  const sharingLibrary = useMemo(
+    () =>
+      shareLibraryId
+        ? (libraries.find((library) => library.id === shareLibraryId) ?? null)
+        : null,
+    [libraries, shareLibraryId],
   );
   const editingLibrary = useMemo(
     () =>
@@ -233,7 +263,8 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     formState !== null ||
     deletingBook !== null ||
     libraryForm !== null ||
-    deletingLibrary !== null;
+    deletingLibrary !== null ||
+    sharingLibrary !== null;
   useEffect(() => {
     document.documentElement.classList.toggle("has-dialog", anyDialogOpen);
     return () => document.documentElement.classList.remove("has-dialog");
@@ -277,12 +308,53 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     notify(`La bibliothèque ${quote(target?.name ?? "")} a été supprimée.`);
   }
 
+  async function handleAcceptInvitation(invitation: InvitationForUser): Promise<void> {
+    if (invitationBusyId) return;
+    setInvitationBusyId(invitation.id);
+    try {
+      await api.acceptInvitation(invitation.id);
+      setInvitations((current) => current.filter((item) => item.id !== invitation.id));
+      await loadLibraries();
+      notify(`Vous avez rejoint la bibliothèque ${quote(invitation.libraryName)}.`);
+    } catch (error) {
+      notify(toErrorMessage(error, "Impossible d’accepter cette invitation."), true);
+    } finally {
+      setInvitationBusyId(null);
+    }
+  }
+
+  async function handleDeclineInvitation(invitation: InvitationForUser): Promise<void> {
+    if (invitationBusyId) return;
+    setInvitationBusyId(invitation.id);
+    try {
+      await api.declineInvitation(invitation.id);
+      setInvitations((current) => current.filter((item) => item.id !== invitation.id));
+      notify(`L’invitation à la bibliothèque ${quote(invitation.libraryName)} a été refusée.`);
+    } catch (error) {
+      notify(toErrorMessage(error, "Impossible de refuser cette invitation."), true);
+    } finally {
+      setInvitationBusyId(null);
+    }
+  }
+
+  async function handleLeaveLibrary(libraryId: string): Promise<void> {
+    const target = libraries.find((library) => library.id === libraryId) ?? null;
+    await api.leaveLibrary(libraryId);
+    const remaining = libraries.filter((library) => library.id !== libraryId);
+    setLibraries(remaining);
+    setShareLibraryId(null);
+    setActiveLibraryId((current) =>
+      current === libraryId ? (remaining[0]?.id ?? null) : current,
+    );
+    notify(`Vous avez quitté la bibliothèque ${quote(target?.name ?? "")}.`);
+  }
+
   async function handleCreate(payload: CreateBookPayload): Promise<void> {
     const libraryId = requireActiveLibrary();
     const created = await api.createBook(libraryId, payload);
     setBooks((current) => [created, ...current]);
     ensureBookVisible(created);
-    notify(`${quote(created.title)} a été ajouté à votre bibliothèque.`);
+    notify(`${quote(created.title)} a été ajouté à la bibliothèque.`);
   }
 
   async function handleUpdateFromForm(id: string, payload: UpdateBookPayload): Promise<void> {
@@ -309,7 +381,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     setBooks((current) => current.filter((book) => book.id !== deleteBookId));
     if (panelBookId === deleteBookId) setPanelBookId(null);
     setDeleteBookId(null);
-    notify(`${quote(target?.title ?? "Le livre")} a été retiré de votre bibliothèque.`);
+    notify(`${quote(target?.title ?? "Le livre")} a été retiré de la bibliothèque.`);
   }
 
   async function handleLogout(): Promise<void> {
@@ -372,6 +444,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                 onCreate={() => setLibraryForm({ mode: "create" })}
                 onRename={(library) => setLibraryForm({ mode: "edit", libraryId: library.id })}
                 onDelete={(library) => setDeleteLibraryId(library.id)}
+                onShare={(library) => setShareLibraryId(library.id)}
               />
             ) : null}
             <div className="masthead__head">
@@ -379,6 +452,9 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                 <h1 className="page-title" id="page-title">
                   {activeLibrary?.name ?? "Mes bibliothèques"}
                 </h1>
+                {activeLibrary && activeLibrary.role === "member" ? (
+                  <p className="library-shared-by">Partagée par {activeLibrary.ownerName}</p>
+                ) : null}
                 {activeLibrary && loadState === "ready" ? (
                   <p className="summary">{displaySummary}</p>
                 ) : null}
@@ -398,6 +474,13 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
               ) : null}
             </div>
           </div>
+
+          <InvitationsPanel
+            invitations={invitations}
+            busyId={invitationBusyId}
+            onAccept={handleAcceptInvitation}
+            onDecline={handleDeclineInvitation}
+          />
 
           <section className="library" aria-labelledby="page-title">
             {librariesState === "loading" ? (
@@ -424,7 +507,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                 icon="i-book"
                 variant="library"
                 title="Créez votre première bibliothèque."
-                text="Une bibliothèque rassemble vos livres. Vous êtes la seule personne à pouvoir la voir et la gérer."
+                text="Une bibliothèque rassemble vos livres. Vous pouvez y inviter d’autres comptes locaux."
                 actions={
                   <button
                     className="btn btn--primary"
@@ -602,7 +685,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
 
       <footer className="site-footer">
         <div className="wrap site-footer__inner">
-          <p>Carnet de lecture personnel. Vos bibliothèques restent privées.</p>
+          <p>Carnet de lecture. Chaque bibliothèque reste privée jusqu’à votre invitation.</p>
         </div>
       </footer>
 
@@ -641,7 +724,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       <ConfirmDialog
         open={deletingBook !== null}
         title={`Retirer ${quote(deletingBook?.title ?? "ce livre")} ?`}
-        body="Le livre et ses notes seront définitivement supprimés."
+        body="Le livre et les suivis de lecture de tous les membres seront définitivement supprimés."
         confirmLabel="Retirer le livre"
         danger
         onConfirm={handleDeleteBook}
@@ -660,11 +743,21 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       <ConfirmDialog
         open={deletingLibrary !== null}
         title={`Supprimer ${quote(deletingLibrary?.name ?? "cette bibliothèque")} ?`}
-        body="La bibliothèque et tous ses livres seront définitivement supprimés."
+        body="La bibliothèque, ses livres et les suivis de lecture de ses membres seront définitivement supprimés."
         confirmLabel="Supprimer la bibliothèque"
         danger
         onConfirm={handleDeleteLibrary}
         onClose={() => setDeleteLibraryId(null)}
+      />
+
+      <ShareLibraryDialog
+        open={sharingLibrary !== null}
+        library={sharingLibrary}
+        currentUserId={user.id}
+        api={api}
+        onClose={() => setShareLibraryId(null)}
+        onLeave={handleLeaveLibrary}
+        onNotify={(message) => notify(message)}
       />
     </>
   );
