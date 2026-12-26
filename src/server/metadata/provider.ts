@@ -20,7 +20,7 @@ export interface OpenLibraryProviderOptions {
   readonly coversBaseUrl?: string;
 }
 
-const SEARCH_FIELDS = "key,title,author_name,isbn,cover_i,subject";
+const SEARCH_FIELDS = "key,title,author_name,isbn,cover_i,subject,description,series";
 const SEARCH_LIMIT = 5;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
@@ -35,6 +35,8 @@ const searchResponseSchema = z.object({
       isbn: z.array(z.string()).nullish(),
       cover_i: z.number().int().positive().nullish(),
       subject: z.array(z.string()).nullish(),
+      description: z.union([z.string(), z.object({ value: z.string() })]).nullish(),
+      series: z.union([z.string(), z.array(z.string())]).nullish(),
     }),
   ),
 });
@@ -44,6 +46,11 @@ const workSchema = z.object({
   subjects: z.array(z.string()).nullish(),
 });
 
+const editionSchema = z.object({
+  description: z.union([z.string(), z.object({ value: z.string() })]).nullish(),
+  series: z.union([z.string(), z.array(z.string())]).nullish(),
+});
+
 interface SearchDoc {
   readonly key?: string | null | undefined;
   readonly title?: string | null | undefined;
@@ -51,12 +58,21 @@ interface SearchDoc {
   readonly isbn?: string[] | null | undefined;
   readonly cover_i?: number | null | undefined;
   readonly subject?: string[] | null | undefined;
+  readonly description?: string | { readonly value: string } | null | undefined;
+  readonly series?: string | readonly string[] | null | undefined;
 }
 
 interface WorkDetails {
   readonly description: string | null;
   readonly subjects: readonly string[];
 }
+
+interface EditionDetails {
+  readonly description: string | null;
+  readonly series: readonly string[];
+}
+
+const EMPTY_EDITION: EditionDetails = { description: null, series: [] };
 
 function pickIsbn(isbns: readonly string[] | null | undefined): string | null {
   if (!isbns) return null;
@@ -71,14 +87,35 @@ function pickIsbn(isbns: readonly string[] | null | undefined): string | null {
 function workDetailsFromJson(value: unknown): WorkDetails {
   const parsed = workSchema.safeParse(value);
   if (!parsed.success) return { description: null, subjects: [] };
-  const descriptionValue = parsed.data.description;
-  const description =
-    typeof descriptionValue === "string"
-      ? descriptionValue
-      : descriptionValue && typeof descriptionValue === "object"
-        ? descriptionValue.value
-        : null;
-  return { description: description ?? null, subjects: parsed.data.subjects ?? [] };
+  return { description: descriptionFrom(parsed.data.description), subjects: parsed.data.subjects ?? [] };
+}
+
+function descriptionFrom(
+  value: string | { readonly value: string } | null | undefined,
+): string | null {
+  if (typeof value === "string") return value;
+  return value?.value ?? null;
+}
+
+function seriesFrom(value: string | readonly string[] | null | undefined): string[] {
+  if (typeof value === "string") return [value];
+  return value ? [...value] : [];
+}
+
+function editionDetailsFromJson(value: unknown): EditionDetails {
+  const parsed = editionSchema.safeParse(value);
+  if (!parsed.success) return EMPTY_EDITION;
+  return {
+    description: descriptionFrom(parsed.data.description),
+    series: seriesFrom(parsed.data.series),
+  };
+}
+
+function metadataTags(series: readonly string[], subjects: readonly string[]): string[] {
+  return normalizeTags([
+    ...series.filter((entry) => entry.length <= 80),
+    ...subjects.filter((subject) => subject.length <= 80),
+  ]).slice(0, 3);
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -118,6 +155,16 @@ export function createOpenLibraryMetadataProvider(
     }
   }
 
+  async function editionFor(isbn: string): Promise<EditionDetails> {
+    try {
+      return editionDetailsFromJson(
+        await requestJson(new URL(`/isbn/${encodeURIComponent(isbn)}.json`, baseUrl)),
+      );
+    } catch {
+      return EMPTY_EDITION;
+    }
+  }
+
   async function search(query: string): Promise<BookMetadata[]> {
     const trimmed = query.trim();
     const cacheKey = trimmed.toLowerCase();
@@ -134,7 +181,10 @@ export function createOpenLibraryMetadataProvider(
     const parsedSearch = searchResponseSchema.safeParse(await requestJson(url));
     if (!parsedSearch.success) throw new Error("Réponse Open Library invalide.");
     const docs = parsedSearch.data.docs as readonly SearchDoc[];
-    const workDetails = await Promise.all(docs.map(detailsFor));
+    const [workDetails, edition] = await Promise.all([
+      Promise.all(docs.map(detailsFor)),
+      isbnQuery ? editionFor(isbnQuery) : Promise.resolve(EMPTY_EDITION),
+    ]);
 
     const results = docs.flatMap((doc, index) => {
       const title = cleanOptionalText(doc.title, 120);
@@ -144,13 +194,22 @@ export function createOpenLibraryMetadataProvider(
       const isbn = isbnQuery ?? pickIsbn(doc.isbn);
       const detailSubjects = workDetails[index]?.subjects;
       const rawSubjects = detailSubjects && detailSubjects.length > 0 ? detailSubjects : doc.subject ?? [];
+      const series = [
+        ...seriesFrom(doc.series),
+        ...(isbnQuery ? edition.series : []),
+      ];
       return [
         {
           title,
           author,
           isbn,
-          description: cleanOptionalText(workDetails[index]?.description ?? null, 700),
-          tags: normalizeTags(rawSubjects.filter((subject) => subject.length <= 80)).slice(0, 3),
+          description: cleanOptionalText(
+            descriptionFrom(doc.description) ??
+              workDetails[index]?.description ??
+              (isbnQuery ? edition.description : null),
+            700,
+          ),
+          tags: metadataTags(series, rawSubjects),
           cover: doc.cover_i ? `${coversBaseUrl}/b/id/${doc.cover_i}-L.jpg` : null,
         },
       ];

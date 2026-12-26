@@ -27,6 +27,8 @@ describe("createOpenLibraryMetadataProvider", () => {
               subject: ["Essai"],
               author_name: ["Auteur"],
               isbn: ["123456789x"],
+              description: "Un essai.",
+              series: "Saga",
             },
             {
               key: "https://exemple.invalide/works/OL3W",
@@ -51,6 +53,8 @@ describe("createOpenLibraryMetadataProvider", () => {
     expect(searchUrl.searchParams.get("q")).toBe("Dune");
     expect(searchUrl.searchParams.get("limit")).toBe("5");
     expect(searchUrl.searchParams.get("fields")).toContain("subject");
+    expect(searchUrl.searchParams.get("fields")).toContain("description");
+    expect(searchUrl.searchParams.get("fields")).toContain("series");
     expect(searchUrl.searchParams.has("isbn")).toBe(false);
 
     expect(results).toHaveLength(2);
@@ -66,8 +70,8 @@ describe("createOpenLibraryMetadataProvider", () => {
       title: "Sans clé",
       author: "Auteur",
       isbn: "123456789X",
-      description: null,
-      tags: ["essai"],
+      description: "Un essai.",
+      tags: ["saga", "essai"],
       cover: null,
     });
     expect(calls).toHaveLength(2);
@@ -100,6 +104,73 @@ describe("createOpenLibraryMetadataProvider", () => {
     expect(seenUrl.searchParams.get("isbn")).toBe("9782070368228");
     expect(seenUrl.searchParams.has("q")).toBe(false);
     expect(results[0]?.isbn).toBe("9782070368228");
+  });
+
+  it("récupère la description et la collection d'une recherche par ISBN", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL9W",
+              title: "Tome",
+              author_name: ["Auteur"],
+              isbn: ["9780000000002"],
+              description: { type: "text", value: "Résumé depuis la recherche." },
+              subject: ["Aventure"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL9W") {
+        return jsonResponse({ type: { key: "/type/redirect" }, location: "/works/OL8W" });
+      }
+      if (url.pathname === "/isbn/9780000000002.json") {
+        return jsonResponse({
+          series: ["Ma série", "Série longue"],
+          works: [{ key: "/works/OL9W" }],
+        });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("978-0-00-000000-2");
+
+    expect(calls.some((call) => call.endsWith("/isbn/9780000000002.json"))).toBe(true);
+    expect(result?.description).toBe("Résumé depuis la recherche.");
+    expect(result?.tags).toEqual(["ma série", "série longue", "aventure"]);
+  });
+
+  it("tolère une édition ou une description indisponible par ISBN", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({ docs: [{ key: "/works/OL9W", title: "Tome" }] });
+      }
+      if (url.pathname === "/works/OL9W") return jsonResponse({ subjects: [] });
+      return jsonResponse({ series: 42 }, 404);
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+    const [result] = await provider.search("9780000000002");
+    expect(result).toMatchObject({ title: "Tome", description: null, tags: [] });
+
+    const malformedEdition = createOpenLibraryMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/search.json") {
+          return jsonResponse({ docs: [{ key: "/works/OL9W", title: "Tome" }] });
+        }
+        if (url.pathname === "/works/OL9W") return jsonResponse({});
+        return jsonResponse({ series: 42 });
+      },
+      now: () => 0,
+    });
+    const [fallback] = await malformedEdition.search("9780000000002");
+    expect(fallback?.tags).toEqual([]);
   });
 
   it("met les résultats en cache puis recommence après expiration", async () => {
