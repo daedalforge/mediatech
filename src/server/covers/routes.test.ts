@@ -10,6 +10,19 @@ afterEach(async () => {
 });
 
 const imageBytes = [1, 2, 3, 4];
+const uploadBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+async function defaultLibraryId(server: TestServer, cookie: string): Promise<string> {
+  const response = await server.app.inject({
+    method: "GET",
+    url: "/api/libraries",
+    headers: { cookie },
+  });
+  const libraries = response.json() as Array<{ id: string }>;
+  const first = libraries[0];
+  if (!first) throw new Error("Bibliothèque de test absente.");
+  return first.id;
+}
 
 function imageResponse() {
   return new Response(new Uint8Array(imageBytes), {
@@ -114,5 +127,182 @@ describe("API couvertures", () => {
       url: "/api/covers/isbn/9782070368228",
     });
     expect(response.statusCode).toBe(401);
+  });
+
+  it("téléverse une couverture dans une bibliothèque puis la sert", async () => {
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const libraryId = await defaultLibraryId(server, account.cookie);
+
+    const upload = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${libraryId}/covers`,
+      headers: { cookie: account.cookie, "content-type": "image/png" },
+      payload: uploadBytes,
+    });
+    expect(upload.statusCode).toBe(201);
+    const { cover } = upload.json() as { cover: string };
+    expect(cover).toMatch(/^\/api\/covers\/uploads\/id-\d+$/);
+
+    const served = await server.app.inject({
+      method: "GET",
+      url: cover,
+      headers: { cookie: account.cookie },
+    });
+    expect(served.statusCode).toBe(200);
+    expect(served.headers["content-type"]).toBe("image/png");
+    expect(served.headers["x-content-type-options"]).toBe("nosniff");
+    expect(Buffer.from(served.rawPayload)).toEqual(uploadBytes);
+    expect(server.uploads.find(cover.slice(cover.lastIndexOf("/") + 1))?.libraryId).toBe(libraryId);
+  });
+
+  it("cloisonne le téléversement et la lecture des couvertures par bibliothèque", async () => {
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const libraryId = await defaultLibraryId(server, account.cookie);
+    const upload = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${libraryId}/covers`,
+      headers: { cookie: account.cookie, "content-type": "application/octet-stream" },
+      payload: uploadBytes,
+    });
+    expect(upload.statusCode).toBe(201);
+    const { cover } = upload.json() as { cover: string };
+
+    const other = await registerAccount(server, {
+      displayName: "Autre compte",
+      email: "autre@exemple.fr",
+    });
+    const foreignUpload = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${libraryId}/covers`,
+      headers: { cookie: other.cookie, "content-type": "application/octet-stream" },
+      payload: uploadBytes,
+    });
+    expect(foreignUpload.statusCode).toBe(404);
+    expect(foreignUpload.json()).toEqual({ error: `Bibliothèque introuvable : ${libraryId}.` });
+
+    const foreignRead = await server.app.inject({
+      method: "GET",
+      url: cover,
+      headers: { cookie: other.cookie },
+    });
+    expect(foreignRead.statusCode).toBe(404);
+    expect(foreignRead.json()).toEqual({ error: "Couverture introuvable." });
+
+    const anonymousRead = await server.app.inject({ method: "GET", url: cover });
+    expect(anonymousRead.statusCode).toBe(401);
+  });
+
+  it("autorise un membre invité à téléverser et à lire la couverture partagée", async () => {
+    server = createTestServer();
+    const owner = await registerAccount(server, {
+      displayName: "Albert Camus",
+      email: "albert@exemple.fr",
+    });
+    const member = await registerAccount(server, {
+      displayName: "Camille Claudel",
+      email: "camille@exemple.fr",
+    });
+    const libraryId = await defaultLibraryId(server, owner.cookie);
+    const invitation = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${libraryId}/invitations`,
+      headers: { cookie: owner.cookie },
+      payload: { email: member.user.email },
+    });
+    expect(invitation.statusCode).toBe(201);
+    const invitationId = (invitation.json() as { id: string }).id;
+    const accepted = await server.app.inject({
+      method: "POST",
+      url: `/api/invitations/${invitationId}/accept`,
+      headers: { cookie: member.cookie },
+    });
+    expect(accepted.statusCode).toBe(204);
+
+    const upload = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${libraryId}/covers`,
+      headers: { cookie: member.cookie, "content-type": "application/octet-stream" },
+      payload: uploadBytes,
+    });
+    expect(upload.statusCode).toBe(201);
+    const { cover } = upload.json() as { cover: string };
+    const readByOwner = await server.app.inject({
+      method: "GET",
+      url: cover,
+      headers: { cookie: owner.cookie },
+    });
+    expect(readByOwner.statusCode).toBe(200);
+  });
+
+  it("refuse une image absente, invalide ou inconnue", async () => {
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const libraryId = await defaultLibraryId(server, account.cookie);
+    const uploadUrl = `/api/libraries/${libraryId}/covers`;
+
+    const missingImage = await server.app.inject({
+      method: "POST",
+      url: uploadUrl,
+      headers: { cookie: account.cookie, "content-type": "application/json" },
+      payload: {},
+    });
+    expect(missingImage.statusCode).toBe(400);
+    expect(missingImage.json()).toEqual({ error: "Image de couverture manquante." });
+
+    const invalidImage = await server.app.inject({
+      method: "POST",
+      url: uploadUrl,
+      headers: { cookie: account.cookie, "content-type": "application/octet-stream" },
+      payload: Buffer.from("pas une image"),
+    });
+    expect(invalidImage.statusCode).toBe(400);
+    expect(invalidImage.json()).toEqual({
+      error: "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
+    });
+
+    const unknown = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/uploads/inconnue",
+      headers: { cookie: account.cookie },
+    });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json()).toEqual({ error: "Couverture introuvable." });
+
+    const invalidId = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/uploads/%20",
+      headers: { cookie: account.cookie },
+    });
+    expect(invalidId.statusCode).toBe(400);
+    expect(invalidId.json()).toEqual({ error: "id : Identifiant manquant." });
+  });
+
+  it("accepte une image de 1,5 Mo et refuse au-delà de 2 Mo", async () => {
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const libraryId = await defaultLibraryId(server, account.cookie);
+    const uploadUrl = `/api/libraries/${libraryId}/covers`;
+
+    const largeImage = Buffer.alloc(1_500_000, 0);
+    uploadBytes.copy(largeImage);
+    const accepted = await server.app.inject({
+      method: "POST",
+      url: uploadUrl,
+      headers: { cookie: account.cookie, "content-type": "application/octet-stream" },
+      payload: largeImage,
+    });
+    expect(accepted.statusCode).toBe(201);
+
+    const tooLarge = Buffer.alloc(2_000_001, 0);
+    uploadBytes.copy(tooLarge);
+    const rejected = await server.app.inject({
+      method: "POST",
+      url: uploadUrl,
+      headers: { cookie: account.cookie, "content-type": "application/octet-stream" },
+      payload: tooLarge,
+    });
+    expect(rejected.statusCode).toBe(413);
   });
 });

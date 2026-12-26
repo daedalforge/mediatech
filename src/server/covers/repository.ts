@@ -1,3 +1,4 @@
+import { isAllowedCoverContentType } from "../../shared/covers.js";
 import type { SqliteDatabase } from "../db/database.js";
 
 export type CoverCacheStatus = "found" | "missing";
@@ -75,5 +76,63 @@ export class SqliteCoverCacheRepository implements CoverCacheStore {
         record.source,
         record.fetchedAt,
       );
+  }
+}
+
+export interface CoverUploadRecord {
+  readonly id: string;
+  readonly libraryId: string;
+  readonly contentType: string;
+  readonly data: Buffer;
+  readonly createdAt: string;
+}
+
+export interface CoverUploadStore {
+  save(record: CoverUploadRecord): void;
+  find(id: string): CoverUploadRecord | null;
+}
+
+interface CoverUploadRow {
+  id: string;
+  library_id: string;
+  content_type: string;
+  data: Buffer;
+  created_at: string;
+}
+
+function uploadRowToRecord(row: CoverUploadRow): CoverUploadRecord {
+  if (!isAllowedCoverContentType(row.content_type)) {
+    throw new Error("Type de couverture invalide en base.");
+  }
+  return {
+    id: row.id,
+    libraryId: row.library_id,
+    contentType: row.content_type,
+    data: row.data,
+    createdAt: row.created_at,
+  };
+}
+
+export class SqliteCoverUploadRepository implements CoverUploadStore {
+  private readonly db: SqliteDatabase;
+
+  constructor(db: SqliteDatabase) {
+    this.db = db;
+  }
+
+  save(record: CoverUploadRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO cover_uploads (id, library_id, content_type, data, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(record.id, record.libraryId, record.contentType, record.data, record.createdAt);
+  }
+
+  find(id: string): CoverUploadRecord | null {
+    const row = this.db
+      .prepare("SELECT id, library_id, content_type, data, created_at FROM cover_uploads WHERE id = ?")
+      .get(id) as CoverUploadRow | undefined;
+    return row ? uploadRowToRecord(row) : null;
   }
 }

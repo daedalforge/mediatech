@@ -145,6 +145,20 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX cover_cache_fetched_at_idx ON cover_cache(fetched_at);
     `,
   },
+  {
+    version: 6,
+    name: "cover_uploads",
+    sql: `
+      CREATE TABLE cover_uploads (
+        id TEXT PRIMARY KEY NOT NULL,
+        library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        content_type TEXT NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX cover_uploads_library_id_idx ON cover_uploads(library_id);
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { normalizeTags } from "../../domain/library.js";
 import {
   BOOK_TYPE_LABELS,
@@ -10,7 +10,11 @@ import {
   type ReadingStatus,
 } from "../../domain/types.js";
 import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
-import { coverUrlForIsbn } from "../../shared/covers.js";
+import {
+  coverUrlForIsbn,
+  isAllowedCoverContentType,
+  MAX_COVER_BYTES,
+} from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
@@ -25,6 +29,7 @@ interface BookFormDialogProps {
   readonly onUpdate: (id: string, payload: UpdateBookPayload) => Promise<void>;
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
   readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
+  readonly onUploadCover: (image: File) => Promise<CoverResponse>;
 }
 
 interface LookupMessage {
@@ -41,6 +46,7 @@ export function BookFormDialog({
   onUpdate,
   onSearchMetadata,
   onRetrieveCover,
+  onUploadCover,
 }: BookFormDialogProps) {
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -58,6 +64,7 @@ export function BookFormDialog({
   const [lookupMessage, setLookupMessage] = useState<LookupMessage | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
@@ -88,6 +95,7 @@ export function BookFormDialog({
     setLookupMessage(null);
     setLookupBusy(false);
     setCoverBusy(false);
+    setUploadBusy(false);
     setPreviewFailed(false);
     setCoverNotice(null);
     lookupSeq.current += 1;
@@ -171,11 +179,45 @@ export function BookFormDialog({
       setCoverNotice({ text: "Couverture récupérée et mise en cache." });
     } catch (error) {
       setCoverNotice({
-        text: toErrorMessage(error, "Aucune couverture trouvée pour cet ISBN."),
+        text: `${toErrorMessage(error, "Aucune couverture trouvée pour cet ISBN.")} Vous pouvez téléverser une image.`,
         error: true,
       });
     } finally {
       setCoverBusy(false);
+    }
+  }
+
+  async function handleCoverFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    input.value = "";
+    if (!file || uploadBusy || submitting) return;
+    if (file.type !== "" && !isAllowedCoverContentType(file.type)) {
+      setCoverNotice({
+        text: "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
+        error: true,
+      });
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      setCoverNotice({ text: "L'image ne doit pas dépasser 2 Mo.", error: true });
+      return;
+    }
+    setUploadBusy(true);
+    setCoverNotice({ text: "Téléversement de la couverture…" });
+    try {
+      const result = await onUploadCover(file);
+      setCover(result.cover);
+      setPreviewFailed(false);
+      setPreviewVersion((current) => current + 1);
+      setCoverNotice({ text: "Couverture téléversée." });
+    } catch (error) {
+      setCoverNotice({
+        text: toErrorMessage(error, "Le téléversement de la couverture a échoué."),
+        error: true,
+      });
+    } finally {
+      setUploadBusy(false);
     }
   }
 
@@ -460,26 +502,41 @@ export function BookFormDialog({
               </p>
               <p className="field__hint" id="cover-hint">
                 {isbn.trim() === ""
-                  ? "Ajoutez un ISBN pour récupérer une couverture par ISBN."
-                  : "La couverture est récupérée par ISBN, puis mise en cache par le serveur."}
+                  ? "Ajoutez un ISBN pour récupérer une couverture, ou téléversez une image."
+                  : "Récupérez la couverture par ISBN ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
               </p>
               <div className="cover-field__actions">
                 <button
                   className="btn btn--secondary btn--small"
                   type="button"
                   onClick={() => void handleRetrieveCover()}
-                  disabled={coverBusy || submitting || isbn.trim() === ""}
+                  disabled={coverBusy || uploadBusy || submitting || isbn.trim() === ""}
                   aria-busy={coverBusy}
                   aria-describedby="cover-hint"
                 >
                   {coverBusy ? "Recherche…" : "Récupérer la couverture"}
                 </button>
+                <label
+                  className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy || submitting ? " is-disabled" : ""}`}
+                  aria-disabled={uploadBusy || coverBusy || submitting ? true : undefined}
+                >
+                  {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    aria-label="Téléverser une couverture"
+                    disabled={uploadBusy || coverBusy || submitting}
+                    aria-describedby="cover-hint"
+                    onChange={(event) => void handleCoverFileChange(event)}
+                  />
+                </label>
                 {cover !== null ? (
                   <button
                     className="btn btn--quiet btn--small"
                     type="button"
                     onClick={handleRemoveCover}
-                    disabled={coverBusy || submitting}
+                    disabled={coverBusy || uploadBusy || submitting}
                   >
                     Retirer la couverture
                   </button>

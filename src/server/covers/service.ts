@@ -1,3 +1,4 @@
+import { ALLOWED_COVER_CONTENT_TYPES, MAX_COVER_BYTES } from "../../shared/covers.js";
 import type { CoverCacheRecord, CoverCacheStore } from "./repository.js";
 
 export type CoverFetch = typeof fetch;
@@ -27,12 +28,12 @@ export class CoverServiceError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 5_000;
-const DEFAULT_MAX_BYTES = 2_000_000;
+const DEFAULT_MAX_BYTES = MAX_COVER_BYTES;
 const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_OPEN_LIBRARY_COVER_BASE_URL = "https://covers.openlibrary.org";
 const DEFAULT_GOOGLE_BOOKS_API_BASE_URL = "https://www.googleapis.com/books/v1/volumes";
 const DEFAULT_MISSING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const ALLOWED_IMAGE_TYPES = new Set<string>(ALLOWED_COVER_CONTENT_TYPES);
 const GOOGLE_IMAGE_HOSTS = ["books.google.com", "books.googleusercontent.com"];
 
 function isGoogleImageHost(hostname: string): boolean {

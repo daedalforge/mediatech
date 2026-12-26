@@ -8,8 +8,12 @@ import { openDatabase, type SqliteDatabase } from "../server/db/database.js";
 import { migrate } from "../server/db/migrations.js";
 import { SqliteLibrariesRepository } from "../server/libraries/repository.js";
 import { SqliteLocationsRepository } from "../server/locations/repository.js";
-import { SqliteCoverCacheRepository } from "../server/covers/repository.js";
+import {
+  SqliteCoverCacheRepository,
+  SqliteCoverUploadRepository,
+} from "../server/covers/repository.js";
 import { CoverService, type CoverFetch } from "../server/covers/service.js";
+import { CoverUploadService } from "../server/covers/upload.js";
 import type { MetadataProvider } from "../server/metadata/provider.js";
 import type { User } from "../domain/types.js";
 
@@ -30,6 +34,7 @@ export interface TestServer {
   readonly libraries: SqliteLibrariesRepository;
   readonly locations: SqliteLocationsRepository;
   readonly covers: CoverService;
+  readonly uploads: CoverUploadService;
   readonly books: SqliteBooksRepository;
   readonly close: () => Promise<void>;
 }
@@ -59,12 +64,14 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     now,
     ...(options.coverFetch ? { fetch: options.coverFetch } : {}),
   });
+  const uploads = new CoverUploadService(new SqliteCoverUploadRepository(db), { now, newId });
   const books = new SqliteBooksRepository(db);
   const app = buildApp({
     books,
     libraries,
     locations,
     covers,
+    uploads,
     accounts,
     metadata: options.metadata ?? { search: async () => [] },
     today,
@@ -81,6 +88,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     libraries,
     locations,
     covers,
+    uploads,
     books,
     close: async () => {
       await app.close();

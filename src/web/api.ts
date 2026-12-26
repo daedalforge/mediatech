@@ -49,6 +49,7 @@ export interface LibraryApi {
   declineInvitation(invitationId: string): Promise<void>;
   listBooks(libraryId: string): Promise<Book[]>;
   retrieveCover(isbn: string): Promise<CoverResponse>;
+  uploadCover(libraryId: string, image: Blob): Promise<CoverResponse>;
   listLocations(libraryId: string): Promise<Location[]>;
   createLocation(libraryId: string, payload: CreateLocationPayload): Promise<Location>;
   updateLocation(libraryId: string, id: string, payload: UpdateLocationPayload): Promise<Location>;
@@ -158,6 +159,12 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     retrieveCover: (isbn) =>
       request<CoverResponse>(`/api/covers/isbn/${encodeURIComponent(isbn)}/resolve`, {
         method: "POST",
+      }),
+    uploadCover: (libraryId, image) =>
+      request<CoverResponse>(libraryPath(libraryId, "/covers"), {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: image,
       }),
     listLocations: (libraryId) => request<Location[]>(libraryPath(libraryId, "/locations")),
     createLocation: (libraryId, payload) =>

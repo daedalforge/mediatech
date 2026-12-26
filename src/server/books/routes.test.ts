@@ -41,6 +41,22 @@ function bookUrl(context: TestContext, bookId?: string): string {
   return bookId ? `${base}/${bookId}` : base;
 }
 
+const UPLOAD_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+async function uploadCover(
+  context: TestContext,
+  libraryId: string,
+): Promise<string> {
+  const response = await context.server.app.inject({
+    method: "POST",
+    url: `/api/libraries/${libraryId}/covers`,
+    headers: { cookie: context.cookie, "content-type": "application/octet-stream" },
+    payload: UPLOAD_BYTES,
+  });
+  expect(response.statusCode).toBe(201);
+  return (response.json() as { cover: string }).cover;
+}
+
 describe("API /api/libraries/:libraryId/books", () => {
   it("crée un livre complet dans la bibliothèque et le renvoie", async () => {
     const context = await setup();
@@ -408,5 +424,64 @@ describe("API /api/libraries/:libraryId/books", () => {
       url: bookUrl(context),
     });
     expect(noSession.statusCode).toBe(401);
+  });
+
+  it("accepte une couverture téléversée de la même bibliothèque et refuse les autres", async () => {
+    const context = await setup();
+    const cover = await uploadCover(context, context.libraryId);
+    expect(cover).toMatch(/^\/api\/covers\/uploads\//);
+
+    const created = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Dune", cover },
+    });
+    expect(created.statusCode).toBe(201);
+    const book = created.json() as Book;
+    expect(book.cover).toBe(cover);
+
+    const otherLibrary = await createLibraryForTest(
+      context.server,
+      context.cookie,
+      "Autre bibliothèque",
+    );
+    const foreignCover = await uploadCover(context, otherLibrary.id);
+
+    const foreignCreate = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Titre", cover: foreignCover },
+    });
+    expect(foreignCreate.statusCode).toBe(400);
+    expect(foreignCreate.json()).toEqual({
+      error: "Couverture introuvable dans cette bibliothèque.",
+    });
+
+    const unknownCreate = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Titre", cover: "/api/covers/uploads/inconnue" },
+    });
+    expect(unknownCreate.statusCode).toBe(400);
+
+    const foreignPatch = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, book.id),
+      headers: { cookie: context.cookie },
+      payload: { cover: foreignCover },
+    });
+    expect(foreignPatch.statusCode).toBe(400);
+
+    const removed = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, book.id),
+      headers: { cookie: context.cookie },
+      payload: { cover: null },
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((removed.json() as Book).cover).toBeNull();
   });
 });

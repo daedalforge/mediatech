@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type RefObject } from "react";
+import { Fragment, useEffect, useState, type ChangeEvent, type RefObject } from "react";
 import {
   BOOK_TYPE_LABELS,
   READING_STATUSES,
@@ -7,6 +7,7 @@ import {
   type Rating,
   type ReadingStatus,
 } from "../../domain/types.js";
+import { isAllowedCoverContentType, MAX_COVER_BYTES } from "../../shared/covers.js";
 import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
@@ -24,6 +25,7 @@ interface BookPanelProps {
   readonly onRemove: (book: Book) => void;
   readonly onMove: (book: Book) => void;
   readonly onRetrieveCover: (book: Book) => Promise<void>;
+  readonly onUploadCover: (book: Book, image: File) => Promise<void>;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
   readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
   readonly onUpdateReview: (id: string, review: string) => Promise<Book>;
@@ -43,6 +45,7 @@ export function BookPanel({
   onRemove,
   onMove,
   onRetrieveCover,
+  onUploadCover,
   onUpdateStatus,
   onUpdateRating,
   onUpdateReview,
@@ -51,6 +54,7 @@ export function BookPanel({
   const [reviewState, setReviewState] = useState<ReviewState | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
   const [coverVersion, setCoverVersion] = useState(0);
   const [panelError, setPanelError] = useState("");
@@ -60,6 +64,7 @@ export function BookPanel({
     setReviewState(null);
     setReviewBusy(false);
     setCoverBusy(false);
+    setUploadBusy(false);
     setPanelError("");
   }, [book?.id]);
 
@@ -103,6 +108,32 @@ export function BookPanel({
       setPanelError(toErrorMessage(error, "Impossible de récupérer la couverture."));
     } finally {
       setCoverBusy(false);
+    }
+  }
+
+  async function handleCoverUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    input.value = "";
+    if (!book || !file || uploadBusy) return;
+    if (file.type !== "" && !isAllowedCoverContentType(file.type)) {
+      setPanelError("Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.");
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      setPanelError("L'image ne doit pas dépasser 2 Mo.");
+      return;
+    }
+    setPanelError("");
+    setUploadBusy(true);
+    try {
+      await onUploadCover(book, file);
+      setCoverFailed(false);
+      setCoverVersion((current) => current + 1);
+    } catch (error) {
+      setPanelError(toErrorMessage(error, "Impossible de téléverser la couverture."));
+    } finally {
+      setUploadBusy(false);
     }
   }
 
@@ -156,16 +187,45 @@ export function BookPanel({
                         className="btn btn--secondary btn--small"
                         type="button"
                         onClick={() => void handleCoverRetrieve()}
-                        disabled={coverBusy}
+                        disabled={coverBusy || uploadBusy}
                         aria-busy={coverBusy}
                       >
                         {coverBusy ? "Recherche…" : "Récupérer la couverture"}
                       </button>
                     ) : (
-                      <p className="panel__cover-hint">Ajoutez un ISBN pour la récupérer.</p>
+                      <p className="panel__cover-hint">Ajoutez un ISBN pour la récupérer automatiquement.</p>
                     )}
+                    <label
+                      className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy ? " is-disabled" : ""}`}
+                      aria-disabled={uploadBusy || coverBusy ? true : undefined}
+                    >
+                      {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
+                      <input
+                        className="sr-only"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        aria-label="Téléverser une couverture"
+                        disabled={uploadBusy || coverBusy}
+                        onChange={(event) => void handleCoverUpload(event)}
+                      />
+                    </label>
                   </div>
-                ) : null}
+                ) : (
+                  <label
+                    className={`btn btn--quiet btn--small cover-upload${uploadBusy ? " is-disabled" : ""}`}
+                    aria-disabled={uploadBusy ? true : undefined}
+                  >
+                    {uploadBusy ? "Téléversement…" : "Changer la couverture"}
+                    <input
+                      className="sr-only"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      aria-label="Changer la couverture"
+                      disabled={uploadBusy}
+                      onChange={(event) => void handleCoverUpload(event)}
+                    />
+                  </label>
+                )}
               </div>
               <div className="panel__id">
                 <h2 className="panel__title" id="panel-title" tabIndex={-1} data-autofocus>{book.title}</h2>

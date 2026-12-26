@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createBook, updateBook } from "../../domain/library.js";
 import type { Book, Library } from "../../domain/types.js";
+import { coverUploadIdFromUrl } from "../../shared/covers.js";
 import { currentAccount } from "../accounts/guard.js";
 import type { LibrariesStore } from "../libraries/repository.js";
 import type { LocationsStore } from "../locations/repository.js";
 import { validationErrorMessage } from "../validation.js";
 import type { BooksStore } from "./repository.js";
+import type { CoverUploadStore } from "../covers/repository.js";
 import {
   bookParamsSchema,
   createBookSchema,
@@ -17,6 +19,7 @@ export interface BookRoutesOptions {
   readonly books: BooksStore;
   readonly libraries: LibrariesStore;
   readonly locations: LocationsStore;
+  readonly uploads: Pick<CoverUploadStore, "find">;
   readonly today: () => string;
   readonly newId: () => string;
 }
@@ -47,6 +50,18 @@ function locationExists(
   locationId: string | null | undefined,
 ): boolean {
   return locationId === null || locationId === undefined || options.locations.findById(libraryId, locationId) !== null;
+}
+
+function coverReferenceExists(
+  options: BookRoutesOptions,
+  libraryId: string,
+  cover: string | null | undefined,
+): boolean {
+  if (cover === null || cover === undefined) return true;
+  const uploadId = coverUploadIdFromUrl(cover);
+  if (uploadId === null) return true;
+  const upload = options.uploads.find(uploadId);
+  return upload !== null && upload.libraryId === libraryId;
 }
 
 export function registerBookRoutes(app: FastifyInstance, options: BookRoutesOptions): void {
@@ -81,6 +96,9 @@ export function registerBookRoutes(app: FastifyInstance, options: BookRoutesOpti
     if (!locationExists(options, params.data.libraryId, parsed.data.locationId)) {
       return reply.code(400).send({ error: "Emplacement introuvable dans cette bibliothèque." });
     }
+    if (!coverReferenceExists(options, params.data.libraryId, parsed.data.cover)) {
+      return reply.code(400).send({ error: "Couverture introuvable dans cette bibliothèque." });
+    }
     const book = createBook(
       { ...parsed.data, id: options.newId(), libraryId: params.data.libraryId },
       options.today(),
@@ -101,6 +119,9 @@ export function registerBookRoutes(app: FastifyInstance, options: BookRoutesOpti
     if (!parsed.success) return reply.code(400).send({ error: validationErrorMessage(parsed.error) });
     if (!locationExists(options, params.data.libraryId, parsed.data.locationId)) {
       return reply.code(400).send({ error: "Emplacement introuvable dans cette bibliothèque." });
+    }
+    if (!coverReferenceExists(options, params.data.libraryId, parsed.data.cover)) {
+      return reply.code(400).send({ error: "Couverture introuvable dans cette bibliothèque." });
     }
     const updated: Book = updateBook(existing, parsed.data, options.today());
     options.books.update(updated, currentAccount(request).id);
