@@ -19,7 +19,7 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
 - **Recherche globale** : titre, auteur, ISBN, type, description et tags, avec filtres par statut ;
-- **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library avec préremplissage du formulaire (saisie manuelle possible si le service est indisponible) ;
+- **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
 - **Suppression** d'un livre.
 
 Les prêts, achats, reventes et emplacements ne font plus partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).

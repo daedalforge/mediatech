@@ -1,7 +1,7 @@
 /** Contrats JSON partagés entre l'API et l'interface. */
 import type { BookType, Rating, ReadingStatus } from "../domain/types.js";
 
-/** Livre candidat renvoyé par la recherche de métadonnées (Open Library). */
+/** Livre candidat renvoyé par la recherche de métadonnées. */
 export interface BookMetadata {
   readonly title: string;
   readonly author: string;

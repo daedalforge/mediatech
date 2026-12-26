@@ -5,6 +5,8 @@ import { todayISOInTimeZone } from "./clock.js";
 import { loadConfig, type AppConfig } from "./config.js";
 import { openDatabase, type SqliteDatabase } from "./db/database.js";
 import { migrate } from "./db/migrations.js";
+import { createBnFMetadataProvider } from "./metadata/bnf.js";
+import { createIsbnFallbackMetadataProvider } from "./metadata/fallback.js";
 import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
 
 async function main(): Promise<void> {
@@ -29,7 +31,10 @@ async function main(): Promise<void> {
 
   const app = buildApp({
     books: new SqliteBooksRepository(db),
-    metadata: createOpenLibraryMetadataProvider(),
+    metadata: createIsbnFallbackMetadataProvider({
+      primary: createOpenLibraryMetadataProvider(),
+      fallback: createBnFMetadataProvider(),
+    }),
     today: () => todayISOInTimeZone(config.timezone),
     newId: randomUUID,
     webDist: config.webDist,

@@ -57,4 +57,4 @@ Polices de la maquette actuelle : Instrument Serif et Instrument Sans. Elles son
 
 ## Suite
 
-`carnet.html` reste un artefact de conception autonome, pas le code de production. L'application réelle (React/Vite, Fastify, SQLite, recherche Open Library, tests) vit dans `src/` ; les évolutions produit (déploiement, sécurité, nouveaux fournisseurs de métadonnées) suivent le workflow du dépôt.
+`carnet.html` reste un artefact de conception autonome, pas le code de production. L'application réelle (React/Vite, Fastify, SQLite, recherche Open Library avec repli BnF pour les ISBN, tests) vit dans `src/` ; les évolutions produit (déploiement, sécurité, nouveaux fournisseurs de métadonnées) suivent le workflow du dépôt.
