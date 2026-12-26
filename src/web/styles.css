@@ -881,9 +881,9 @@ fieldset.field > legend.field__label{margin-bottom:8px}
   .workspace-page .mobile-summary .results-clear{padding:6px 0}
 
   .workspace-page .books{grid-template-columns:minmax(0,1fr);gap:10px;margin-inline:calc(var(--pad) * -1);padding:10px var(--pad) 0}
-  .workspace-page .books .book-item{display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:start;padding:10px}
-  .workspace-page .books .book-item > .cover{grid-column:1;grid-row:1 / span 2;width:64px;align-self:start}
-  .workspace-page .books .book-item > .cover .cover__mono{font-size:18px}
+  .workspace-page .books .book-item{display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;row-gap:8px;align-items:start;padding:10px}
+  .workspace-page .books .book-item > .cover{grid-column:1;grid-row:1 / span 2;width:72px;height:auto;aspect-ratio:auto;align-self:stretch}
+  .workspace-page .books .book-item > .cover .cover__mono{font-size:20px}
   .workspace-page .books .book-item > .cover .cover__mono::after{width:8px;margin-top:3px}
   .workspace-page .books .book-main{grid-column:2;grid-row:1;margin-top:0;min-width:0}
   .workspace-page .books .book-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:18px;line-height:1.12}
@@ -893,10 +893,9 @@ fieldset.field > legend.field__label{margin-bottom:8px}
   .workspace-page .books .book-tags{margin-top:5px}
   .workspace-page .books .tag{padding:2px 6px;font-size:10.5px}
   .workspace-page .books .book-card__footer{grid-column:2;grid-row:2;justify-content:flex-start;gap:8px;margin-top:0}
-  .workspace-page .books .book-card__footer .status-select, .workspace-page .books .book-card__footer .status-select::before{border-radius:999px}
-  .workspace-page .books .book-card__footer .status-select__control{height:36px;padding:0 21px 0 25px;border-radius:999px;font-size:12px}
-  .workspace-page .books .book-card__footer .status-select__status{left:8px;width:13px;height:13px}
-  .workspace-page .books .book-card__footer .status-select__chevron{right:7px;width:10px;height:10px}
+  .workspace-page .books .book-card__footer .status-select__control, .workspace-page .mobile-book-item .status-select__control{height:30px;padding:0 20px 0 23px;font-size:11.5px}
+  .workspace-page .books .book-card__footer .status-select__status, .workspace-page .mobile-book-item .status-select__status{left:7px;width:13px;height:13px}
+  .workspace-page .books .book-card__footer .status-select__chevron, .workspace-page .mobile-book-item .status-select__chevron{right:5px;width:10px;height:10px}
 
   .workspace-page .mobile-book-list{display:flex;flex-direction:column;margin-inline:calc(var(--pad) * -1);border-top:1px solid var(--line);background:var(--surface)}
   .workspace-page .mobile-book-item{display:flex;align-items:center;gap:7px;min-height:78px;padding:9px var(--pad);border-bottom:1px solid var(--line);background:var(--surface)}
@@ -911,11 +910,7 @@ fieldset.field > legend.field__label{margin-bottom:8px}
   .workspace-page .mobile-book-link__author{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .workspace-page .mobile-book-link__rating{display:inline-flex;align-items:center;flex:none;gap:2px;color:var(--brass);font-size:11.5px;line-height:1.2;font-variant-numeric:tabular-nums}
   .workspace-page .mobile-book-link__rating .icon{width:11px;height:11px;fill:currentColor;stroke-width:1.2}
-  .workspace-page .mobile-book-item .status-select{flex:none;border-radius:999px}
-  .workspace-page .mobile-book-item .status-select::before{border-radius:999px}
-  .workspace-page .mobile-book-item .status-select__control{height:36px;padding:0 21px 0 25px;border-radius:999px;font-size:12px}
-  .workspace-page .mobile-book-item .status-select__status{left:8px;width:13px;height:13px}
-  .workspace-page .mobile-book-item .status-select__chevron{right:7px;width:10px;height:10px}
+  .workspace-page .mobile-book-item .status-select{flex:none}
   .workspace-page .library-panel{padding-bottom:88px}
 
   .mobile-fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:8;display:inline-flex;align-items:center;gap:8px;height:52px;padding:0 18px 0 14px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-family:var(--sans);font-size:14px;font-weight:600;line-height:1;box-shadow:0 10px 24px rgba(17,40,31,.28)}
@@ -981,9 +976,4 @@ fieldset.field > legend.field__label{margin-bottom:8px}
   .mobile-settings__actions > .btn .icon{width:18px;height:18px;color:var(--ink-2)}
   .mobile-settings__invitations{margin-top:18px}
   .mobile-settings__invitations .invitations{margin-top:0}
-}
-
-@media (pointer:coarse) and (max-width:640px){
-  .workspace-page .books .book-card__footer .status-select__control{height:44px}
-  .workspace-page .mobile-book-item .status-select__control{height:44px}
 }

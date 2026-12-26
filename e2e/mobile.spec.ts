@@ -50,6 +50,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
     const geometry = (await page.evaluate(`(() => {
       const list = document.querySelector(".books")?.getBoundingClientRect();
       const first = document.querySelector(".book-item")?.getBoundingClientRect();
+      const card = document.querySelector(".book-item");
+      const cover = document.querySelector(".book-item > .cover");
+      const status = document.querySelector(".book-item .status-select__control");
       return {
         listTop: list?.top ?? -1,
         firstBottom: first?.bottom ?? -1,
@@ -66,6 +69,15 @@ test.describe("carnet mobile — cartes par défaut", () => {
         columns: document.querySelector(".books")
           ? getComputedStyle(document.querySelector(".books")).gridTemplateColumns.split(" ").length
           : 0,
+        coverHeight: cover?.getBoundingClientRect().height ?? -1,
+        cardContentHeight: card
+          ? card.getBoundingClientRect().height -
+            parseFloat(getComputedStyle(card).paddingTop) -
+            parseFloat(getComputedStyle(card).paddingBottom) -
+            parseFloat(getComputedStyle(card).borderTopWidth) -
+            parseFloat(getComputedStyle(card).borderBottomWidth)
+          : -1,
+        statusHeight: status?.getBoundingClientRect().height ?? -1,
       };
     })()`)) as {
       listTop: number;
@@ -81,6 +93,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
       grid: boolean;
       mobileList: boolean;
       columns: number;
+      coverHeight: number;
+      cardContentHeight: number;
+      statusHeight: number;
     };
     expect(geometry.listTop).toBeLessThanOrEqual(140);
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
@@ -94,6 +109,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
     expect(geometry.grid).toBe(true);
     expect(geometry.mobileList).toBe(false);
     expect(geometry.columns).toBe(1);
+    expect(Math.abs(geometry.coverHeight - geometry.cardContentHeight)).toBeLessThan(1.5);
+    expect(geometry.statusHeight).toBeGreaterThanOrEqual(24);
+    expect(geometry.statusHeight).toBeLessThanOrEqual(32);
 
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations).toEqual([]);
