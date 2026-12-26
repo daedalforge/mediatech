@@ -112,6 +112,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const booksRequest = useRef(0);
+  const panelTriggerRef = useRef<HTMLElement | null>(null);
 
   const notify = useCallback((message: string, error = false): void => {
     setToast({ id: Date.now(), message, error });
@@ -395,7 +396,6 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
   }, [editingLibrary, libraryForm]);
 
   const anyDialogOpen =
-    selectedBook !== null ||
     formState !== null ||
     deletingBook !== null ||
     libraryForm !== null ||
@@ -407,10 +407,16 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     locationNameForm !== null ||
     deletingLocation !== null ||
     movingBook !== null;
+  const panelOpen = selectedBook !== null;
   useEffect(() => {
-    document.documentElement.classList.toggle("has-dialog", anyDialogOpen);
-    return () => document.documentElement.classList.remove("has-dialog");
-  }, [anyDialogOpen]);
+    const root = document.documentElement;
+    root.classList.toggle("has-dialog", anyDialogOpen);
+    root.classList.toggle("has-panel", panelOpen);
+    return () => {
+      root.classList.remove("has-dialog");
+      root.classList.remove("has-panel");
+    };
+  }, [anyDialogOpen, panelOpen]);
 
   const ensureBookVisible = useCallback(
     (book: Book): void => {
@@ -607,7 +613,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
   }
 
-  async function updateFromPanel(
+  async function updateBookTracking(
     id: string,
     patch: { status?: ReadingStatus; rating?: Rating | null; review?: string },
   ): Promise<Book> {
@@ -615,6 +621,19 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     const updated = await api.updateBook(libraryId, id, patch);
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
     return updated;
+  }
+
+  async function handleStatusFromList(id: string, status: ReadingStatus): Promise<void> {
+    try {
+      await updateBookTracking(id, { status });
+    } catch (error) {
+      notify(toErrorMessage(error, "Le statut n’a pas pu être enregistré."), true);
+    }
+  }
+
+  function handleOpenPanel(bookId: string, trigger: HTMLElement): void {
+    panelTriggerRef.current = trigger;
+    setPanelBookId(bookId);
   }
 
   async function handleDeleteBook(): Promise<void> {
@@ -925,7 +944,8 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                             locationLabels={locationLabels}
                             sort={sort}
                             onSort={setSort}
-                            onOpen={setPanelBookId}
+                            onOpen={handleOpenPanel}
+                            onStatusChange={handleStatusFromList}
                           />
                         ) : (
                           <ul className="books" id="books" role="list">
@@ -938,7 +958,8 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
                                     ? null
                                     : (locationLabels.get(book.locationId) ?? null)
                                 }
-                                onOpen={setPanelBookId}
+                                onOpen={handleOpenPanel}
+                                onStatusChange={handleStatusFromList}
                               />
                             ))}
                           </ul>
@@ -1129,13 +1150,14 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         book={selectedBook}
         locationLabel={selectedLocationLabel}
         onClose={() => setPanelBookId(null)}
+        returnFocusRef={panelTriggerRef}
         onEdit={(book) => setFormState({ mode: "edit", bookId: book.id })}
         onRemove={(book) => setDeleteBookId(book.id)}
         onMove={(book) => setMovingBookId(book.id)}
         onRetrieveCover={handlePanelRetrieveCover}
-        onUpdateStatus={(id, status) => updateFromPanel(id, { status })}
-        onUpdateRating={(id, rating) => updateFromPanel(id, { rating })}
-        onUpdateReview={(id, review) => updateFromPanel(id, { review })}
+        onUpdateStatus={(id, status) => updateBookTracking(id, { status })}
+        onUpdateRating={(id, rating) => updateBookTracking(id, { rating })}
+        onUpdateReview={(id, review) => updateBookTracking(id, { review })}
       />
 
       <BookFormDialog

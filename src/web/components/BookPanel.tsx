@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type RefObject } from "react";
 import {
   BOOK_TYPE_LABELS,
   READING_STATUSES,
@@ -10,7 +10,7 @@ import {
 import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
-import { Modal } from "./Modal.js";
+import { Drawer } from "./Drawer.js";
 import { TagList } from "./TagList.js";
 
 const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
@@ -19,6 +19,7 @@ interface BookPanelProps {
   readonly book: Book | null;
   readonly locationLabel: string | null;
   readonly onClose: () => void;
+  readonly returnFocusRef: RefObject<HTMLElement | null>;
   readonly onEdit: (book: Book) => void;
   readonly onRemove: (book: Book) => void;
   readonly onMove: (book: Book) => void;
@@ -37,6 +38,7 @@ export function BookPanel({
   book,
   locationLabel,
   onClose,
+  returnFocusRef,
   onEdit,
   onRemove,
   onMove,
@@ -122,7 +124,14 @@ export function BookPanel({
   }
 
   return (
-    <Modal open={book !== null} className="panel" labelledBy="panel-title" onClose={onClose}>
+    <Drawer
+      open={book !== null}
+      className="panel"
+      labelledBy="panel-title"
+      focusKey={book?.id ?? null}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
+    >
       {book ? (
         <>
           <div className="panel__bar">
@@ -341,6 +350,6 @@ export function BookPanel({
           </div>
         </>
       ) : null}
-    </Modal>
+    </Drawer>
   );
 }

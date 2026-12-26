@@ -1,25 +1,27 @@
 import {
   BOOK_TYPE_LABELS,
-  READING_STATUS_LABELS,
   type Book,
+  type ReadingStatus,
 } from "../../domain/types.js";
-import { formatFrShortDate, statusKey } from "../format.js";
+import { formatFrShortDate } from "../format.js";
 import {
   sortHeaderAria,
   toggleHeaderSort,
   type BookSort,
   type SortHeaderKind,
 } from "../list-query.js";
-import { Icon, statusIconName } from "../icons.js";
+import { Icon } from "../icons.js";
 import { Cover } from "./Cover.js";
 import { RatingStars } from "./RatingStars.js";
+import { StatusSelect } from "./StatusSelect.js";
 
 interface BookTableProps {
   readonly books: readonly Book[];
   readonly locationLabels: ReadonlyMap<string, string>;
   readonly sort: BookSort;
   readonly onSort: (sort: BookSort) => void;
-  readonly onOpen: (id: string) => void;
+  readonly onOpen: (id: string, trigger: HTMLElement) => void;
+  readonly onStatusChange: (id: string, status: ReadingStatus) => Promise<void>;
 }
 
 interface SortHeaderProps {
@@ -53,7 +55,14 @@ function SortHeader({ kind, label, sortLabel, sort, onSort }: SortHeaderProps) {
   );
 }
 
-export function BookTable({ books, locationLabels, sort, onSort, onOpen }: BookTableProps) {
+export function BookTable({
+  books,
+  locationLabels,
+  sort,
+  onSort,
+  onOpen,
+  onStatusChange,
+}: BookTableProps) {
   return (
     <div className="book-table-wrap" role="region" aria-label="Liste des livres" tabIndex={0}>
       <table className="book-table">
@@ -78,8 +87,9 @@ export function BookTable({ books, locationLabels, sort, onSort, onOpen }: BookT
                   <button
                     className="table-book"
                     type="button"
-                    onClick={() => onOpen(book.id)}
+                    onClick={(event) => onOpen(book.id, event.currentTarget)}
                     aria-haspopup="dialog"
+                    data-drawer-trigger=""
                   >
                     <span className="sr-only">Ouvrir la fiche de </span>
                     <span className="table-book__cover">
@@ -103,10 +113,11 @@ export function BookTable({ books, locationLabels, sort, onSort, onOpen }: BookT
                   <span className="table-meta">{BOOK_TYPE_LABELS[book.type]}</span>
                 </td>
                 <td className="col-status">
-                  <span className={`status-tag status-tag--${statusKey(book.status)}`}>
-                    <Icon name={statusIconName(book.status)} />
-                    <span>{READING_STATUS_LABELS[book.status]}</span>
-                  </span>
+                  <StatusSelect
+                    title={book.title}
+                    status={book.status}
+                    onChange={(status) => onStatusChange(book.id, status)}
+                  />
                 </td>
                 <td className="col-rating">
                   <RatingStars rating={book.rating} />

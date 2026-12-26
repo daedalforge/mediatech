@@ -6,6 +6,11 @@ if (typeof HTMLDialogElement !== "undefined") {
       this.setAttribute("open", "");
     };
   }
+  if (typeof HTMLDialogElement.prototype.show !== "function") {
+    HTMLDialogElement.prototype.show = function show() {
+      this.setAttribute("open", "");
+    };
+  }
   if (typeof HTMLDialogElement.prototype.close !== "function") {
     HTMLDialogElement.prototype.close = function close(returnValue?: string) {
       this.removeAttribute("open");
