@@ -1,13 +1,20 @@
-import type { Library } from "../../domain/types.js";
+import type { LibrarySummary } from "../../shared/api.js";
 import { Icon } from "../icons.js";
 
 interface LibraryBarProps {
-  readonly libraries: readonly Library[];
-  readonly activeLibrary: Library;
+  readonly libraries: readonly LibrarySummary[];
+  readonly activeLibrary: LibrarySummary;
   readonly onSelect: (libraryId: string) => void;
   readonly onCreate: () => void;
-  readonly onRename: (library: Library) => void;
-  readonly onDelete: (library: Library) => void;
+  readonly onRename: (library: LibrarySummary) => void;
+  readonly onDelete: (library: LibrarySummary) => void;
+  readonly onShare: (library: LibrarySummary) => void;
+}
+
+function optionLabel(library: LibrarySummary): string {
+  return library.role === "member"
+    ? `${library.name} (${library.ownerName})`
+    : library.name;
 }
 
 export function LibraryBar({
@@ -17,7 +24,10 @@ export function LibraryBar({
   onCreate,
   onRename,
   onDelete,
+  onShare,
 }: LibraryBarProps) {
+  const owned = libraries.filter((library) => library.role === "owner");
+  const shared = libraries.filter((library) => library.role === "member");
   return (
     <div className="library-bar" role="group" aria-label="Mes bibliothèques">
       <div className="library-picker">
@@ -29,11 +39,24 @@ export function LibraryBar({
           value={activeLibrary.id}
           onChange={(event) => onSelect(event.target.value)}
         >
-          {libraries.map((library) => (
-            <option key={library.id} value={library.id}>
-              {library.name}
-            </option>
-          ))}
+          {owned.length > 0 ? (
+            <optgroup label="Mes bibliothèques">
+              {owned.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {optionLabel(library)}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          {shared.length > 0 ? (
+            <optgroup label="Partagées avec moi">
+              {shared.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {optionLabel(library)}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
         </select>
       </div>
       <div className="library-bar__actions">
@@ -41,22 +64,43 @@ export function LibraryBar({
           <Icon name="i-plus" />
           <span>Nouvelle bibliothèque</span>
         </button>
-        <button
-          className="btn btn--quiet btn--small"
-          type="button"
-          onClick={() => onRename(activeLibrary)}
-        >
-          <Icon name="i-pencil" />
-          <span>Renommer</span>
-        </button>
-        <button
-          className="btn btn--quiet btn--small library-bar__danger"
-          type="button"
-          onClick={() => onDelete(activeLibrary)}
-        >
-          <Icon name="i-trash" />
-          <span>Supprimer</span>
-        </button>
+        {activeLibrary.role === "owner" ? (
+          <>
+            <button
+              className="btn btn--quiet btn--small"
+              type="button"
+              onClick={() => onRename(activeLibrary)}
+            >
+              <Icon name="i-pencil" />
+              <span>Renommer</span>
+            </button>
+            <button
+              className="btn btn--quiet btn--small"
+              type="button"
+              onClick={() => onShare(activeLibrary)}
+            >
+              <Icon name="i-users" />
+              <span>Partager</span>
+            </button>
+            <button
+              className="btn btn--quiet btn--small library-bar__danger"
+              type="button"
+              onClick={() => onDelete(activeLibrary)}
+            >
+              <Icon name="i-trash" />
+              <span>Supprimer</span>
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn btn--quiet btn--small"
+            type="button"
+            onClick={() => onShare(activeLibrary)}
+          >
+            <Icon name="i-users" />
+            <span>Membres</span>
+          </button>
+        )}
       </div>
     </div>
   );

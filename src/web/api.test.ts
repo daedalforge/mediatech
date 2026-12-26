@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Book, Library, User } from "../domain/types.js";
+import type { Book, User } from "../domain/types.js";
+import type { InvitationForUser, LibraryInvitation, LibrarySummary } from "../shared/api.js";
 import { createLibraryApi, LibraryApiError, type FetchLike } from "./api.js";
 
 function responseJson(value: unknown, status = 200) {
@@ -16,11 +17,28 @@ const user: User = {
   createdAt: "2026-12-26T10:00:00.000Z",
 };
 
-const library: Library = {
+const library: LibrarySummary = {
   id: "l1",
   ownerId: "u1",
   name: "Mon carnet",
   createdAt: "2026-12-26T10:00:00.000Z",
+  role: "owner",
+  ownerName: "Albert Camus",
+};
+
+const invitation: LibraryInvitation = {
+  id: "inv-1",
+  libraryId: "l1",
+  email: "camille@exemple.fr",
+  createdAt: "2026-12-26T10:10:00.000Z",
+};
+
+const incomingInvitation: InvitationForUser = {
+  id: "inv-2",
+  libraryId: "l1",
+  libraryName: "Mon carnet",
+  ownerName: "Albert Camus",
+  createdAt: "2026-12-26T10:10:00.000Z",
 };
 
 const book: Book = {
@@ -114,6 +132,45 @@ describe("createLibraryApi — bibliothèques", () => {
     expect(calls[2]).toMatchObject({ path: "/api/libraries/l1", method: "PATCH" });
     expect(calls[2]?.body).toBe(JSON.stringify({ name: "Classiques" }));
     expect(calls[3]).toMatchObject({ path: "/api/libraries/l1", method: "DELETE" });
+  });
+});
+
+describe("createLibraryApi — partage", () => {
+  it("gère les membres, les invitations et le départ d'une bibliothèque", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.path.endsWith("/members") && call.method === "GET") {
+        return responseJson({ members: [], invitations: [] });
+      }
+      if (call.path === "/api/invitations" && call.method === "GET") {
+        return responseJson([incomingInvitation]);
+      }
+      if (call.path.endsWith("/invitations") && call.method === "POST") {
+        return responseJson(invitation, 201);
+      }
+      if (call.method === "DELETE" || call.path.endsWith("/accept") || call.path.endsWith("/decline") || call.path.endsWith("/leave")) {
+        return new Response(null, { status: 204 });
+      }
+      return responseJson({ error: "Requête inattendue." }, 404);
+    });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.listLibraryMembers("l1")).toEqual({ members: [], invitations: [] });
+    expect(await api.inviteMember("l1", { email: "camille@exemple.fr" })).toEqual(invitation);
+    await api.cancelInvitation("l1", "inv-1");
+    await api.removeMember("l1", "u2");
+    await api.leaveLibrary("l1");
+    expect(await api.listInvitations()).toEqual([incomingInvitation]);
+    await api.acceptInvitation("inv-2");
+    await api.declineInvitation("inv-2");
+
+    expect(calls[0]).toMatchObject({ path: "/api/libraries/l1/members", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/libraries/l1/invitations", method: "POST" });
+    expect(calls[1]?.body).toBe(JSON.stringify({ email: "camille@exemple.fr" }));
+    expect(calls[2]).toMatchObject({ path: "/api/libraries/l1/invitations/inv-1", method: "DELETE" });
+    expect(calls[3]).toMatchObject({ path: "/api/libraries/l1/members/u2", method: "DELETE" });
+    expect(calls[4]).toMatchObject({ path: "/api/libraries/l1/leave", method: "POST" });
+    expect(calls[5]).toMatchObject({ path: "/api/invitations", method: "GET" });
+    expect(calls[6]).toMatchObject({ path: "/api/invitations/inv-2/accept", method: "POST" });
+    expect(calls[7]).toMatchObject({ path: "/api/invitations/inv-2/decline", method: "POST" });
   });
 });
 

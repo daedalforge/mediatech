@@ -3,11 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
-import type { Book, Library, User } from "../domain/types.js";
+import type { Book, User } from "../domain/types.js";
 import type {
   BookMetadata,
   CreateBookPayload,
   CreateLibraryPayload,
+  InvitationForUser,
+  LibraryInvitation,
+  LibraryMember,
+  LibraryMembersResponse,
+  LibrarySummary,
   LoginPayload,
   RegisterPayload,
   UpdateBookPayload,
@@ -27,18 +32,68 @@ const USER: User = {
   createdAt: "2026-12-26T10:00:00.000Z",
 };
 
-const LIBRARY: Library = {
+const LIBRARY: LibrarySummary = {
   id: "l1",
   ownerId: "u1",
   name: "Mon carnet",
   createdAt: "2026-12-26T10:00:00.000Z",
+  role: "owner",
+  ownerName: "Albert Camus",
 };
 
-const BD_LIBRARY: Library = {
+const BD_LIBRARY: LibrarySummary = {
   id: "l2",
   ownerId: "u1",
   name: "BD",
   createdAt: "2026-12-26T10:01:00.000Z",
+  role: "owner",
+  ownerName: "Albert Camus",
+};
+
+const SHARED_LIBRARY: LibrarySummary = {
+  id: "l3",
+  ownerId: "u9",
+  name: "Romans de Camille",
+  createdAt: "2026-12-26T10:02:00.000Z",
+  role: "member",
+  ownerName: "Camille Claudel",
+};
+
+const OWNER_MEMBER: LibraryMember = {
+  userId: "u1",
+  displayName: "Albert Camus",
+  role: "owner",
+  joinedAt: TODAY,
+};
+
+const CAMILLE_MEMBER: LibraryMember = {
+  userId: "u2",
+  displayName: "Camille Claudel",
+  role: "member",
+  joinedAt: TODAY,
+};
+
+const PENDING_INVITATION: LibraryInvitation = {
+  id: "inv-1",
+  libraryId: "l1",
+  email: "paul@exemple.fr",
+  createdAt: TODAY,
+};
+
+const INCOMING_INVITATION: InvitationForUser = {
+  id: "inv-a",
+  libraryId: "l3",
+  libraryName: "Les classiques de Camille",
+  ownerName: "Camille Claudel",
+  createdAt: TODAY,
+};
+
+const INCOMING_POETRY_INVITATION: InvitationForUser = {
+  id: "inv-b",
+  libraryId: "l4",
+  libraryName: "Poésie",
+  ownerName: "Daniel Pennac",
+  createdAt: TODAY,
 };
 
 const DUNE = createDomainBook(
@@ -107,7 +162,10 @@ interface FakeOptions {
   readonly failFirstSession?: boolean;
   readonly failLogout?: boolean;
   readonly currentUser?: User | null;
-  readonly libraries?: readonly Library[];
+  readonly libraries?: readonly LibrarySummary[];
+  readonly members?: Readonly<Record<string, readonly LibraryMember[]>>;
+  readonly pendingInvitations?: Readonly<Record<string, readonly LibraryInvitation[]>>;
+  readonly invitations?: readonly InvitationForUser[];
 }
 
 interface Calls {
@@ -117,6 +175,13 @@ interface Calls {
   libraryCreates: CreateLibraryPayload[];
   libraryUpdates: Array<{ id: string; payload: UpdateLibraryPayload }>;
   libraryDeletes: string[];
+  memberLists: string[];
+  memberInvites: Array<{ libraryId: string; email: string }>;
+  invitationCancels: Array<{ libraryId: string; invitationId: string }>;
+  memberRemovals: Array<{ libraryId: string; userId: string }>;
+  leaves: string[];
+  invitationAccepts: string[];
+  invitationDeclines: string[];
   bookLists: string[];
   creates: Array<{ libraryId: string; payload: CreateBookPayload }>;
   updates: Array<{ libraryId: string; id: string; payload: UpdateBookPayload }>;
@@ -128,8 +193,16 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
   let books = [...initial];
   let libraries = [...(options.libraries ?? [LIBRARY])];
   let sessionUser: User | null = options.currentUser === undefined ? USER : options.currentUser;
+  let membersByLibrary: Record<string, LibraryMember[]> = Object.fromEntries(
+    Object.entries(options.members ?? {}).map(([libraryId, members]) => [libraryId, [...members]]),
+  );
+  let pendingByLibrary: Record<string, LibraryInvitation[]> = Object.fromEntries(
+    Object.entries(options.pendingInvitations ?? {}).map(([libraryId, invitations]) => [libraryId, [...invitations]]),
+  );
+  let incomingInvitations = [...(options.invitations ?? [])];
   let bookIdCounter = 0;
   let libraryIdCounter = 0;
+  let invitationCounter = 0;
   let bookListAttempts = 0;
   let libraryListAttempts = 0;
   let sessionAttempts = 0;
@@ -140,6 +213,13 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     libraryCreates: [],
     libraryUpdates: [],
     libraryDeletes: [],
+    memberLists: [],
+    memberInvites: [],
+    invitationCancels: [],
+    memberRemovals: [],
+    leaves: [],
+    invitationAccepts: [],
+    invitationDeclines: [],
     bookLists: [],
     creates: [],
     updates: [],
@@ -176,11 +256,13 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     },
     createLibrary: async (payload) => {
       calls.libraryCreates.push(payload);
-      const library: Library = {
+      const library: LibrarySummary = {
         id: `new-lib-${++libraryIdCounter}`,
-        ownerId: USER.id,
+        ownerId: sessionUser?.id ?? USER.id,
         name: payload.name.trim().replace(/\s+/g, " "),
         createdAt: TODAY,
+        role: "owner",
+        ownerName: sessionUser?.displayName ?? USER.displayName,
       };
       libraries = [...libraries, library];
       return library;
@@ -197,6 +279,93 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       calls.libraryDeletes.push(id);
       libraries = libraries.filter((library) => library.id !== id);
       books = books.filter((book) => book.libraryId !== id);
+    },
+    listLibraryMembers: async (libraryId) => {
+      calls.memberLists.push(libraryId);
+      const library = libraries.find((candidate) => candidate.id === libraryId);
+      if (!library) throw new Error("Bibliothèque introuvable.");
+      const existing = membersByLibrary[libraryId];
+      const members: LibraryMember[] =
+        existing && existing.length > 0
+          ? existing
+          : library.role === "owner"
+            ? [
+                {
+                  userId: sessionUser?.id ?? USER.id,
+                  displayName: sessionUser?.displayName ?? USER.displayName,
+                  role: "owner",
+                  joinedAt: library.createdAt,
+                },
+              ]
+            : [
+                {
+                  userId: library.ownerId,
+                  displayName: library.ownerName,
+                  role: "owner",
+                  joinedAt: library.createdAt,
+                },
+                {
+                  userId: sessionUser?.id ?? USER.id,
+                  displayName: sessionUser?.displayName ?? USER.displayName,
+                  role: "member",
+                  joinedAt: library.createdAt,
+                },
+              ];
+      membersByLibrary[libraryId] = members;
+      const response: LibraryMembersResponse = {
+        members,
+        invitations: library.role === "owner" ? pendingByLibrary[libraryId] ?? [] : [],
+      };
+      return response;
+    },
+    inviteMember: async (libraryId, payload) => {
+      calls.memberInvites.push({ libraryId, email: payload.email });
+      const invitation: LibraryInvitation = {
+        id: `invite-${++invitationCounter}`,
+        libraryId,
+        email: payload.email.trim().toLowerCase(),
+        createdAt: TODAY,
+      };
+      pendingByLibrary[libraryId] = [...(pendingByLibrary[libraryId] ?? []), invitation];
+      return invitation;
+    },
+    cancelInvitation: async (libraryId, invitationId) => {
+      calls.invitationCancels.push({ libraryId, invitationId });
+      pendingByLibrary[libraryId] = (pendingByLibrary[libraryId] ?? []).filter(
+        (invitation) => invitation.id !== invitationId,
+      );
+    },
+    removeMember: async (libraryId, userId) => {
+      calls.memberRemovals.push({ libraryId, userId });
+      membersByLibrary[libraryId] = (membersByLibrary[libraryId] ?? []).filter(
+        (member) => member.userId !== userId,
+      );
+    },
+    leaveLibrary: async (libraryId) => {
+      calls.leaves.push(libraryId);
+      libraries = libraries.filter((library) => library.id !== libraryId);
+    },
+    listInvitations: async () => [...incomingInvitations],
+    acceptInvitation: async (invitationId) => {
+      calls.invitationAccepts.push(invitationId);
+      const invitation = incomingInvitations.find((item) => item.id === invitationId);
+      if (!invitation) throw new Error("Invitation introuvable.");
+      incomingInvitations = incomingInvitations.filter((item) => item.id !== invitationId);
+      libraries = [
+        ...libraries,
+        {
+          id: invitation.libraryId,
+          ownerId: `owner-${invitation.libraryId}`,
+          name: invitation.libraryName,
+          createdAt: TODAY,
+          role: "member",
+          ownerName: invitation.ownerName,
+        },
+      ];
+    },
+    declineInvitation: async (invitationId) => {
+      calls.invitationDeclines.push(invitationId);
+      incomingInvitations = incomingInvitations.filter((item) => item.id !== invitationId);
     },
     listBooks: async (libraryId) => {
       bookListAttempts += 1;
@@ -759,5 +928,129 @@ describe("App — carnet", () => {
     expect(await screen.findByRole("heading", { name: /Aucun résultat dans/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Chercher dans tous les livres" }));
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
+  });
+});
+
+
+describe("App — partage de bibliothèque", () => {
+  it("gère les membres, les invitations en attente et l’invitation par e-mail", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE], {
+      members: { l1: [OWNER_MEMBER, CAMILLE_MEMBER] },
+      pendingInvitations: { l1: [PENDING_INVITATION] },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Partager" }));
+
+    const dialog = await screen.findByRole("dialog", { name: /Partager.*Mon carnet/ });
+    expect(await within(dialog).findByText("Camille Claudel")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Vous · Propriétaire/)).toBeInTheDocument();
+    expect(within(dialog).getByText("paul@exemple.fr")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Quitter la bibliothèque" })).not.toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Retirer Camille Claudel de la bibliothèque" }),
+    );
+    expect(within(dialog).getByText(/Retirer Camille Claudel ?/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(within(dialog).queryByText("Camille Claudel")).not.toBeInTheDocument());
+    expect(fake.calls.memberRemovals).toEqual([{ libraryId: "l1", userId: "u2" }]);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Annuler l’invitation de paul@exemple.fr" }),
+    );
+    await waitFor(() => expect(within(dialog).queryByText("paul@exemple.fr")).not.toBeInTheDocument());
+    expect(fake.calls.invitationCancels).toEqual([{ libraryId: "l1", invitationId: "inv-1" }]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Inviter" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Indiquez une adresse e-mail.");
+    const inviteInput = within(dialog).getByLabelText("Adresse e-mail");
+    await user.type(inviteInput, "  PAUL@EXEMPLE.FR ");
+    await user.click(within(dialog).getByRole("button", { name: "Inviter" }));
+    expect(await within(dialog).findByText("Invitation envoyée à paul@exemple.fr.")).toBeInTheDocument();
+    expect(within(dialog).getByText("paul@exemple.fr")).toBeInTheDocument();
+    expect(inviteInput).toHaveValue("");
+    expect(fake.calls.memberInvites).toEqual([{ libraryId: "l1", email: "paul@exemple.fr" }]);
+  });
+
+  it("affiche l’erreur d’invitation et permet de réessayer le chargement des membres", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE], {
+      members: { l1: [OWNER_MEMBER] },
+      pendingInvitations: { l1: [PENDING_INVITATION] },
+    });
+    const listMembers = fake.api.listLibraryMembers;
+    let attempts = 0;
+    fake.api.listLibraryMembers = async (libraryId) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("Serveur indisponible.");
+      return listMembers(libraryId);
+    };
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Partager" }));
+    const dialog = await screen.findByRole("dialog", { name: /Partager.*Mon carnet/ });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Serveur indisponible.");
+    await user.click(within(dialog).getByRole("button", { name: "Réessayer" }));
+    expect(await within(dialog).findByText("Vous · Propriétaire")).toBeInTheDocument();
+
+    fake.api.inviteMember = async () => {
+      throw new Error("Aucun compte n’utilise cette adresse e-mail.");
+    };
+    await user.type(within(dialog).getByLabelText("Adresse e-mail"), "inconnu@exemple.fr");
+    await user.click(within(dialog).getByRole("button", { name: "Inviter" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Aucun compte n’utilise cette adresse e-mail.",
+    );
+    expect(within(dialog).getByLabelText("Adresse e-mail")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("permet à un membre de consulter les membres puis de quitter la bibliothèque", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE], { libraries: [LIBRARY, SHARED_LIBRARY] });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l3");
+    expect(await screen.findByText("Partagée par Camille Claudel")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Membres" }));
+    const dialog = await screen.findByRole("dialog", { name: /Membres de.*Romans de Camille/ });
+    expect(await within(dialog).findByText(/Vous · Membre/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Camille Claudel")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Adresse e-mail")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Quitter la bibliothèque" }));
+    expect(within(dialog).getByText(/Quitter « Romans de Camille » ?/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Quitter" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Membres de/ })).not.toBeInTheDocument());
+    expect(await screen.findByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
+    expect(fake.calls.leaves).toEqual(["l3"]);
+    expect(screen.queryByRole("option", { name: /Romans de Camille/ })).not.toBeInTheDocument();
+  });
+
+  it("accepte une invitation reçue, refuse l’autre et ajoute la bibliothèque partagée", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE], {
+      invitations: [INCOMING_INVITATION, INCOMING_POETRY_INVITATION],
+    });
+    render(<App api={fake.api} />);
+    expect(await screen.findByRole("heading", { name: "Invitations en attente" })).toBeInTheDocument();
+    expect(screen.getAllByText(/vous invite à rejoindre la bibliothèque/)).toHaveLength(2);
+    expect(screen.getByText("Camille Claudel")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: /Accepter l’invitation à la bibliothèque.*Les classiques/ }),
+    );
+    await waitFor(() => expect(screen.queryByText("Les classiques de Camille")).not.toBeInTheDocument());
+    expect(fake.calls.invitationAccepts).toEqual(["inv-a"]);
+    expect(
+      await screen.findByRole("option", { name: "Les classiques de Camille (Camille Claudel)" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Refuser l’invitation à la bibliothèque.*Poésie/ }),
+    );
+    await waitFor(() => expect(screen.queryByText("Invitations en attente")).not.toBeInTheDocument());
+    expect(fake.calls.invitationDeclines).toEqual(["inv-b"]);
+    expect(screen.queryByRole("option", { name: /Poésie/ })).not.toBeInTheDocument();
   });
 });

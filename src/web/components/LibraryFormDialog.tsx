@@ -113,7 +113,7 @@ export function LibraryFormDialog({
             </p>
           ) : (
             <p className="field__hint" id="library-name-hint">
-              Ce nom n’est visible que par vous.
+              Ce nom est visible par les membres de la bibliothèque.
             </p>
           )}
         </div>

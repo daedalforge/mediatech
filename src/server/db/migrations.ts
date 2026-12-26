@@ -60,6 +60,51 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX books_library_id_idx ON books(library_id);
     `,
   },
+  {
+    version: 3,
+    name: "share_libraries_and_per_user_reads",
+    sql: `
+      CREATE TABLE library_members (
+        library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+        joined_at TEXT NOT NULL,
+        PRIMARY KEY (library_id, user_id)
+      );
+      CREATE INDEX library_members_user_id_idx ON library_members(user_id);
+      CREATE UNIQUE INDEX library_members_owner_idx ON library_members(library_id) WHERE role = 'owner';
+
+      INSERT INTO library_members (library_id, user_id, role, joined_at)
+        SELECT id, owner_id, 'owner', created_at FROM libraries;
+
+      CREATE TABLE library_invitations (
+        id TEXT PRIMARY KEY NOT NULL,
+        library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        invited_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX library_invitations_library_email_idx
+        ON library_invitations(library_id, email);
+      CREATE INDEX library_invitations_email_idx ON library_invitations(email);
+
+      CREATE TABLE book_reads (
+        book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('to-read', 'reading', 'read')),
+        started_on TEXT,
+        finished_on TEXT,
+        rating INTEGER CHECK (rating IS NULL OR (rating BETWEEN 1 AND 5)),
+        review TEXT,
+        PRIMARY KEY (book_id, user_id)
+      );
+      CREATE INDEX book_reads_user_id_idx ON book_reads(user_id);
+
+      INSERT INTO book_reads (book_id, user_id, status, started_on, finished_on, rating, review)
+        SELECT b.id, l.owner_id, b.status, b.started_on, b.finished_on, b.rating, b.review
+        FROM books b JOIN libraries l ON l.id = b.library_id;
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

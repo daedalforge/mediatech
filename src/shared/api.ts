@@ -1,5 +1,5 @@
 /** Contrats JSON partagés entre l'API et l'interface. */
-import type { BookType, Library, Rating, ReadingStatus, User } from "../domain/types.js";
+import type { BookType, Library, LibraryRole, Rating, ReadingStatus, User } from "../domain/types.js";
 
 /** Livre candidat renvoyé par la recherche de métadonnées. */
 export interface BookMetadata {
@@ -55,8 +55,50 @@ export interface CreateLibraryPayload {
 /** Corps accepté par `PATCH /api/libraries/:libraryId`. */
 export type UpdateLibraryPayload = CreateLibraryPayload;
 
-/** Bibliothèque renvoyée par l'API (le propriétaire est l'utilisateur connecté). */
-export type LibraryResponse = Library;
+/** Bibliothèque vue par l'utilisateur connecté, avec son rôle et le nom du propriétaire. */
+export interface LibrarySummary extends Library {
+  readonly role: LibraryRole;
+  readonly ownerName: string;
+}
+
+/** Membre d'une bibliothèque. */
+export interface LibraryMember {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly role: LibraryRole;
+  readonly joinedAt: string;
+}
+
+/** Invitation en attente, vue par le propriétaire de la bibliothèque. */
+export interface LibraryInvitation {
+  readonly id: string;
+  readonly libraryId: string;
+  readonly email: string;
+  readonly createdAt: string;
+}
+
+/** Invitation en attente, vue par la personne invitée. */
+export interface InvitationForUser {
+  readonly id: string;
+  readonly libraryId: string;
+  readonly libraryName: string;
+  readonly ownerName: string;
+  readonly createdAt: string;
+}
+
+/** Réponse de `GET /api/libraries/:libraryId/members`. */
+export interface LibraryMembersResponse {
+  readonly members: readonly LibraryMember[];
+  readonly invitations: readonly LibraryInvitation[];
+}
+
+/** Corps accepté par `POST /api/libraries/:libraryId/invitations`. */
+export interface InviteMemberPayload {
+  readonly email: string;
+}
+
+/** Bibliothèque renvoyée par l'API. */
+export type LibraryResponse = LibrarySummary;
 
 /** Forme unique des erreurs API. */
 export interface ApiError {

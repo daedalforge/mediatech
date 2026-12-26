@@ -62,6 +62,11 @@ describe("AccountsService.register", () => {
       .all() as Array<{ owner_id: string; name: string }>;
     expect(libraries).toEqual([{ owner_id: "id-1", name: "Mon carnet" }]);
 
+    const memberships = db
+      .prepare("SELECT library_id, user_id, role FROM library_members")
+      .all() as Array<{ library_id: string; user_id: string; role: string }>;
+    expect(memberships).toEqual([{ library_id: "id-2", user_id: "id-1", role: "owner" }]);
+
     const sessions = db.prepare("SELECT token_hash, user_id, expires_at FROM sessions").all() as Array<{
       token_hash: string;
       user_id: string;
@@ -77,6 +82,18 @@ describe("AccountsService.register", () => {
     expect(service.authenticate(result.token)).toEqual(result.user);
   });
 
+  it("retrouve un compte par son email sans exposer son mot de passe", async () => {
+    const { service } = setup();
+    await service.register({ displayName: "Albert", email: "albert@exemple.fr", password: "mot-de-passe" });
+    expect(service.findUserByEmail("  ALBERT@EXEMPLE.FR ")).toEqual({
+      id: "id-1",
+      displayName: "Albert",
+      email: "albert@exemple.fr",
+      createdAt: "2026-01-01T10:00:00.000Z",
+    });
+    expect(service.findUserByEmail("inconnu@exemple.fr")).toBeNull();
+  });
+
   it("refuse un email déjà utilisé, sans tenir compte de la casse", async () => {
     const { service } = setup();
     await service.register({ displayName: "Premier", email: "a@exemple.fr", password: "mot-de-passe" });
@@ -88,7 +105,7 @@ describe("AccountsService.register", () => {
   it("rattache les livres orphelins au premier compte, puis plus jamais", async () => {
     const { db, service } = setup();
     db.prepare(
-      "INSERT INTO books (id, title, type, status, tags, added_on) VALUES ('legacy', 'Livre existant', 'novel', 'to-read', '[]', '2025-01-01')",
+      "INSERT INTO books (id, title, type, status, rating, review, tags, added_on) VALUES ('legacy', 'Livre existant', 'novel', 'read', 4, 'Ancien avis', '[]', '2025-01-01')",
     ).run();
 
     await service.register({ displayName: "Premier", email: "premier@exemple.fr", password: "mot-de-passe" });
@@ -99,6 +116,11 @@ describe("AccountsService.register", () => {
       library_id: string;
     };
     expect(claimed.library_id).toBe(firstLibrary.id);
+    expect(
+      db
+        .prepare("SELECT user_id, status, rating, review FROM book_reads WHERE book_id = 'legacy'")
+        .get(),
+    ).toEqual({ user_id: "id-1", status: "read", rating: 4, review: "Ancien avis" });
 
     db.prepare("UPDATE books SET library_id = NULL").run();
     await service.register({ displayName: "Second", email: "second@exemple.fr", password: "mot-de-passe" });

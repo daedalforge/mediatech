@@ -104,6 +104,18 @@ export class AccountsService {
     );
   }
 
+  /** Recherche un compte pour une invitation, sans exposer son empreinte de mot de passe. */
+  findUserByEmail(email: string): User | null {
+    const record = this.repository.findUserByEmail(normalizeEmail(email));
+    if (!record) return null;
+    return {
+      id: record.id,
+      email: record.email,
+      displayName: record.displayName,
+      createdAt: record.createdAt,
+    };
+  }
+
   logout(token: string): void {
     this.repository.deleteSessionByTokenHash(hashSessionToken(token));
   }

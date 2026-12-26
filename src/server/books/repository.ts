@@ -3,10 +3,10 @@ import type { Book, Rating } from "../../domain/types.js";
 import type { SqliteDatabase } from "../db/database.js";
 
 export interface BooksStore {
-  list(libraryId: string): Book[];
-  findById(libraryId: string, id: string): Book | null;
-  insert(book: Book): void;
-  update(book: Book): void;
+  list(libraryId: string, userId: string): Book[];
+  findById(libraryId: string, id: string, userId: string): Book | null;
+  insert(book: Book, userId: string): void;
+  update(book: Book, userId: string): void;
   delete(libraryId: string, id: string): boolean;
 }
 
@@ -28,7 +28,9 @@ interface BookRow {
   finished_on: string | null;
 }
 
-const COLUMNS = "id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, added_on, started_on, finished_on";
+const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.type, b.description, b.tags, b.cover, b.added_on";
+const READ_COLUMNS = "COALESCE(br.status, 'to-read') AS status, br.rating AS rating, br.review AS review, br.started_on AS started_on, br.finished_on AS finished_on";
+const SELECT_COLUMNS = `${BOOK_COLUMNS}, ${READ_COLUMNS}`;
 
 function parseTags(raw: string): string[] {
   let parsed: unknown;
@@ -78,65 +80,102 @@ export class SqliteBooksRepository implements BooksStore {
     this.db = db;
   }
 
-  list(libraryId: string): Book[] {
+  list(libraryId: string, userId: string): Book[] {
     const rows = this.db
-      .prepare(`SELECT ${COLUMNS} FROM books WHERE library_id = ? ORDER BY rowid DESC`)
-      .all(libraryId) as BookRow[];
+      .prepare(
+        `SELECT ${SELECT_COLUMNS}
+         FROM books b
+         LEFT JOIN book_reads br ON br.book_id = b.id AND br.user_id = ?
+         WHERE b.library_id = ?
+         ORDER BY b.rowid DESC`,
+      )
+      .all(userId, libraryId) as BookRow[];
     return rows.map(rowToBook);
   }
 
-  findById(libraryId: string, id: string): Book | null {
+  findById(libraryId: string, id: string, userId: string): Book | null {
     const row = this.db
-      .prepare(`SELECT ${COLUMNS} FROM books WHERE id = ? AND library_id = ?`)
-      .get(id, libraryId) as BookRow | undefined;
+      .prepare(
+        `SELECT ${SELECT_COLUMNS}
+         FROM books b
+         LEFT JOIN book_reads br ON br.book_id = b.id AND br.user_id = ?
+         WHERE b.id = ? AND b.library_id = ?`,
+      )
+      .get(userId, id, libraryId) as BookRow | undefined;
     return row ? rowToBook(row) : null;
   }
 
-  insert(book: Book): void {
-    this.db
-      .prepare(
-        "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        book.id,
-        book.libraryId,
-        book.title,
-        book.author,
-        book.isbn,
-        book.type,
-        book.status,
-        book.rating,
-        book.review,
-        book.description,
-        JSON.stringify(book.tags),
-        book.cover,
-        book.addedOn,
-        book.startedOn,
-        book.finishedOn,
-      );
+  insert(book: Book, userId: string): void {
+    const run = this.db.transaction((value: Book, readerId: string): void => {
+      this.db
+        .prepare(
+          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(
+          value.id,
+          value.libraryId,
+          value.title,
+          value.author,
+          value.isbn,
+          value.type,
+          value.status,
+          value.rating,
+          value.review,
+          value.description,
+          JSON.stringify(value.tags),
+          value.cover,
+          value.addedOn,
+          value.startedOn,
+          value.finishedOn,
+        );
+      this.upsertRead(value, readerId);
+    });
+    run(book, userId);
   }
 
-  update(book: Book): void {
+  update(book: Book, userId: string): void {
+    const run = this.db.transaction((value: Book, readerId: string): void => {
+      this.db
+        .prepare(
+          "UPDATE books SET title = ?, author = ?, isbn = ?, type = ?, description = ?, tags = ?, cover = ?, added_on = ? WHERE id = ? AND library_id = ?",
+        )
+        .run(
+          value.title,
+          value.author,
+          value.isbn,
+          value.type,
+          value.description,
+          JSON.stringify(value.tags),
+          value.cover,
+          value.addedOn,
+          value.id,
+          value.libraryId,
+        );
+      this.upsertRead(value, readerId);
+    });
+    run(book, userId);
+  }
+
+  private upsertRead(book: Book, userId: string): void {
     this.db
       .prepare(
-        "UPDATE books SET title = ?, author = ?, isbn = ?, type = ?, status = ?, rating = ?, review = ?, description = ?, tags = ?, cover = ?, added_on = ?, started_on = ?, finished_on = ? WHERE id = ? AND library_id = ?",
+        `INSERT INTO book_reads (book_id, user_id, status, started_on, finished_on, rating, review)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(book_id, user_id) DO UPDATE SET
+           status = excluded.status,
+           started_on = excluded.started_on,
+           finished_on = excluded.finished_on,
+           rating = excluded.rating,
+           review = excluded.review`,
       )
       .run(
-        book.title,
-        book.author,
-        book.isbn,
-        book.type,
+        book.id,
+        userId,
         book.status,
-        book.rating,
-        book.review,
-        book.description,
-        JSON.stringify(book.tags),
-        book.cover,
-        book.addedOn,
         book.startedOn,
         book.finishedOn,
-        book.id,
-        book.libraryId,
+        book.rating,
+        book.review,
       );
   }
 

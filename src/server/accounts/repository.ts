@@ -21,7 +21,7 @@ export interface AuthRepository {
   findUserByEmail(email: string): UserRecord | null;
   findUserById(id: string): UserRecord | null;
   countUsers(): number;
-  /** Crée le compte et sa bibliothèque par défaut ; repris les livres orphelins pour le premier compte. */
+  /** Crée le compte, sa bibliothèque par défaut et son appartenance ; reprend les livres orphelins pour le premier compte. */
   createAccount(input: CreateAccountInput): number;
   insertSession(session: SessionRecord): void;
   findUserBySessionTokenHash(tokenHash: string, nowISO: string): User | null;
@@ -107,8 +107,16 @@ export class SqliteAuthRepository implements AuthRepository {
     const insertLibrary = this.db.prepare(
       "INSERT INTO libraries (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)",
     );
+    const insertOwnerMembership = this.db.prepare(
+      "INSERT INTO library_members (library_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
+    );
     const claimOrphanBooks = this.db.prepare(
       "UPDATE books SET library_id = ? WHERE library_id IS NULL",
+    );
+    const insertOwnerReads = this.db.prepare(
+      `INSERT OR IGNORE INTO book_reads (book_id, user_id, status, started_on, finished_on, rating, review)
+       SELECT id, ?, status, started_on, finished_on, rating, review
+       FROM books WHERE library_id = ?`,
     );
     const run = this.db.transaction((account: CreateAccountInput): number => {
       const userCount = this.countUsers();
@@ -125,8 +133,15 @@ export class SqliteAuthRepository implements AuthRepository {
         account.library.name,
         account.library.createdAt,
       );
+      insertOwnerMembership.run(
+        account.library.id,
+        account.user.id,
+        account.library.createdAt,
+      );
       if (userCount > 0) return 0;
-      return claimOrphanBooks.run(account.library.id).changes;
+      const claimed = claimOrphanBooks.run(account.library.id).changes;
+      insertOwnerReads.run(account.user.id, account.library.id);
+      return claimed;
     });
     try {
       return run(input);

@@ -1,4 +1,4 @@
-import type { Library, User } from "./types.js";
+import type { Library, LibraryRole, User } from "./types.js";
 
 export const DEFAULT_LIBRARY_NAME = "Mon carnet";
 export const MIN_PASSWORD_LENGTH = 8;
@@ -30,9 +30,9 @@ export function sameLibraryName(first: string, second: string): boolean {
   );
 }
 
-/** Seul le propriétaire d'une bibliothèque peut la voir et la gérer. */
-export function canAccessLibrary(userId: string, library: Library): boolean {
-  return library.ownerId === userId;
+/** Seul le propriétaire peut renommer, supprimer ou gérer les membres d'une bibliothèque. */
+export function canManageLibrary(role: LibraryRole): boolean {
+  return role === "owner";
 }
 
 export interface NewUser {

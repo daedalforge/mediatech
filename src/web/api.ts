@@ -1,9 +1,14 @@
-import type { Book, Library, User } from "../domain/types.js";
+import type { Book, User } from "../domain/types.js";
 import type {
   AuthResponse,
   BookMetadata,
   CreateBookPayload,
   CreateLibraryPayload,
+  InvitationForUser,
+  InviteMemberPayload,
+  LibraryInvitation,
+  LibraryMembersResponse,
+  LibrarySummary,
   LoginPayload,
   RegisterPayload,
   UpdateBookPayload,
@@ -27,10 +32,18 @@ export interface LibraryApi {
   register(payload: RegisterPayload): Promise<User>;
   login(payload: LoginPayload): Promise<User>;
   logout(): Promise<void>;
-  listLibraries(): Promise<Library[]>;
-  createLibrary(payload: CreateLibraryPayload): Promise<Library>;
-  updateLibrary(id: string, payload: UpdateLibraryPayload): Promise<Library>;
+  listLibraries(): Promise<LibrarySummary[]>;
+  createLibrary(payload: CreateLibraryPayload): Promise<LibrarySummary>;
+  updateLibrary(id: string, payload: UpdateLibraryPayload): Promise<LibrarySummary>;
   deleteLibrary(id: string): Promise<void>;
+  listLibraryMembers(libraryId: string): Promise<LibraryMembersResponse>;
+  inviteMember(libraryId: string, payload: InviteMemberPayload): Promise<LibraryInvitation>;
+  cancelInvitation(libraryId: string, invitationId: string): Promise<void>;
+  removeMember(libraryId: string, userId: string): Promise<void>;
+  leaveLibrary(libraryId: string): Promise<void>;
+  listInvitations(): Promise<InvitationForUser[]>;
+  acceptInvitation(invitationId: string): Promise<void>;
+  declineInvitation(invitationId: string): Promise<void>;
   listBooks(libraryId: string): Promise<Book[]>;
   createBook(libraryId: string, payload: CreateBookPayload): Promise<Book>;
   updateBook(libraryId: string, id: string, payload: UpdateBookPayload): Promise<Book>;
@@ -107,12 +120,32 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     register: (payload) => authenticate("/api/auth/register", payload),
     login: (payload) => authenticate("/api/auth/login", payload),
     logout: () => requestVoid("/api/auth/logout", { method: "POST" }),
-    listLibraries: () => request<Library[]>("/api/libraries"),
+    listLibraries: () => request<LibrarySummary[]>("/api/libraries"),
     createLibrary: (payload) =>
-      request<Library>("/api/libraries", jsonRequest("POST", payload)),
+      request<LibrarySummary>("/api/libraries", jsonRequest("POST", payload)),
     updateLibrary: (id, payload) =>
-      request<Library>(libraryPath(id), jsonRequest("PATCH", payload)),
+      request<LibrarySummary>(libraryPath(id), jsonRequest("PATCH", payload)),
     deleteLibrary: (id) => requestVoid(libraryPath(id), { method: "DELETE" }),
+    listLibraryMembers: (libraryId) =>
+      request<LibraryMembersResponse>(libraryPath(libraryId, "/members")),
+    inviteMember: (libraryId, payload) =>
+      request<LibraryInvitation>(libraryPath(libraryId, "/invitations"), jsonRequest("POST", payload)),
+    cancelInvitation: (libraryId, invitationId) =>
+      requestVoid(
+        libraryPath(libraryId, `/invitations/${encodeURIComponent(invitationId)}`),
+        { method: "DELETE" },
+      ),
+    removeMember: (libraryId, userId) =>
+      requestVoid(libraryPath(libraryId, `/members/${encodeURIComponent(userId)}`), {
+        method: "DELETE",
+      }),
+    leaveLibrary: (libraryId) =>
+      requestVoid(libraryPath(libraryId, "/leave"), { method: "POST" }),
+    listInvitations: () => request<InvitationForUser[]>("/api/invitations"),
+    acceptInvitation: (invitationId) =>
+      requestVoid(`/api/invitations/${encodeURIComponent(invitationId)}/accept`, { method: "POST" }),
+    declineInvitation: (invitationId) =>
+      requestVoid(`/api/invitations/${encodeURIComponent(invitationId)}/decline`, { method: "POST" }),
     listBooks: (libraryId) => request<Book[]>(libraryPath(libraryId, "/books")),
     createBook: (libraryId, payload) =>
       request<Book>(libraryPath(libraryId, "/books"), jsonRequest("POST", payload)),

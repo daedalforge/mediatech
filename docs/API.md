@@ -11,7 +11,7 @@ L'application utilise des comptes locaux (email + mot de passe). Toute route API
 - seul le hash SHA-256 du jeton de session est stocké en base ;
 - les routes publiques sont `/api/health`, `/api/auth/register`, `/api/auth/login` et `/api/auth/logout` ;
 - toute autre route `/api/*` sans session valide répond `401 { "error": "Authentification requise." }` ;
-- un compte ne voit que ses propres bibliothèques et les livres qu'elles contiennent. Toute ressource appartenant à un autre utilisateur répond `404`, sans révéler son existence.
+- un compte n'accède qu'aux bibliothèques dont il est propriétaire ou membre, et aux livres qu'elles contiennent. Une ressource sans accès répond `404`, sans révéler son existence ; une action réservée au propriétaire depuis une bibliothèque partagée répond `403`.
 
 ### Protection externe optionnelle (Basic Auth)
 
@@ -21,7 +21,7 @@ Une requête bloquée par Basic Auth reçoit `401` avec `WWW-Authenticate` et `{
 
 ## Format des erreurs
 
-Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `404` (bibliothèque, livre ou route introuvable), `409` (email ou nom de bibliothèque déjà utilisé), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
+Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, livre, membre, invitation ou route introuvable), `409` (email, nom de bibliothèque, membre ou invitation déjà présent), `500` (erreur interne masquée), `502` (fournisseur de métadonnées indisponible).
 
 ## Comptes
 
@@ -49,36 +49,84 @@ Le corps des `POST`/`PATCH` est strict : un champ inconnu est refusé (`400`). L
 
 ## Bibliothèques
 
+Une bibliothèque a un propriétaire et des membres invités. Chaque réponse contient le rôle de l'utilisateur connecté et le nom du propriétaire.
+
 ```json
 {
   "id": "uuid",
   "ownerId": "uuid-utilisateur",
   "name": "Mes classiques",
-  "createdAt": "2026-12-26T10:05:00.000Z"
+  "createdAt": "2026-12-26T10:05:00.000Z",
+  "role": "owner",
+  "ownerName": "Albert Camus"
 }
 ```
 
+`role` vaut `owner` ou `member`. La liste renvoie d'abord les bibliothèques dont l'utilisateur est propriétaire, puis celles partagées avec lui, par date de création.
+
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/libraries` | Liste les bibliothèques de l'utilisateur connecté, de la plus ancienne à la plus récente. |
-| `GET` | `/api/libraries/:libraryId` | Détail d'une bibliothèque possédée. |
-| `POST` | `/api/libraries` | Crée une bibliothèque. Corps : `{ "name": "..." }`. Réponse `201`. `409` si le nom existe déjà pour cet utilisateur (casse et espaces ignorés). |
-| `PATCH` | `/api/libraries/:libraryId` | Renomme une bibliothèque possédée. Corps : `{ "name": "..." }`. Réponse `200`. |
-| `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque possédée et tous ses livres. Réponse `204`. |
+| `GET` | `/api/libraries` | Liste les bibliothèques possédées et partagées avec l'utilisateur. |
+| `GET` | `/api/libraries/:libraryId` | Détail d'une bibliothèque accessible. |
+| `POST` | `/api/libraries` | Crée une bibliothèque dont l'utilisateur est propriétaire. Corps : `{ "name": "..." }`. Réponse `201`. `409` si le nom existe déjà pour cet utilisateur (casse et espaces ignorés). |
+| `PATCH` | `/api/libraries/:libraryId` | Renomme une bibliothèque. Réservé au propriétaire. Corps : `{ "name": "..." }`. Réponse `200` ; `403` pour un membre. |
+| `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque, ses livres, ses invitations et les suivis de ses membres. Réservé au propriétaire. Réponse `204`. |
+| `GET` | `/api/libraries/:libraryId/members` | Liste les membres. Le propriétaire reçoit aussi les invitations en attente ; un membre reçoit une liste d'invitations vide. |
+| `DELETE` | `/api/libraries/:libraryId/members/:userId` | Retire un membre (jamais le propriétaire) et supprime son suivi de lecture dans cette bibliothèque. Réservé au propriétaire. Réponse `204`. |
+| `POST` | `/api/libraries/:libraryId/leave` | Permet à un membre de quitter la bibliothèque ; supprime son suivi. `403` pour le propriétaire, `404` hors de la bibliothèque. Réponse `204`. |
 
-Le nom est obligatoire, nettoyé (NFC, espaces réduits) et limité à 80 caractères. Une ressource d'un autre utilisateur répond `404` (`Bibliothèque introuvable : <id>.`).
+Le nom est obligatoire, nettoyé (NFC, espaces réduits) et limité à 80 caractères. Deux bibliothèques d'un même propriétaire ne peuvent pas porter le même nom ; un membre peut voir une bibliothèque partagée portant le même nom qu'une des siennes. Une bibliothèque sans accès répond `404` (`Bibliothèque introuvable : <id>.`), et une action de gestion par un membre répond `403` (`Action réservée au propriétaire.`).
+
+### Membres
+
+```json
+{
+  "members": [
+    {
+      "userId": "uuid-utilisateur",
+      "displayName": "Albert Camus",
+      "role": "owner",
+      "joinedAt": "2026-12-26T10:05:00.000Z"
+    }
+  ],
+  "invitations": [
+    {
+      "id": "uuid-invitation",
+      "libraryId": "uuid-bibliotheque",
+      "email": "camille@exemple.fr",
+      "createdAt": "2026-12-26T10:10:00.000Z"
+    }
+  ]
+}
+```
+
+### Invitations
+
+Le propriétaire invite l'adresse d'un compte local existant ; aucun e-mail n'est envoyé. L'invitation apparaît dans le carnet de la personne invitée et ne donne aucun accès avant acceptation.
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| `POST` | `/api/libraries/:libraryId/invitations` | Invite un compte. Corps : `{ "email": "..." }`. Réponse `201` avec l'invitation. `404` si aucun compte n'utilise cette adresse, `409` si la personne est déjà membre ou déjà invitée, `403` pour un membre. |
+| `DELETE` | `/api/libraries/:libraryId/invitations/:invitationId` | Annule une invitation en attente. Réservé au propriétaire. Réponse `204`. |
+| `GET` | `/api/invitations` | Liste les invitations en attente pour l'adresse du compte connecté. |
+| `POST` | `/api/invitations/:invitationId/accept` | Accepte une invitation et ajoute le compte comme membre. Réponse `204`. |
+| `POST` | `/api/invitations/:invitationId/decline` | Refuse et supprime une invitation. Réponse `204`. |
+
+Une invitation n'est visible et acceptable que par le compte dont l'adresse correspond. Toute autre tentative répond `404` (`Invitation introuvable : <id>.`). Il n'existe ni expiration automatique, ni lien partageable, ni rôle lecture seule.
 
 ## Livres
 
-Un livre appartient à une seule bibliothèque. Toutes les routes livres sont donc préfixées par la bibliothèque possédée.
+Un livre appartient à une seule bibliothèque. Toutes les routes livres sont préfixées par cette bibliothèque, accessible à l'utilisateur (propriétaire ou membre).
+
+Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, date d'ajout) sont communes à tous les membres. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/libraries/:libraryId/books` | Liste les livres de la bibliothèque, du plus récent au plus ancien. |
+| `GET` | `/api/libraries/:libraryId/books` | Liste les livres de la bibliothèque, du plus récent au plus ancien, avec le suivi du membre connecté. |
 | `GET` | `/api/libraries/:libraryId/books/:id` | Détail d'un livre de la bibliothèque. |
-| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover` facultatifs. Réponse `201`. |
-| `PATCH` | `/api/libraries/:libraryId/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut appliquent les règles de dates du domaine. |
-| `DELETE` | `/api/libraries/:libraryId/books/:id` | Supprime un livre. Réponse `204`. |
+| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover` facultatifs. Le créateur obtient son propre suivi ; les autres membres le voient en `to-read`. Réponse `201`. |
+| `PATCH` | `/api/libraries/:libraryId/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut, note, avis et dates n'affectent que le suivi du membre connecté ; les champs bibliographiques sont communs. Les changements de statut appliquent les règles de dates du domaine. |
+| `DELETE` | `/api/libraries/:libraryId/books/:id` | Supprime un livre, ses suivis et son accès pour tous les membres. Réponse `204`. |
 
 ```json
 {
@@ -105,7 +153,8 @@ Un livre appartient à une seule bibliothèque. Toutes les routes livres sont do
 - `rating` : entier 1 à 5 ou `null`.
 - Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`) sont normalisés par le domaine ou le schéma.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
-- Une bibliothèque ou un livre d'un autre utilisateur répond `404` ; un livre demandé dans une autre bibliothèque du même utilisateur répond également `404`.
+- Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
+- Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
 
 ## Recherche de métadonnées
 
@@ -125,3 +174,11 @@ Un livre appartient à une seule bibliothèque. Toutes les routes livres sont do
 SQLite (`src/server/db/`) avec migrations additives appliquées au démarrage. Le fichier est configurable via `DATABASE_PATH` et doit vivre sur un volume persistant en production.
 
 La migration `v2` ajoute les tables `users`, `sessions` et `libraries`, puis la colonne `books.library_id` (nullable pour les livres existants). Lors de la création du premier compte sur une base existante, les livres sans bibliothèque sont rattachés à sa bibliothèque par défaut « Mon carnet ». Les comptes suivants ne reprennent aucun livre orphelin.
+
+La migration `v3` ajoute le partage et le suivi par membre :
+
+- `library_members` : appartenance d'un compte à une bibliothèque (`owner` ou `member`) ; chaque bibliothèque existante reçoit une appartenance de son propriétaire ;
+- `library_invitations` : invitations en attente, uniques par bibliothèque et adresse e-mail ;
+- `book_reads` : statut, dates, note et avis d'un membre pour un livre, avec clé primaire `(book_id, user_id)` ; les valeurs existantes des livres sont recopiées pour le propriétaire de leur bibliothèque.
+
+Les colonnes historiques de suivi de `books` sont conservées pour la compatibilité mais ne servent plus de source de vérité au profit de `book_reads`. La migration reste additive et n'efface aucune donnée.
