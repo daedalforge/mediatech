@@ -511,6 +511,44 @@ test.describe("carnet authentifié", () => {
     );
   });
 
+  test("téléverse une couverture quand la récupération par ISBN est indisponible", async ({ page, request }) => {
+    await seedBook(request, {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070360420",
+    });
+    const image = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.route("**/api/covers/isbn/**", async (route) => {
+      await route.fulfill({
+        status: 502,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Le service de couvertures est indisponible." }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const panel = page.getByRole("dialog", { name: "La Peste" });
+    await expect(panel.getByText("Couverture manquante")).toBeVisible();
+    await panel.getByRole("button", { name: "Récupérer la couverture" }).click();
+    await expect(panel.getByRole("alert")).toContainText("Le service de couvertures est indisponible.");
+    await panel.getByLabel("Téléverser une couverture").setInputFiles({
+      name: "couverture.png",
+      mimeType: "image/png",
+      buffer: image,
+    });
+    await expect(panel.getByText("Couverture manquante")).toHaveCount(0);
+    await expect(panel.locator("img.cover__img")).toHaveAttribute("src", /\/api\/covers\/uploads\//);
+    await page.reload();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const reloaded = page.getByRole("dialog", { name: "La Peste" });
+    await expect(reloaded.locator("img.cover__img")).toHaveAttribute("src", /\/api\/covers\/uploads\//);
+  });
+
   test("accessibilité automatisée de l'accueil et du formulaire d'ajout", async ({ page, request }) => {
     await seedBook(request, {
       title: "Dune",

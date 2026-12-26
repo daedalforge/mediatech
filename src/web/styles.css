@@ -634,6 +634,10 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .cover-field__actions .btn{padding-inline:11px;white-space:normal;text-align:center;line-height:1.3}
 .cover-field__message{margin-top:8px;font-size:12.5px;line-height:1.45;color:var(--st-read-fg);overflow-wrap:anywhere}
 .cover-field__message.is-error{color:var(--danger)}
+.cover-upload{position:relative;cursor:pointer}
+.cover-upload:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.cover-upload.is-disabled{opacity:.55;cursor:not-allowed}
+.panel__cover .cover-upload{width:100%;min-height:34px;padding:6px 8px;font-size:11.5px;line-height:1.3;white-space:normal;text-align:center}
 .panel__cover{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;width:100%}
 .panel__cover-missing{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%}
 .panel__cover-missing p{margin:0;font-size:11.5px;line-height:1.4;color:var(--ink-3)}

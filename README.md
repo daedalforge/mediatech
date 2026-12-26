@@ -24,11 +24,11 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Liste façon Rayonnage** : rail de filtres persistant (statut, type, tags, note), tri (ajout, lecture récente, titre, auteur, type, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
 - **Fiche non bloquante** : sur desktop, cliquer sur un autre livre bascule la fiche sans la fermer ; un clic en dehors, Échap ou le bouton « Fermer la fiche » la referme ; plein écran sur mobile ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
-- **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books ; téléchargement, validation et cache serveur dans SQLite ; action « Récupérer la couverture » dans le formulaire et la fiche ; couverture de repli si aucune image n’est disponible ;
+- **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books ; téléchargement, validation et cache serveur dans SQLite ; téléversement manuel d’une image (JPEG, PNG, WebP ou GIF, 2 Mo maximum) comme repli dans le formulaire et la fiche, y compris sans ISBN ; couverture de repli si aucune image n’est disponible ;
 - **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes, téléversement manuel de couverture et rôles administrateur ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes et rôles administrateur ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
@@ -45,7 +45,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Comptes locaux, bibliothèques personnelles et isolation des données entre utilisateurs
 - [x] Partage de bibliothèques : membres, invitations par e-mail et suivi de lecture personnel par membre
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
-- [x] Couvertures fiables : récupération par ISBN, cache serveur et action de rattrapage
+- [x] Couvertures fiables : récupération par ISBN, cache serveur, action de rattrapage et téléversement manuel de secours
 - [x] Liste façon Rayonnage : filtres par facettes, tri, vues grille/liste et préférences locales
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
 - [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique

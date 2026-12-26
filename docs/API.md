@@ -21,7 +21,7 @@ Une requête bloquée par Basic Auth reçoit `401` avec `WWW-Authenticate` et `{
 
 ## Format des erreurs
 
-Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, emplacement, livre, membre, invitation ou route introuvable), `409` (email, nom de bibliothèque, emplacement, membre ou invitation déjà présent), `500` (erreur interne masquée), `502` (fournisseur de métadonnées ou de couvertures indisponible).
+Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, emplacement, livre, membre, invitation, couverture, image ou route introuvable), `409` (email, nom de bibliothèque, emplacement, membre ou invitation déjà présent), `413` (image de couverture trop volumineuse), `500` (erreur interne masquée), `502` (fournisseur de métadonnées ou de couvertures indisponible).
 
 ## Comptes
 
@@ -149,8 +149,10 @@ Les couvertures sont récupérées par le serveur à partir de l'ISBN, jamais à
 | --- | --- | --- |
 | `GET` | `/api/covers/isbn/:isbn` | Renvoie l'image (`Content-Type` image) depuis le cache ou après récupération. `404` si aucune couverture n'existe, `400` si l'ISBN est invalide, `502` si les fournisseurs sont indisponibles. |
 | `POST` | `/api/covers/isbn/:isbn/resolve` | Résout et met en cache la couverture, puis renvoie `{ "cover": "/api/covers/isbn/<isbn>" }`. Mêmes erreurs que `GET`. |
+| `POST` | `/api/libraries/:libraryId/covers` | Téléverse une image pour la bibliothèque. Corps binaire brut (`Content-Type: image/jpeg`, `image/png`, `image/webp`, `image/gif` ou `application/octet-stream`), 2 Mo maximum. Le serveur détecte le format par signature binaire. Réponse `201 { "cover": "/api/covers/uploads/<id>" }`. `400` si l'image est absente, vide, invalide ou trop volumineuse, `404` si la bibliothèque n'est pas accessible, `413` au-delà de la limite. |
+| `GET` | `/api/covers/uploads/:id` | Sert une image téléversée (`Content-Type` image, `X-Content-Type-Options: nosniff`) aux membres de sa bibliothèque. `404` si l'image n'existe pas ou n'est pas accessible. |
 
-Les deux routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL locale utilise l'ISBN compact. Il n'existe pas de route acceptant une URL d'image arbitraire ni de téléversement manuel.
+Les routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL locale utilise l'ISBN compact. Le téléversement est disponible pour les propriétaires et les membres d'une bibliothèque ; l'image est partagée par toute la bibliothèque et supprimée avec elle. Il n'existe pas de route acceptant ou téléchargeant une URL d'image arbitraire : les images sont reçues directement et validées côté serveur. Une couverture téléversée référencée par un livre doit appartenir à la bibliothèque de ce livre (`400` sinon).
 
 ## Liste, filtres et vues
 
@@ -195,8 +197,8 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
 - `status` : `to-read`, `reading`, `read`.
 - `rating` : entier 1 à 5 ou `null`.
 - `locationId` : identifiant d'un emplacement de la même bibliothèque, ou `null` si le livre est non rangé. Un emplacement d'une autre bibliothèque est refusé (`400`).
-- `cover` : URL `http(s)` ou chemin local `/api/covers/isbn/<isbn>` produit par le service de couvertures. Une chaîne vide ou un chemin local invalide est refusé (`400`).
-- Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma. Une couverture locale passe par `/api/covers/isbn/<isbn>` ; les couvertures déjà enregistrées sous forme d'URL externe restent affichables.
+- `cover` : URL `http(s)`, chemin local `/api/covers/isbn/<isbn>` produit par le service de couvertures ou couverture téléversée `/api/covers/uploads/<id>` appartenant à la même bibliothèque. Une chaîne vide, un chemin local invalide ou une couverture téléversée d'une autre bibliothèque est refusé (`400`).
+- Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma. Une couverture locale passe par `/api/covers/isbn/<isbn>` ou `/api/covers/uploads/<id>` ; les couvertures déjà enregistrées sous forme d'URL externe restent affichables.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
 - Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
@@ -241,3 +243,9 @@ La migration `v5` ajoute `cover_cache` :
 - `isbn` (clé primaire), `status` (`found` ou `missing`), `content_type`, `data` (BLOB), `source`, `fetched_at`.
 
 Les couvertures existantes stockées en base ne sont pas modifiées par la migration. Les images récupérées par le service portent une URL locale `/api/covers/isbn/<isbn>`.
+
+La migration `v6` ajoute `cover_uploads` pour les téléversements manuels :
+
+- `id` (clé primaire), `library_id` (référence à la bibliothèque, suppression en cascade), `content_type`, `data` (BLOB), `created_at`.
+
+Les images téléversées portent l'URL locale `/api/covers/uploads/<id>`. La migration est additive et ne modifie pas les livres existants.

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
 import type { Book, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
-import { coverUrlForIsbn } from "../shared/covers.js";
+import { coverUrlForIsbn, MAX_COVER_BYTES } from "../shared/covers.js";
 import { LIST_PREFERENCES_KEY } from "./list-query.js";
 import type {
   BookMetadata,
@@ -279,6 +279,7 @@ interface Calls {
   invitationDeclines: string[];
   bookLists: string[];
   coverRetrievals: string[];
+  coverUploads: Array<{ libraryId: string; name: string; type: string; size: number }>;
   creates: Array<{ libraryId: string; payload: CreateBookPayload }>;
   updates: Array<{ libraryId: string; id: string; payload: UpdateBookPayload }>;
   deletes: Array<{ libraryId: string; id: string }>;
@@ -326,6 +327,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     invitationDeclines: [],
     bookLists: [],
     coverRetrievals: [],
+    coverUploads: [],
     creates: [],
     updates: [],
     deletes: [],
@@ -525,6 +527,15 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       const cover = coverUrlForIsbn(isbn);
       if (!cover) throw new Error("ISBN invalide.");
       return { cover };
+    },
+    uploadCover: async (libraryId, image) => {
+      calls.coverUploads.push({
+        libraryId,
+        name: image instanceof File ? image.name : "",
+        type: image.type,
+        size: image.size,
+      });
+      return { cover: `/api/covers/uploads/upload-${calls.coverUploads.length}` };
     },
     createBook: async (libraryId, payload) => {
       calls.creates.push({ libraryId, payload });
@@ -1553,8 +1564,9 @@ describe("App — couvertures", () => {
     await user.type(within(dialog).getByLabelText("ISBN"), "9782070409228");
     await user.click(within(dialog).getByRole("button", { name: "Récupérer la couverture" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Aucune couverture trouvée pour cet ISBN.",
+      "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
     );
+    expect(within(dialog).getByLabelText("Téléverser une couverture")).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText("Titre, auteur ou ISBN"), "Hugo");
     await user.click(within(dialog).getByRole("button", { name: "Rechercher" }));
@@ -1586,6 +1598,131 @@ describe("App — couvertures", () => {
         payload: { cover: "/api/covers/isbn/9782070360420" },
       },
     ]);
+  });
+
+  it("téléverse une couverture dans le formulaire et l’enregistre avec le livre", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    const image = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])],
+      "couverture.png",
+      { type: "image/png" },
+    );
+    await user.upload(within(dialog).getByLabelText("Téléverser une couverture"), image);
+    expect(await within(dialog).findByText("Couverture téléversée.")).toBeInTheDocument();
+    expect(dialog.querySelector("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/uploads/upload-1",
+    );
+    expect(fake.calls.coverUploads).toEqual([
+      { libraryId: "l1", name: "couverture.png", type: "image/png", size: 11 },
+    ]);
+
+    await user.type(within(dialog).getByLabelText("Titre"), "L’Étranger");
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+    expect(fake.calls.creates[0]?.payload).toMatchObject({
+      title: "L’Étranger",
+      cover: "/api/covers/uploads/upload-1",
+    });
+  });
+
+  it("refuse un fichier trop lourd ou d’un format non pris en charge, et signale un échec de téléversement", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const fake = createFakeApi([]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    const input = within(dialog).getByLabelText("Téléverser une couverture");
+
+    await user.upload(input, new File(["<svg/>"], "couverture.svg", { type: "image/svg+xml" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
+    );
+
+    await user.upload(
+      input,
+      new File([new Uint8Array(MAX_COVER_BYTES + 1)], "grande.png", { type: "image/png" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "L'image ne doit pas dépasser 2 Mo.",
+    );
+    expect(fake.calls.coverUploads).toEqual([]);
+
+    fake.api.uploadCover = async () => {
+      throw new Error("Stockage indisponible.");
+    };
+    await user.upload(
+      input,
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "ok.png", {
+        type: "image/png",
+      }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Stockage indisponible.");
+    expect(dialog.querySelector("img.cover__img")).not.toBeInTheDocument();
+  });
+
+  it("téléverse une couverture manquante depuis la fiche, même sans ISBN", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([HOBBIT]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Le Hobbit" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Le Hobbit, de J.R.R. Tolkien" }));
+    const panel = await screen.findByRole("dialog", { name: "Le Hobbit" });
+    expect(within(panel).getByText("Couverture manquante")).toBeInTheDocument();
+    expect(within(panel).getByText("Ajoutez un ISBN pour la récupérer automatiquement.")).toBeInTheDocument();
+    const image = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      "hobbit.png",
+      { type: "image/png" },
+    );
+    await user.upload(within(panel).getByLabelText("Téléverser une couverture"), image);
+    await waitFor(() =>
+      expect(within(panel).queryByText("Couverture manquante")).not.toBeInTheDocument(),
+    );
+    expect(panel.querySelector("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/uploads/upload-1",
+    );
+    expect(fake.calls.coverUploads).toEqual([
+      { libraryId: "l1", name: "hobbit.png", type: "image/png", size: 8 },
+    ]);
+    expect(fake.calls.updates).toEqual([
+      {
+        libraryId: "l1",
+        id: "b3",
+        payload: { cover: "/api/covers/uploads/upload-1" },
+      },
+    ]);
+  });
+
+  it("change la couverture d’un livre depuis sa fiche et refuse un fichier invalide", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const fake = createFakeApi([DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }));
+    const panel = await screen.findByRole("dialog", { name: "Dune" });
+    const input = within(panel).getByLabelText("Changer la couverture");
+
+    await user.upload(input, new File(["pas une image"], "dune.txt", { type: "text/plain" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
+    );
+
+    fake.api.uploadCover = async () => {
+      throw new Error("Stockage indisponible.");
+    };
+    await user.upload(
+      input,
+      new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "dune.jpg", { type: "image/jpeg" }),
+    );
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Stockage indisponible.");
+    expect(fake.calls.updates).toEqual([]);
   });
 });
 

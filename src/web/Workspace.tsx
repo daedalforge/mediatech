@@ -539,6 +539,14 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     notify(`${quote(updated.title)} : couverture récupérée.`);
   }
 
+  async function handlePanelUploadCover(book: Book, image: File): Promise<void> {
+    const libraryId = requireActiveLibrary();
+    const { cover } = await api.uploadCover(libraryId, image);
+    const updated = await api.updateBook(libraryId, book.id, { cover });
+    setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    notify(`${quote(updated.title)} : couverture téléversée.`);
+  }
+
   async function handleMoveBook(bookId: string, locationId: string | null): Promise<void> {
     const libraryId = requireActiveLibrary();
     const updated = await api.updateBook(libraryId, bookId, { locationId });
@@ -1155,6 +1163,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         onRemove={(book) => setDeleteBookId(book.id)}
         onMove={(book) => setMovingBookId(book.id)}
         onRetrieveCover={handlePanelRetrieveCover}
+        onUploadCover={handlePanelUploadCover}
         onUpdateStatus={(id, status) => updateBookTracking(id, { status })}
         onUpdateRating={(id, rating) => updateBookTracking(id, { rating })}
         onUpdateReview={(id, review) => updateBookTracking(id, { review })}
@@ -1171,6 +1180,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
           api.searchMetadata(searchQuery)
         }
         onRetrieveCover={(isbn) => api.retrieveCover(isbn)}
+        onUploadCover={(image) => api.uploadCover(requireActiveLibrary(), image)}
       />
 
       <ConfirmDialog

@@ -200,6 +200,25 @@ describe("createLibraryApi — couvertures", () => {
       method: "POST",
     });
   });
+
+  it("téléverse une image de couverture pour une bibliothèque", async () => {
+    const requests: Array<{ path: string; init: RequestInit | undefined }> = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      requests.push({ path: String(input), init });
+      return responseJson({ cover: "/api/covers/uploads/upload-1" }, 201);
+    };
+    const image = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.uploadCover("l1", image)).toEqual({
+      cover: "/api/covers/uploads/upload-1",
+    });
+    expect(requests[0]?.path).toBe("/api/libraries/l1/covers");
+    expect(requests[0]?.init).toMatchObject({
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: image,
+    });
+  });
 });
 
 describe("createLibraryApi — emplacements", () => {
