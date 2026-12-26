@@ -21,6 +21,7 @@ const TODAY = "2026-12-25";
 function makeBook(overrides: Partial<Book> = {}): Book {
   return {
     id: "b1",
+    libraryId: "l1",
     title: "Dune",
     author: "Frank Herbert",
     type: "novel",
@@ -97,9 +98,10 @@ describe("matchesSearch", () => {
 
 describe("createBook", () => {
   it("applique les valeurs par défaut et nettoie les champs", () => {
-    const book = createBook({ id: "b1", title: "  Dune  ", type: "novel" }, TODAY);
+    const book = createBook({ id: "b1", libraryId: "l1", title: "  Dune  ", type: "novel" }, TODAY);
     expect(book).toEqual({
       id: "b1",
+      libraryId: "l1",
       title: "Dune",
       author: "",
       isbn: null,
@@ -117,12 +119,12 @@ describe("createBook", () => {
   });
 
   it("date le début et la fin selon le statut initial", () => {
-    expect(createBook({ id: "b1", title: "Livre", type: "novel", status: "reading" }, TODAY)).toMatchObject({
+    expect(createBook({ id: "b1", libraryId: "l1", title: "Livre", type: "novel", status: "reading" }, TODAY)).toMatchObject({
       addedOn: TODAY,
       startedOn: TODAY,
       finishedOn: null,
     });
-    expect(createBook({ id: "b2", title: "Livre", type: "novel", status: "read" }, TODAY)).toMatchObject({
+    expect(createBook({ id: "b2", libraryId: "l1", title: "Livre", type: "novel", status: "read" }, TODAY)).toMatchObject({
       addedOn: TODAY,
       startedOn: null,
       finishedOn: TODAY,
@@ -133,6 +135,7 @@ describe("createBook", () => {
     const book = createBook(
       {
         id: "b1",
+        libraryId: "l1",
         title: "Livre",
         type: "novel",
         author: "  Auteur ",

@@ -1,55 +1,105 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createBook, updateBook } from "../../domain/library.js";
-import type { Book } from "../../domain/types.js";
+import type { Book, Library } from "../../domain/types.js";
+import { currentAccount } from "../accounts/guard.js";
+import type { LibrariesStore } from "../libraries/repository.js";
 import { validationErrorMessage } from "../validation.js";
 import type { BooksStore } from "./repository.js";
-import { bookIdParamsSchema, createBookSchema, updateBookSchema } from "./schema.js";
+import {
+  bookParamsSchema,
+  createBookSchema,
+  libraryBooksParamsSchema,
+  updateBookSchema,
+} from "./schema.js";
 
 export interface BookRoutesOptions {
   readonly books: BooksStore;
+  readonly libraries: LibrariesStore;
   readonly today: () => string;
   readonly newId: () => string;
 }
 
-function notFound(bookId: string): { error: string } {
+function bookNotFound(bookId: string): { error: string } {
   return { error: `Livre introuvable : ${bookId}.` };
 }
 
-export function registerBookRoutes(app: FastifyInstance, options: BookRoutesOptions): void {
-  app.get("/api/books", async (): Promise<Book[]> => options.books.list());
+function libraryNotFound(libraryId: string): { error: string } {
+  return { error: `Bibliothèque introuvable : ${libraryId}.` };
+}
 
-  app.get("/api/books/:id", async (request, reply) => {
-    const params = bookIdParamsSchema.safeParse(request.params);
+function ownedLibrary(
+  options: BookRoutesOptions,
+  request: FastifyRequest,
+  libraryId: string,
+): Library | null {
+  return options.libraries.findByIdForOwner(libraryId, currentAccount(request).id);
+}
+
+function replyLibraryNotFound(reply: FastifyReply, libraryId: string) {
+  return reply.code(404).send(libraryNotFound(libraryId));
+}
+
+export function registerBookRoutes(app: FastifyInstance, options: BookRoutesOptions): void {
+  app.get("/api/libraries/:libraryId/books", async (request, reply) => {
+    const params = libraryBooksParamsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
-    const book = options.books.findById(params.data.id);
-    if (!book) return reply.code(404).send(notFound(params.data.id));
+    if (!ownedLibrary(options, request, params.data.libraryId)) {
+      return replyLibraryNotFound(reply, params.data.libraryId);
+    }
+    return options.books.list(params.data.libraryId);
+  });
+
+  app.get("/api/libraries/:libraryId/books/:id", async (request, reply) => {
+    const params = bookParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
+    if (!ownedLibrary(options, request, params.data.libraryId)) {
+      return replyLibraryNotFound(reply, params.data.libraryId);
+    }
+    const book = options.books.findById(params.data.libraryId, params.data.id);
+    if (!book) return reply.code(404).send(bookNotFound(params.data.id));
     return book;
   });
 
-  app.post("/api/books", async (request, reply) => {
+  app.post("/api/libraries/:libraryId/books", async (request, reply) => {
+    const params = libraryBooksParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
+    if (!ownedLibrary(options, request, params.data.libraryId)) {
+      return replyLibraryNotFound(reply, params.data.libraryId);
+    }
     const parsed = createBookSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: validationErrorMessage(parsed.error) });
-    const book = createBook({ ...parsed.data, id: options.newId() }, options.today());
+    const book = createBook(
+      { ...parsed.data, id: options.newId(), libraryId: params.data.libraryId },
+      options.today(),
+    );
     options.books.insert(book);
     return reply.code(201).send(book);
   });
 
-  app.patch("/api/books/:id", async (request, reply) => {
-    const params = bookIdParamsSchema.safeParse(request.params);
+  app.patch("/api/libraries/:libraryId/books/:id", async (request, reply) => {
+    const params = bookParamsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
-    const existing = options.books.findById(params.data.id);
-    if (!existing) return reply.code(404).send(notFound(params.data.id));
+    if (!ownedLibrary(options, request, params.data.libraryId)) {
+      return replyLibraryNotFound(reply, params.data.libraryId);
+    }
+    const existing = options.books.findById(params.data.libraryId, params.data.id);
+    if (!existing) return reply.code(404).send(bookNotFound(params.data.id));
     const parsed = updateBookSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: validationErrorMessage(parsed.error) });
-    const updated = updateBook(existing, parsed.data, options.today());
+    const updated: Book = updateBook(existing, parsed.data, options.today());
     options.books.update(updated);
     return updated;
   });
 
-  app.delete("/api/books/:id", async (request, reply) => {
-    const params = bookIdParamsSchema.safeParse(request.params);
+  app.delete("/api/libraries/:libraryId/books/:id", async (request, reply) => {
+    const params = bookParamsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
-    if (!options.books.delete(params.data.id)) return reply.code(404).send(notFound(params.data.id));
+    if (!ownedLibrary(options, request, params.data.libraryId)) {
+      return replyLibraryNotFound(reply, params.data.libraryId);
+    }
+    if (!options.books.delete(params.data.libraryId, params.data.id)) {
+      return reply.code(404).send(bookNotFound(params.data.id));
+    }
     return reply.code(204).send();
   });
 }

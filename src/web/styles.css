@@ -397,3 +397,62 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .book-tags .tag-list{pointer-events:none}
 /* React app additions */
 .review__state.is-error{color:var(--danger)}
+
+/* Comptes locaux, bibliothèques et sélection */
+.account{display:flex;align-items:center;gap:14px;min-width:0}
+.account__identity{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.account__avatar{display:inline-grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--accent-light);color:var(--accent);font-family:var(--serif);font-size:17px;line-height:1}
+.account__name{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:500;line-height:1.3;color:var(--ink)}
+.account__logout{margin:-8px -2px;padding:10px 2px;white-space:nowrap}
+
+.masthead{padding-top:clamp(28px,4vw,40px)}
+.library-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.library-picker{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}
+.library-picker__label{flex:none;font-size:11px;font-weight:600;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.library-select{appearance:none;-webkit-appearance:none;min-width:0;max-width:min(360px,70vw);height:38px;padding:0 34px 0 11px;border:1px solid var(--line-control);border-radius:4px;background-color:var(--surface);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%234B5049' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:11px 8px;font-family:var(--serif);font-size:21px;line-height:1.1;color:var(--ink);text-overflow:ellipsis;cursor:pointer}
+.library-select:hover{border-color:var(--ink-2)}
+.library-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.library-bar__actions{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-left:auto}
+.library-bar__actions .btn{padding-inline:10px}
+.library-bar__danger{color:var(--danger)}
+.library-bar__danger:hover{background:var(--danger-light);color:var(--danger-hover)}
+.masthead__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 28px;margin-top:clamp(32px,4.8vw,52px)}
+.masthead--with-library .masthead__head{margin-top:clamp(28px,4vw,42px)}
+.masthead__text{min-width:0}
+.masthead__actions{display:flex;flex:none;align-items:center;gap:8px;padding-bottom:4px}
+
+/* Connexion et création de compte */
+.auth-page{display:flex;align-items:center;justify-content:center;min-height:100dvh;padding:clamp(24px,5vw,56px) var(--pad)}
+.auth-card{width:min(100%,450px);padding:clamp(26px,5vw,38px);border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.auth-card__brand{margin-bottom:28px}
+.auth-title{font-family:var(--serif);font-weight:400;font-size:clamp(34px,4vw,43px);line-height:1.02;letter-spacing:-.005em;color:var(--ink);text-wrap:balance}
+.auth-lede{margin-top:10px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.auth-error{margin-top:18px}
+.auth-form{margin-top:22px}
+.auth-form .field{margin-top:16px}
+.auth-submit{width:100%;min-height:44px;margin-top:24px}
+.auth-switch{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;line-height:1.5;color:var(--ink-2)}
+.auth-switch .linklike{margin:-2px 0;padding:2px 0;font-size:13px}
+.auth-card--state{max-width:390px}
+.auth-state__text{margin-top:6px;font-size:14px;line-height:1.6;color:var(--ink-2)}
+
+@media (max-width:640px){
+  .account{gap:10px}
+  .account__name{max-width:130px}
+  .library-picker{flex:1 1 100%}
+  .library-select{flex:1;max-width:none}
+  .library-bar__actions{width:100%;margin-left:0}
+  .library-bar__actions .btn{padding-inline:8px}
+  .masthead__head{align-items:flex-start}
+  .auth-card{padding:26px 20px 24px}
+}
+@media (max-width:420px){
+  .site-header__inner{gap:10px}
+  .account__identity{gap:6px}
+  .account__name{max-width:96px}
+  .account__logout{font-size:12.5px}
+  .library-bar__actions .btn{font-size:12.5px;padding-inline:6px}
+  .library-bar__actions .btn .icon{display:none}
+  .masthead__actions{width:100%}
+  .masthead__actions .btn{width:100%}
+}

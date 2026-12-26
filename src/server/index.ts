@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildApp } from "./app.js";
+import { SqliteAuthRepository } from "./accounts/repository.js";
+import { AccountsService } from "./accounts/service.js";
 import { SqliteBooksRepository } from "./books/repository.js";
 import { todayISOInTimeZone } from "./clock.js";
 import { loadConfig, type AppConfig } from "./config.js";
@@ -7,6 +9,7 @@ import { openDatabase, type SqliteDatabase } from "./db/database.js";
 import { migrate } from "./db/migrations.js";
 import { createBnFMetadataProvider } from "./metadata/bnf.js";
 import { createIsbnFallbackMetadataProvider } from "./metadata/fallback.js";
+import { SqliteLibrariesRepository } from "./libraries/repository.js";
 import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
 
 async function main(): Promise<void> {
@@ -29,15 +32,24 @@ async function main(): Promise<void> {
     return;
   }
 
+  const now = (): Date => new Date();
+  const accounts = new AccountsService(new SqliteAuthRepository(db), {
+    now,
+    newId: randomUUID,
+  });
   const app = buildApp({
     books: new SqliteBooksRepository(db),
+    libraries: new SqliteLibrariesRepository(db),
+    accounts,
     metadata: createIsbnFallbackMetadataProvider({
       primary: createOpenLibraryMetadataProvider(),
       fallback: createBnFMetadataProvider(),
     }),
     today: () => todayISOInTimeZone(config.timezone),
+    now,
     newId: randomUUID,
     webDist: config.webDist,
+    secureCookies: config.secureCookies,
     auth: config.auth,
     logger: true,
   });

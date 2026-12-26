@@ -2,41 +2,17 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildApp, type BuildAppOptions } from "./app.js";
 import type { AuthConfig } from "./auth.js";
-import type { BooksStore } from "./books/repository.js";
-import type { MetadataProvider } from "./metadata/provider.js";
+import type { Library } from "../domain/types.js";
+import {
+  createTestServer,
+  registerAccount,
+  sessionCookie,
+  type TestServer,
+} from "../test/server.js";
 
 const tempDirs: string[] = [];
-
-const books: BooksStore = {
-  list: () => [],
-  findById: () => null,
-  insert: () => {},
-  update: () => {},
-  delete: () => false,
-};
-
-const metadata: MetadataProvider = {
-  search: async () => [],
-};
-
-const auth: AuthConfig = { username: "mediatech", password: "secret123" };
-const authHeader = `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString("base64")}`;
-
-function makeOptions(overrides: Partial<BuildAppOptions> = {}): BuildAppOptions {
-  return {
-    books,
-    metadata,
-    today: () => "2026-12-25",
-    newId: () => "test-id",
-    ...overrides,
-  };
-}
-
-function makeApp(overrides: Partial<BuildAppOptions> = {}) {
-  return buildApp(makeOptions(overrides));
-}
+let server: TestServer | null = null;
 
 function makeWebDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "mediatech-web-"));
@@ -46,130 +22,155 @@ function makeWebDir(): string {
   return dir;
 }
 
-afterEach(() => {
+afterEach(async () => {
+  await server?.close();
+  server = null;
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("buildApp", () => {
   it("expose un healthcheck", async () => {
-    const app = makeApp();
-    await app.ready();
-    const response = await app.inject({ method: "GET", url: "/api/health" });
+    server = createTestServer();
+    const response = await server.app.inject({ method: "GET", url: "/api/health" });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: "ok" });
-    await app.close();
   });
 
   it("sert le build statique quand il existe", async () => {
-    const app = makeApp({ webDist: makeWebDir() });
-    await app.ready();
+    server = createTestServer({ webDist: makeWebDir() });
+    await server.app.ready();
 
-    const index = await app.inject({ method: "GET", url: "/" });
+    const index = await server.app.inject({ method: "GET", url: "/" });
     expect(index.statusCode).toBe(200);
     expect(index.body).toContain("Mediatech test");
 
-    const asset = await app.inject({ method: "GET", url: "/asset.txt" });
+    const asset = await server.app.inject({ method: "GET", url: "/asset.txt" });
     expect(asset.statusCode).toBe(200);
     expect(asset.body).toBe("asset-ok");
 
-    const apiUnknown = await app.inject({ method: "GET", url: "/api/inconnue" });
+    const account = await registerAccount(server);
+    const apiUnknown = await server.app.inject({
+      method: "GET",
+      url: "/api/inconnue",
+      headers: { cookie: account.cookie },
+    });
     expect(apiUnknown.statusCode).toBe(404);
     expect(apiUnknown.json()).toEqual({ error: "Route API introuvable." });
-
-    await app.close();
   });
 
   it("ignore un dossier statique absent", async () => {
-    const app = makeApp({ webDist: join(tmpdir(), "mediatech-missing-" + Date.now()) });
-    await app.ready();
-    const response = await app.inject({ method: "GET", url: "/" });
+    server = createTestServer({ webDist: join(tmpdir(), "mediatech-missing-" + Date.now()) });
+    const response = await server.app.inject({ method: "GET", url: "/" });
     expect(response.statusCode).toBe(404);
     expect(response.body).toBe("Page introuvable.");
-    await app.close();
   });
 
-  it("retourne une erreur JSON pour une route API inconnue", async () => {
-    const app = makeApp();
-    await app.ready();
-    const response = await app.inject({ method: "GET", url: "/api/inconnue" });
+  it("retourne une erreur JSON pour une route API inconnue authentifiée", async () => {
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const response = await server.app.inject({
+      method: "GET",
+      url: "/api/inconnue",
+      headers: { cookie: account.cookie },
+    });
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({ error: "Route API introuvable." });
-    await app.close();
   });
 
   it("retourne une erreur JSON pour un corps JSON malformé", async () => {
-    const app = makeApp();
-    await app.ready();
-    const response = await app.inject({
+    server = createTestServer();
+    const response = await server.app.inject({
       method: "POST",
-      url: "/api/books",
+      url: "/api/auth/login",
       headers: { "content-type": "application/json" },
       payload: "{",
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "Requête invalide." });
-    await app.close();
   });
 
-  it("protège l'accès quand un mot de passe est configuré", async () => {
-    const app = makeApp({ webDist: makeWebDir(), auth });
-    await app.ready();
+  it("combine la protection Basic Auth avec les comptes locaux", async () => {
+    const auth: AuthConfig = { username: "mediatech", password: "secret123" };
+    const authHeader = `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString("base64")}`;
+    server = createTestServer({ webDist: makeWebDir(), auth });
+    await server.app.ready();
 
-    const health = await app.inject({ method: "GET", url: "/api/health" });
+    const health = await server.app.inject({ method: "GET", url: "/api/health" });
     expect(health.statusCode).toBe(200);
-    const healthWithQuery = await app.inject({ method: "GET", url: "/api/health?probe=1" });
+    const healthWithQuery = await server.app.inject({ method: "GET", url: "/api/health?probe=1" });
     expect(healthWithQuery.statusCode).toBe(200);
 
-    const apiWithoutAuth = await app.inject({ method: "GET", url: "/api/books" });
-    expect(apiWithoutAuth.statusCode).toBe(401);
-    expect(apiWithoutAuth.headers["www-authenticate"]).toContain("Basic realm=\"Mediatech\"");
-    expect(apiWithoutAuth.json()).toEqual({ error: "Authentification requise." });
+    const apiWithoutBasic = await server.app.inject({ method: "GET", url: "/api/libraries" });
+    expect(apiWithoutBasic.statusCode).toBe(401);
+    expect(apiWithoutBasic.headers["www-authenticate"]).toContain('Basic realm="Mediatech"');
+    expect(apiWithoutBasic.json()).toEqual({ error: "Authentification requise." });
 
-    const apiBadPassword = await app.inject({
+    const badPassword = await server.app.inject({
       method: "GET",
-      url: "/api/books",
+      url: "/api/libraries",
       headers: { authorization: `Basic ${Buffer.from("mediatech:incorrect").toString("base64")}` },
     });
-    expect(apiBadPassword.statusCode).toBe(401);
-    const apiBearer = await app.inject({
+    expect(badPassword.statusCode).toBe(401);
+    const bearer = await server.app.inject({
       method: "GET",
-      url: "/api/books",
+      url: "/api/libraries",
       headers: { authorization: "Bearer token" },
     });
-    expect(apiBearer.statusCode).toBe(401);
+    expect(bearer.statusCode).toBe(401);
 
-    const apiAuthorized = await app.inject({
-      method: "GET",
-      url: "/api/books",
-      headers: { authorization: authHeader },
-    });
-    expect(apiAuthorized.statusCode).toBe(200);
-
-    const rootWithoutAuth = await app.inject({ method: "GET", url: "/" });
-    expect(rootWithoutAuth.statusCode).toBe(401);
-    const rootAuthorized = await app.inject({
+    const rootWithoutBasic = await server.app.inject({ method: "GET", url: "/" });
+    expect(rootWithoutBasic.statusCode).toBe(401);
+    const rootAuthorized = await server.app.inject({
       method: "GET",
       url: "/",
       headers: { authorization: authHeader },
     });
     expect(rootAuthorized.statusCode).toBe(200);
     expect(rootAuthorized.body).toContain("Mediatech test");
-    await app.close();
+
+    const register = await server.app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      headers: { authorization: authHeader },
+      payload: { displayName: "Albert", email: "albert@exemple.fr", password: "mot-de-passe" },
+    });
+    expect(register.statusCode).toBe(201);
+    const cookie = sessionCookie(register.headers["set-cookie"]);
+    if (!cookie) throw new Error("Cookie attendu.");
+    const librariesWithoutBasic = await server.app.inject({
+      method: "GET",
+      url: "/api/libraries",
+      headers: { cookie },
+    });
+    expect(librariesWithoutBasic.statusCode).toBe(401);
+    expect(librariesWithoutBasic.headers["www-authenticate"]).toContain("Basic");
+    const libraries = await server.app.inject({
+      method: "GET",
+      url: "/api/libraries",
+      headers: { authorization: authHeader, cookie },
+    });
+    expect(libraries.statusCode).toBe(200);
   });
 
   it("masque les erreurs internes", async () => {
-    const app = makeApp({
-      books: {
-        ...books,
-        list: () => {
-          throw new Error("panne interne");
-        },
-      },
+    server = createTestServer();
+    const account = await registerAccount(server);
+    const libraries = await server.app.inject({
+      method: "GET",
+      url: "/api/libraries",
+      headers: { cookie: account.cookie },
     });
-    await app.ready();
-    const response = await app.inject({ method: "GET", url: "/api/books" });
+    const libraryId = (libraries.json() as Library[])[0]?.id;
+    if (!libraryId) throw new Error("Bibliothèque attendue.");
+    server.books.list = () => {
+      throw new Error("panne interne");
+    };
+    const response = await server.app.inject({
+      method: "GET",
+      url: `/api/libraries/${libraryId}/books`,
+      headers: { cookie: account.cookie },
+    });
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "Erreur interne du serveur." });
-    await app.close();
   });
 });

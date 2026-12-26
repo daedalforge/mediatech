@@ -3,16 +3,18 @@
 [![CI](https://github.com/daedalforge/mediatech/actions/workflows/ci.yml/badge.svg)](https://github.com/daedalforge/mediatech/actions/workflows/ci.yml)
 [![Deploy production](https://github.com/daedalforge/mediatech/actions/workflows/deploy.yml/badge.svg)](https://github.com/daedalforge/mediatech/actions/workflows/deploy.yml)
 
-Carnet de lecture personnel : suivre ce que l'on lit, ce que l'on a lu et ce que l'on veut lire ensuite. Le projet repart d'un socle neuf et reste volontairement simple.
+Carnet de lecture personnel, multi-comptes : suivre ce que l'on lit, ce que l'on a lu et ce que l'on veut lire ensuite. Chaque utilisateur possède ses propres bibliothèques et ne voit que les siennes. Le projet repart d'un socle neuf et reste volontairement simple.
 
 ## Vision
 
 Mediatech répond à trois questions simples : **Qu'est-ce que je lis en ce moment ? Qu'est-ce que j'ai déjà lu ? Qu'est-ce que je veux lire ensuite ?**
 
-La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut de lecture. L'objectif est un outil personnel, lisible et agréable, sans gestion de prêts, d'achats, de reventes ou de stock.
+La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut de lecture. L'objectif est un outil personnel, lisible et agréable, sans gestion de prêts, d'achats, de reventes ou de stock. Plusieurs comptes locaux peuvent cohabiter sur la même installation sans jamais partager leurs données.
 
 ## Périmètre de la v1
 
+- **Comptes locaux** : inscription, connexion, déconnexion et session persistante (email + mot de passe haché, aucun fournisseur externe) ;
+- **Bibliothèques personnelles** : plusieurs bibliothèques par utilisateur, avec création, renommage et suppression ; une bibliothèque et ses livres ne sont visibles que par leur propriétaire ;
 - **Livres** : titre, auteur, ISBN, type (Roman, BD, Manga, Essai, Autre), description et couverture optionnelles ;
 - **Tags** : étiquettes libres (catégorie, genre, envie…), normalisées et incluses dans la recherche ;
 - **Statut de lecture** : À lire, En cours, Lu ;
@@ -22,7 +24,7 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes et emplacements ne font plus partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes, emplacements, partage de bibliothèques et rôles administrateur ne font pas partie du périmètre. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
@@ -36,6 +38,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Maquette sobre et interactive du carnet de lecture
 - [x] Socle applicatif TypeScript (React/Vite, Fastify, SQLite, tests)
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
+- [x] Comptes locaux, bibliothèques personnelles et isolation des données entre utilisateurs
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
 - [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique
 
@@ -46,7 +49,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - **Back** : Fastify 5 + TypeScript. En production, le même serveur sert le front compilé et l'API JSON.
 - **Base** : SQLite locale (`better-sqlite3`), fichier persistant.
 - **Tests** : Vitest + Testing Library (domaine, API, composants), Playwright (E2E) et axe-core ; l'image Docker est construite et testée en CI.
-- **Accès** : public par défaut ; Basic Auth optionnel en production via `APP_PASSWORD`.
+- **Accès** : comptes locaux (email + mot de passe, session par cookie) ; Basic Auth optionnel en production via `APP_PASSWORD` comme protection externe.
 
 ```
 src/domain/   règles métier pures et testables
@@ -77,7 +80,7 @@ Documentation utile : [règles métier](docs/BUSINESS.md), [API HTTP](docs/API.m
 
 ## Déploiement
 
-Le déploiement **Fly.io** est actif : une seule Machine Node, un volume SQLite, image Docker, région `fra`, accès protégé par Basic Auth. La production répond sur [mediatech.daedalforge.fr](https://mediatech.daedalforge.fr) (et [mediatech-daedalforge.fly.dev](https://mediatech-daedalforge.fly.dev)). La CI vérifie les types, les tests, la couverture, les E2E et l'image ; après une CI verte sur `main`, le workflow `Deploy production` déploie automatiquement. Les étapes de bootstrap, le coût et l'exploitation sont détaillés dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Le déploiement **Fly.io** est actif : une seule Machine Node, un volume SQLite, image Docker, région `fra`, accès protégé par Basic Auth et comptes locaux. La production répond sur [mediatech.daedalforge.fr](https://mediatech.daedalforge.fr) (et [mediatech-daedalforge.fly.dev](https://mediatech-daedalforge.fly.dev)). La CI vérifie les types, les tests, la couverture, les E2E et l'image ; après une CI verte sur `main`, le workflow `Deploy production` déploie automatiquement. Les étapes de bootstrap, le coût et l'exploitation sont détaillés dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 > La carte bancaire Fly n'est pas encore enregistrée : l'hébergement repose sur le crédit de bienvenue. Pour le maintenir durablement, ajouter une carte dans Fly Billing (5 $/mois de crédit) ; sinon Fly peut arrêter la Machine. Voir [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -89,10 +92,12 @@ Le déploiement **Fly.io** est actif : une seule Machine Node, un volume SQLite,
 | GitHub variable | `FLY_DEPLOY_ENABLED` | `true` sur ce dépôt ; active les déploiements automatiques. |
 | GitHub variable | `FLY_APP_URL` | Fixée à `https://mediatech.daedalforge.fr` pour le smoke test ; optionnelle si l'app garde l'URL Fly. |
 | GitHub variable (option) | `FLY_APP_NAME` | Utile si l'app Fly ne s'appelle pas `mediatech-daedalforge`. |
-| Fly secrets | `APP_PASSWORD`, `APP_USERNAME` | Protection Basic Auth (optionnelle mais recommandée) ; mot de passe d'au moins 8 caractères. |
+| Fly secrets | `APP_PASSWORD`, `APP_USERNAME` | Protection Basic Auth (obligatoire en production, en complément des comptes locaux) ; mot de passe d'au moins 8 caractères. |
 | Fly resources | application `mediatech-daedalforge`, volume `mediatech_data` | `fly.toml` monte le volume sur `/data`. |
 
 La production et l'automatisation sont déjà configurées pour ce dépôt. Pour recréer un environnement, le bootstrap complet (application, volume, secrets, jeton, variable) est décrit dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Les comptes locaux sont créés depuis l'écran d'inscription. Sur une base existante, le premier compte créé reprend les livres de l'ancien carnet unique dans sa bibliothèque « Mon carnet ». Garder `APP_PASSWORD` actif pendant cette transition empêche qu'un visiteur crée le premier compte à votre place. Le cookie de session est `Secure` en production ; `SESSION_COOKIE_SECURE=false` ne doit servir qu'aux tests HTTP locaux.
 
 ## Contribuer
 

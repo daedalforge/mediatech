@@ -1,20 +1,40 @@
-import type { Book } from "../domain/types.js";
-import type { BookMetadata, CreateBookPayload, UpdateBookPayload } from "../shared/api.js";
+import type { Book, Library, User } from "../domain/types.js";
+import type {
+  AuthResponse,
+  BookMetadata,
+  CreateBookPayload,
+  CreateLibraryPayload,
+  LoginPayload,
+  RegisterPayload,
+  UpdateBookPayload,
+  UpdateLibraryPayload,
+} from "../shared/api.js";
 
 export type FetchLike = typeof fetch;
 
 export class LibraryApiError extends Error {
-  constructor(message: string) {
+  readonly status: number;
+
+  constructor(message: string, status = 0) {
     super(message);
     this.name = "LibraryApiError";
+    this.status = status;
   }
 }
 
 export interface LibraryApi {
-  listBooks(): Promise<Book[]>;
-  createBook(payload: CreateBookPayload): Promise<Book>;
-  updateBook(id: string, payload: UpdateBookPayload): Promise<Book>;
-  deleteBook(id: string): Promise<void>;
+  getCurrentUser(): Promise<User | null>;
+  register(payload: RegisterPayload): Promise<User>;
+  login(payload: LoginPayload): Promise<User>;
+  logout(): Promise<void>;
+  listLibraries(): Promise<Library[]>;
+  createLibrary(payload: CreateLibraryPayload): Promise<Library>;
+  updateLibrary(id: string, payload: UpdateLibraryPayload): Promise<Library>;
+  deleteLibrary(id: string): Promise<void>;
+  listBooks(libraryId: string): Promise<Book[]>;
+  createBook(libraryId: string, payload: CreateBookPayload): Promise<Book>;
+  updateBook(libraryId: string, id: string, payload: UpdateBookPayload): Promise<Book>;
+  deleteBook(libraryId: string, id: string): Promise<void>;
   searchMetadata(query: string): Promise<BookMetadata[]>;
 }
 
@@ -32,7 +52,7 @@ async function errorMessageFor(response: Response): Promise<string> {
   return response.status >= 500 ? "Le serveur a rencontré une erreur." : "La requête a échoué.";
 }
 
-function jsonRequest(method: string, payload: CreateBookPayload | UpdateBookPayload): RequestInit {
+function jsonRequest(method: string, payload: unknown): RequestInit {
   return {
     method,
     headers: { "content-type": "application/json" },
@@ -42,35 +62,70 @@ function jsonRequest(method: string, payload: CreateBookPayload | UpdateBookPayl
 
 const NETWORK_MESSAGE = "Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.";
 
+function libraryPath(libraryId: string, suffix = ""): string {
+  return `/api/libraries/${encodeURIComponent(libraryId)}${suffix}`;
+}
+
 export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): LibraryApi {
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    let response: Response;
+  async function send(path: string, init?: RequestInit): Promise<Response> {
     try {
-      response = await fetchImpl(path, init);
+      return await fetchImpl(path, init);
     } catch {
-      throw new LibraryApiError(NETWORK_MESSAGE);
-    }
-    if (!response.ok) throw new LibraryApiError(await errorMessageFor(response));
-    try {
-      return (await response.json()) as T;
-    } catch {
-      throw new LibraryApiError("La réponse du serveur est illisible.");
+      throw new LibraryApiError(NETWORK_MESSAGE, 0);
     }
   }
 
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await send(path, init);
+    if (!response.ok) throw new LibraryApiError(await errorMessageFor(response), response.status);
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new LibraryApiError("La réponse du serveur est illisible.", response.status);
+    }
+  }
+
+  async function requestVoid(path: string, init?: RequestInit): Promise<void> {
+    const response = await send(path, init);
+    if (!response.ok) throw new LibraryApiError(await errorMessageFor(response), response.status);
+  }
+
+  async function authenticate(path: string, payload: LoginPayload | RegisterPayload): Promise<User> {
+    const response = await request<AuthResponse>(path, jsonRequest("POST", payload));
+    return response.user;
+  }
+
   return {
-    listBooks: () => request<Book[]>("/api/books"),
-    createBook: (payload) => request<Book>("/api/books", jsonRequest("POST", payload)),
-    updateBook: (id, payload) =>
-      request<Book>(`/api/books/${encodeURIComponent(id)}`, jsonRequest("PATCH", payload)),
-    deleteBook: async (id) => {
-      let response: Response;
+    getCurrentUser: async () => {
       try {
-        response = await fetchImpl(`/api/books/${encodeURIComponent(id)}`, { method: "DELETE" });
-      } catch {
-        throw new LibraryApiError(NETWORK_MESSAGE);
+        return (await request<AuthResponse>("/api/auth/me")).user;
+      } catch (error) {
+        if (error instanceof LibraryApiError && error.status === 401) return null;
+        throw error;
       }
-      if (!response.ok) throw new LibraryApiError(await errorMessageFor(response));
+    },
+    register: (payload) => authenticate("/api/auth/register", payload),
+    login: (payload) => authenticate("/api/auth/login", payload),
+    logout: () => requestVoid("/api/auth/logout", { method: "POST" }),
+    listLibraries: () => request<Library[]>("/api/libraries"),
+    createLibrary: (payload) =>
+      request<Library>("/api/libraries", jsonRequest("POST", payload)),
+    updateLibrary: (id, payload) =>
+      request<Library>(libraryPath(id), jsonRequest("PATCH", payload)),
+    deleteLibrary: (id) => requestVoid(libraryPath(id), { method: "DELETE" }),
+    listBooks: (libraryId) => request<Book[]>(libraryPath(libraryId, "/books")),
+    createBook: (libraryId, payload) =>
+      request<Book>(libraryPath(libraryId, "/books"), jsonRequest("POST", payload)),
+    updateBook: (libraryId, id, payload) =>
+      request<Book>(
+        libraryPath(libraryId, `/books/${encodeURIComponent(id)}`),
+        jsonRequest("PATCH", payload),
+      ),
+    deleteBook: async (libraryId, id) => {
+      await requestVoid(
+        libraryPath(libraryId, `/books/${encodeURIComponent(id)}`),
+        { method: "DELETE" },
+      );
     },
     searchMetadata: (query) =>
       request<BookMetadata[]>(`/api/metadata/search?${new URLSearchParams({ q: query }).toString()}`),

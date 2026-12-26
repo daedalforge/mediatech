@@ -31,6 +31,7 @@ export default defineConfig({
       DATABASE_PATH: databasePath,
       WEB_DIST: "dist/web",
       APP_TIMEZONE: "Europe/Paris",
+      SESSION_COOKIE_SECURE: "false",
     },
   },
 });

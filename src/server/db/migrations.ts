@@ -30,6 +30,36 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: "create_accounts_and_libraries",
+    sql: `
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+      CREATE INDEX sessions_user_id_idx ON sessions(user_id);
+      CREATE TABLE libraries (
+        id TEXT PRIMARY KEY NOT NULL,
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX libraries_owner_name_idx ON libraries(owner_id, name COLLATE NOCASE);
+      CREATE INDEX libraries_owner_id_idx ON libraries(owner_id);
+      ALTER TABLE books ADD COLUMN library_id TEXT REFERENCES libraries(id) ON DELETE CASCADE;
+      CREATE INDEX books_library_id_idx ON books(library_id);
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

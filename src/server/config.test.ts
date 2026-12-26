@@ -11,6 +11,7 @@ describe("loadConfig", () => {
       webDist: "dist/web",
       timezone: "Europe/Paris",
       auth: null,
+      secureCookies: false,
     });
   });
 
@@ -32,6 +33,7 @@ describe("loadConfig", () => {
       webDist: "/srv/web",
       timezone: "America/New_York",
       auth: null,
+      secureCookies: true,
     });
   });
 
@@ -57,5 +59,12 @@ describe("loadConfig", () => {
     expect(loadConfig({ APP_USERNAME: "  moi  ", APP_PASSWORD: "secret123" }).auth?.username).toBe("moi");
     expect(loadConfig({ APP_PASSWORD: "secret123" }).auth?.username).toBe("mediatech");
     expect(() => loadConfig({ APP_PASSWORD: "court" })).toThrow(/Configuration invalide/);
+  });
+
+  it("active le cookie Secure en production, sauf demande explicite contraire", () => {
+    expect(loadConfig({ NODE_ENV: "production" }).secureCookies).toBe(true);
+    expect(loadConfig({ NODE_ENV: "production", SESSION_COOKIE_SECURE: "false" }).secureCookies).toBe(false);
+    expect(loadConfig({ SESSION_COOKIE_SECURE: "true" }).secureCookies).toBe(true);
+    expect(() => loadConfig({ SESSION_COOKIE_SECURE: "peut-être" })).toThrow(/Configuration invalide/);
   });
 });

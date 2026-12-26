@@ -1,44 +1,53 @@
-import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Book } from "../../domain/types.js";
-import { buildApp } from "../app.js";
-import { openDatabase, type SqliteDatabase } from "../db/database.js";
-import { migrate } from "../db/migrations.js";
-import { SqliteBooksRepository } from "./repository.js";
+import type { Book, Library } from "../../domain/types.js";
+import {
+  createLibraryForTest,
+  createTestServer,
+  registerAccount,
+  type TestServer,
+} from "../../test/server.js";
 
-let app: FastifyInstance | null = null;
-let db: SqliteDatabase | null = null;
-let idCounter = 0;
-let today = "2026-12-25";
-
-async function setup(): Promise<FastifyInstance> {
-  db = openDatabase(":memory:");
-  migrate(db);
-  idCounter = 0;
-  today = "2026-12-25";
-  app = buildApp({
-    books: new SqliteBooksRepository(db),
-    metadata: { search: async () => [] },
-    today: () => today,
-    newId: () => `id-${++idCounter}`,
-  });
-  await app.ready();
-  return app;
-}
+let server: TestServer | null = null;
 
 afterEach(async () => {
-  await app?.close();
-  app = null;
-  db?.close();
-  db = null;
+  await server?.close();
+  server = null;
 });
 
-describe("API /api/books", () => {
-  it("crée un livre complet et le renvoie", async () => {
-    const server = await setup();
-    const response = await server.inject({
+interface TestContext {
+  readonly server: TestServer;
+  readonly cookie: string;
+  readonly libraryId: string;
+  readonly today: { value: string };
+}
+
+async function setup(libraryName?: string): Promise<TestContext> {
+  const today = { value: "2026-12-25" };
+  server = createTestServer({ today: () => today.value });
+  const account = await registerAccount(server);
+  if (libraryName) await createLibraryForTest(server, account.cookie, libraryName);
+  const libraries = await server.app.inject({
+    method: "GET",
+    url: "/api/libraries",
+    headers: { cookie: account.cookie },
+  });
+  const libraryId = (libraries.json() as Library[])[0]?.id;
+  if (!libraryId) throw new Error("Bibliothèque de test absente.");
+  return { server, cookie: account.cookie, libraryId, today };
+}
+
+function bookUrl(context: TestContext, bookId?: string): string {
+  const base = `/api/libraries/${context.libraryId}/books`;
+  return bookId ? `${base}/${bookId}` : base;
+}
+
+describe("API /api/libraries/:libraryId/books", () => {
+  it("crée un livre complet dans la bibliothèque et le renvoie", async () => {
+    const context = await setup();
+    const response = await context.server.app.inject({
       method: "POST",
-      url: "/api/books",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
       payload: {
         title: "Dune",
         author: "Frank Herbert",
@@ -53,7 +62,7 @@ describe("API /api/books", () => {
     expect(response.statusCode).toBe(201);
     const created = response.json() as Book;
     expect(created).toMatchObject({
-      id: "id-1",
+      libraryId: context.libraryId,
       title: "Dune",
       author: "Frank Herbert",
       isbn: "9782266307307",
@@ -68,15 +77,20 @@ describe("API /api/books", () => {
       startedOn: "2026-12-25",
       finishedOn: null,
     });
+    expect(typeof created.id).toBe("string");
   });
 
   it("applique les valeurs par défaut", async () => {
-    const server = await setup();
-    const response = await server.inject({ method: "POST", url: "/api/books", payload: { title: "Livre nu" } });
+    const context = await setup();
+    const response = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Livre nu" },
+    });
     expect(response.statusCode).toBe(201);
-    const created = response.json() as Book;
-    expect(created).toMatchObject({
-      id: "id-1",
+    expect(response.json()).toMatchObject({
+      libraryId: context.libraryId,
       title: "Livre nu",
       author: "",
       isbn: null,
@@ -94,10 +108,11 @@ describe("API /api/books", () => {
   });
 
   it("date la fin quand le statut initial est Lu", async () => {
-    const server = await setup();
-    const response = await server.inject({
+    const context = await setup();
+    const response = await context.server.app.inject({
       method: "POST",
-      url: "/api/books",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
       payload: { title: "Livre lu", status: "read" },
     });
     expect(response.statusCode).toBe(201);
@@ -105,27 +120,45 @@ describe("API /api/books", () => {
   });
 
   it("liste les livres du plus récent au plus ancien et ignore les inconnus", async () => {
-    const server = await setup();
-    await server.inject({ method: "POST", url: "/api/books", payload: { title: "Premier" } });
-    await server.inject({ method: "POST", url: "/api/books", payload: { title: "Deuxième" } });
+    const context = await setup();
+    const post = (title: string) =>
+      context.server.app.inject({
+        method: "POST",
+        url: bookUrl(context),
+        headers: { cookie: context.cookie },
+        payload: { title },
+      });
+    const first = (await post("Premier")).json() as Book;
+    await post("Deuxième");
 
-    const list = await server.inject({ method: "GET", url: "/api/books" });
+    const list = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+    });
     expect(list.statusCode).toBe(200);
-    const books = list.json() as Book[];
-    expect(books.map((book) => book.title)).toEqual(["Deuxième", "Premier"]);
+    expect((list.json() as Book[]).map((book) => book.title)).toEqual(["Deuxième", "Premier"]);
 
-    const found = await server.inject({ method: "GET", url: "/api/books/id-1" });
+    const found = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context, first.id),
+      headers: { cookie: context.cookie },
+    });
     expect(found.statusCode).toBe(200);
     expect((found.json() as Book).title).toBe("Premier");
 
-    const missing = await server.inject({ method: "GET", url: "/api/books/id-999" });
+    const missing = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context, "id-999"),
+      headers: { cookie: context.cookie },
+    });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: "Livre introuvable : id-999." });
   });
 
-  it("refuse les créations invalides avec une erreur JSON", async () => {
-    const server = await setup();
-    const invalidPayloads = [
+  it("refuse les créations invalides et les bibliothèques inconnues", async () => {
+    const context = await setup();
+    const invalidPayloads: ReadonlyArray<Record<string, unknown>> = [
       {},
       { title: "   " },
       { title: "Titre", type: "film" },
@@ -135,36 +168,65 @@ describe("API /api/books", () => {
       { title: "Titre", inconnu: true },
       { title: "Titre", tags: Array.from({ length: 31 }, (_, index) => `tag-${index}`) },
     ];
-
     for (const payload of invalidPayloads) {
-      const response = await server.inject({ method: "POST", url: "/api/books", payload });
+      const response = await context.server.app.inject({
+        method: "POST",
+        url: bookUrl(context),
+        headers: { cookie: context.cookie },
+        payload,
+      });
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({ error: expect.any(String) });
     }
+    const unknownLibrary = await context.server.app.inject({
+      method: "POST",
+      url: "/api/libraries/inconnue/books",
+      headers: { cookie: context.cookie },
+      payload: { title: "Titre" },
+    });
+    expect(unknownLibrary.statusCode).toBe(404);
+    expect(unknownLibrary.json()).toEqual({ error: "Bibliothèque introuvable : inconnue." });
 
-    const empty = await server.inject({ method: "GET", url: "/api/books" });
+    const empty = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+    });
     expect(empty.json()).toEqual([]);
   });
 
-  it("refuse un identifiant vide après nettoyage", async () => {
-    const server = await setup();
-    const response = await server.inject({ method: "GET", url: "/api/books/%20%20" });
+  it("refuse un identifiant de bibliothèque vide après nettoyage", async () => {
+    const context = await setup();
+    const response = await context.server.app.inject({
+      method: "GET",
+      url: "/api/libraries/%20%20/books",
+      headers: { cookie: context.cookie },
+    });
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ error: expect.stringContaining("id") });
+    expect(response.json()).toMatchObject({ error: expect.stringContaining("libraryId") });
+
+    const emptyBookId = await context.server.app.inject({
+      method: "GET",
+      url: `${bookUrl(context)}/%20%20`,
+      headers: { cookie: context.cookie },
+    });
+    expect(emptyBookId.statusCode).toBe(400);
   });
 
   it("modifie un livre et applique les règles de dates", async () => {
-    const server = await setup();
-    const created = await server.inject({
+    const context = await setup();
+    const created = await context.server.app.inject({
       method: "POST",
-      url: "/api/books",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
       payload: { title: "Dune", author: "Frank Herbert", status: "reading", rating: 5, review: "Bien" },
     });
     const book = created.json() as Book;
-    today = "2026-12-26";
-    const updated = await server.inject({
+    context.today.value = "2026-12-26";
+    const updated = await context.server.app.inject({
       method: "PATCH",
-      url: `/api/books/${book.id}`,
+      url: bookUrl(context, book.id),
+      headers: { cookie: context.cookie },
       payload: {
         status: "read",
         rating: 4,
@@ -190,41 +252,132 @@ describe("API /api/books", () => {
   });
 
   it("refuse les modifications invalides ou introuvables", async () => {
-    const server = await setup();
-    const created = await server.inject({ method: "POST", url: "/api/books", payload: { title: "Dune" } });
+    const context = await setup();
+    const created = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Dune" },
+    });
     const id = (created.json() as Book).id;
 
-    const empty = await server.inject({ method: "PATCH", url: `/api/books/${id}`, payload: {} });
+    const empty = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, id),
+      headers: { cookie: context.cookie },
+      payload: {},
+    });
     expect(empty.statusCode).toBe(400);
     expect(empty.json()).toMatchObject({ error: expect.any(String) });
 
-    const invalid = await server.inject({ method: "PATCH", url: `/api/books/${id}`, payload: { rating: 0 } });
+    const invalid = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, id),
+      headers: { cookie: context.cookie },
+      payload: { rating: 0 },
+    });
     expect(invalid.statusCode).toBe(400);
 
-    const unknownField = await server.inject({ method: "PATCH", url: `/api/books/${id}`, payload: { foo: "bar" } });
+    const unknownField = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, id),
+      headers: { cookie: context.cookie },
+      payload: { foo: "bar" },
+    });
     expect(unknownField.statusCode).toBe(400);
 
-    const missing = await server.inject({
+    const missing = await context.server.app.inject({
       method: "PATCH",
-      url: "/api/books/id-999",
+      url: bookUrl(context, "id-999"),
+      headers: { cookie: context.cookie },
       payload: { title: "Nouveau" },
     });
     expect(missing.statusCode).toBe(404);
   });
 
   it("supprime un livre", async () => {
-    const server = await setup();
-    const created = await server.inject({ method: "POST", url: "/api/books", payload: { title: "Dune" } });
+    const context = await setup();
+    const created = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Dune" },
+    });
     const id = (created.json() as Book).id;
 
-    const deleted = await server.inject({ method: "DELETE", url: `/api/books/${id}` });
+    const deleted = await context.server.app.inject({
+      method: "DELETE",
+      url: bookUrl(context, id),
+      headers: { cookie: context.cookie },
+    });
     expect(deleted.statusCode).toBe(204);
-
-    const list = await server.inject({ method: "GET", url: "/api/books" });
+    const list = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+    });
     expect(list.json()).toEqual([]);
-
-    const missing = await server.inject({ method: "DELETE", url: `/api/books/${id}` });
+    const missing = await context.server.app.inject({
+      method: "DELETE",
+      url: bookUrl(context, id),
+      headers: { cookie: context.cookie },
+    });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: `Livre introuvable : ${id}.` });
+  });
+
+  it("cloisonne les livres entre bibliothèques et entre utilisateurs", async () => {
+    const context = await setup();
+    const otherLibrary = await createLibraryForTest(context.server, context.cookie, "Autre bibliothèque");
+    const created = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Livre privé" },
+    });
+    const book = created.json() as Book;
+
+    const ownOtherLibrary = await context.server.app.inject({
+      method: "GET",
+      url: `/api/libraries/${otherLibrary.id}/books/${book.id}`,
+      headers: { cookie: context.cookie },
+    });
+    expect(ownOtherLibrary.statusCode).toBe(404);
+    expect(ownOtherLibrary.json()).toEqual({ error: `Livre introuvable : ${book.id}.` });
+
+    const beatrice = await registerAccount(context.server, {
+      displayName: "Béatrice",
+      email: "beatrice@exemple.fr",
+      password: "autre-mot-de-passe",
+    });
+    for (const [method, url, payload] of [
+      ["GET", `/api/libraries/${context.libraryId}/books`, undefined],
+      ["GET", bookUrl(context, book.id), undefined],
+      ["POST", `/api/libraries/${context.libraryId}/books`, { title: "Intrusion" }],
+      ["PATCH", bookUrl(context, book.id), { title: "Volé" }],
+      ["DELETE", bookUrl(context, book.id), undefined],
+    ] as const) {
+      const response = await context.server.app.inject({
+        method,
+        url,
+        headers: { cookie: beatrice.cookie },
+        ...(payload ? { payload } : {}),
+      });
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ error: `Bibliothèque introuvable : ${context.libraryId}.` });
+    }
+    const stillThere = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context, book.id),
+      headers: { cookie: context.cookie },
+    });
+    expect(stillThere.statusCode).toBe(200);
+    expect((stillThere.json() as Book).title).toBe("Livre privé");
+
+    const noSession = await context.server.app.inject({
+      method: "GET",
+      url: bookUrl(context),
+    });
+    expect(noSession.statusCode).toBe(401);
   });
 });

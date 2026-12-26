@@ -23,12 +23,31 @@ export const READING_STATUS_LABELS: Record<ReadingStatus, string> = {
   read: "Lu",
 };
 
+/** Compte local : l'email est unique et normalisé en minuscules. */
+export interface User {
+  id: string;
+  displayName: string;
+  email: string;
+  /** Date de création du compte (horodatage ISO 8601). */
+  createdAt: string;
+}
+
+/** Bibliothèque personnelle : elle appartient à un seul utilisateur. */
+export interface Library {
+  id: string;
+  ownerId: string;
+  name: string;
+  /** Date de création (horodatage ISO 8601). */
+  createdAt: string;
+}
+
 /** Note de 1 à 5 étoiles. */
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
 /** Données nécessaires à la création d'un livre (les dates sont calculées par le domaine). */
 export interface NewBook {
   id: string;
+  libraryId: string;
   title: string;
   author?: string | undefined;
   isbn?: string | null | undefined;
@@ -58,6 +77,8 @@ export interface BookPatch {
 /** Entrée du carnet de lecture. */
 export interface Book {
   id: string;
+  /** Bibliothèque à laquelle le livre appartient. */
+  libraryId: string;
   title: string;
   /** Auteur ou autrice ; chaîne vide si non renseigné. */
   author: string;

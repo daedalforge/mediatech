@@ -9,5 +9,5 @@
     "noEmit": true
   },
   "include": ["src/web", "src/domain", "src/shared", "src/test"],
-  "exclude": ["src/domain/**/*.test.ts"]
+  "exclude": ["src/domain/**/*.test.ts", "src/test/server.ts"]
 }

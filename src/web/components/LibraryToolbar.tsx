@@ -74,7 +74,7 @@ export function LibraryToolbar({
         onSubmit={(event) => event.preventDefault()}
       >
         <label className="sr-only" htmlFor="search-input">
-          Rechercher dans tout le carnet : titre, auteur, ISBN, tags, description ou type
+          Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description ou type
         </label>
         <Icon name="i-search" className="icon search__icon" />
         <input
@@ -83,7 +83,7 @@ export function LibraryToolbar({
           id="search-input"
           name="q"
           type="search"
-          placeholder="Rechercher dans tout le carnet"
+          placeholder="Rechercher dans toute la bibliothèque"
           autoComplete="off"
           spellCheck={false}
           aria-controls="library-panel"

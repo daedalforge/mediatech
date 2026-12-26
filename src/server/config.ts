@@ -25,6 +25,7 @@ const envSchema = z.object({
     .default("Europe/Paris"),
   APP_USERNAME: z.string().trim().min(1).default("mediatech"),
   APP_PASSWORD: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères.").optional(),
+  SESSION_COOKIE_SECURE: z.enum(["true", "false"]).optional(),
 });
 
 export interface AppConfig {
@@ -35,6 +36,7 @@ export interface AppConfig {
   readonly webDist: string;
   readonly timezone: string;
   readonly auth: AuthConfig | null;
+  readonly secureCookies: boolean;
 }
 
 /** Valide les variables d'environnement et retourne une configuration typée. */
@@ -56,5 +58,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     auth: result.data.APP_PASSWORD
       ? { username: result.data.APP_USERNAME, password: result.data.APP_PASSWORD }
       : null,
+    secureCookies: result.data.SESSION_COOKIE_SECURE
+      ? result.data.SESSION_COOKIE_SECURE === "true"
+      : result.data.NODE_ENV === "production",
   };
 }

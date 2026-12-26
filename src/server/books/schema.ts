@@ -49,6 +49,8 @@ export const updateBookSchema = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "Aucune modification fournie." });
 
-export const bookIdParamsSchema = z.object({
-  id: z.string().trim().min(1, "Identifiant manquant.").max(100, "Identifiant trop long."),
-});
+const idSchema = z.string().trim().min(1, "Identifiant manquant.").max(100, "Identifiant trop long.");
+
+export const libraryBooksParamsSchema = z.object({ libraryId: idSchema });
+
+export const bookParamsSchema = z.object({ libraryId: idSchema, id: idSchema });

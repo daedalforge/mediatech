@@ -1,13 +1,31 @@
 import { describe, expect, it } from "vitest";
-import type { Book } from "../domain/types.js";
+import type { Book, Library, User } from "../domain/types.js";
 import { createLibraryApi, LibraryApiError, type FetchLike } from "./api.js";
 
 function responseJson(value: unknown, status = 200) {
-  return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
+
+const user: User = {
+  id: "u1",
+  displayName: "Albert Camus",
+  email: "albert@exemple.fr",
+  createdAt: "2026-12-26T10:00:00.000Z",
+};
+
+const library: Library = {
+  id: "l1",
+  ownerId: "u1",
+  name: "Mon carnet",
+  createdAt: "2026-12-26T10:00:00.000Z",
+};
 
 const book: Book = {
   id: "b1",
+  libraryId: "l1",
   title: "Dune",
   author: "Frank Herbert",
   isbn: null,
@@ -23,72 +41,151 @@ const book: Book = {
   finishedOn: null,
 };
 
-describe("createLibraryApi", () => {
-  it("liste les livres", async () => {
-    const calls: Array<{ path: string; init: RequestInit | undefined }> = [];
-    const fetchMock: FetchLike = async (input, init) => {
-      calls.push({ path: String(input), init });
-      return responseJson([book]);
+interface Call {
+  path: string;
+  method: string;
+  body?: string | undefined;
+}
+
+function recordCalls(handle: (call: Call) => Response): { calls: Call[]; fetchMock: FetchLike } {
+  const calls: Call[] = [];
+  const fetchMock: FetchLike = async (input, init) => {
+    const call: Call = {
+      path: String(input),
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? init.body : undefined,
     };
+    calls.push(call);
+    return handle(call);
+  };
+  return { calls, fetchMock };
+}
+
+describe("createLibraryApi — session", () => {
+  it("récupère l'utilisateur courant et retourne null sur un 401", async () => {
+    const { calls, fetchMock } = recordCalls(() => responseJson({ user }));
     const api = createLibraryApi(fetchMock);
-    expect(await api.listBooks()).toEqual([book]);
-    expect(calls[0]?.path).toBe("/api/books");
-    expect(calls[0]?.init).toBeUndefined();
+    expect(await api.getCurrentUser()).toEqual(user);
+    expect(calls[0]).toMatchObject({ path: "/api/auth/me", method: "GET" });
+
+    const anonymous = createLibraryApi(async () =>
+      responseJson({ error: "Authentification requise." }, 401),
+    );
+    expect(await anonymous.getCurrentUser()).toBeNull();
+
+    const failing = createLibraryApi(async () => responseJson({ error: "Panne." }, 500));
+    await expect(failing.getCurrentUser()).rejects.toMatchObject({ status: 500, message: "Panne." });
   });
 
-  it("crée, modifie et supprime un livre", async () => {
-    const calls: Array<{ path: string; method: string; body?: string | undefined }> = [];
-    const fetchMock: FetchLike = async (input, init) => {
-      calls.push({
-        path: String(input),
-        method: init?.method ?? "GET",
-        body: typeof init?.body === "string" ? init.body : undefined,
-      });
-      if (init?.method === "DELETE") return new Response(null, { status: 204 });
-      return responseJson(book, init?.method === "POST" ? 201 : 200);
-    };
+  it("inscrit, connecte et déconnecte", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.path === "/api/auth/logout") return new Response(null, { status: 204 });
+      return responseJson({ user }, 201);
+    });
     const api = createLibraryApi(fetchMock);
-    await api.createBook({ title: "Dune" });
-    await api.updateBook("b1", { rating: 5 });
-    await api.deleteBook("b1");
+    expect(await api.register({ displayName: "Albert", email: "albert@exemple.fr", password: "mot-de-passe" })).toEqual(user);
+    expect(await api.login({ email: "albert@exemple.fr", password: "mot-de-passe" })).toEqual(user);
+    expect(await api.logout()).toBeUndefined();
+    expect(calls[0]).toMatchObject({ path: "/api/auth/register", method: "POST" });
+    expect(calls[0]?.body).toBe(
+      JSON.stringify({ displayName: "Albert", email: "albert@exemple.fr", password: "mot-de-passe" }),
+    );
+    expect(calls[1]).toMatchObject({ path: "/api/auth/login", method: "POST" });
+    expect(calls[1]?.body).toBe(JSON.stringify({ email: "albert@exemple.fr", password: "mot-de-passe" }));
+    expect(calls[2]).toMatchObject({ path: "/api/auth/logout", method: "POST" });
+  });
+});
 
-    expect(calls[0]).toMatchObject({ path: "/api/books", method: "POST" });
-    expect(calls[0]?.body).toBe(JSON.stringify({ title: "Dune" }));
-    expect(calls[1]).toMatchObject({ path: "/api/books/b1", method: "PATCH" });
-    expect(calls[1]?.body).toBe(JSON.stringify({ rating: 5 }));
-    expect(calls[2]).toMatchObject({ path: "/api/books/b1", method: "DELETE" });
+describe("createLibraryApi — bibliothèques", () => {
+  it("liste, crée, renomme et supprime des bibliothèques", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "GET") return responseJson([library]);
+      return responseJson(library, call.method === "POST" ? 201 : 200);
+    });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.listLibraries()).toEqual([library]);
+    expect(await api.createLibrary({ name: "Romans" })).toEqual(library);
+    expect(await api.updateLibrary("l1", { name: "Classiques" })).toEqual(library);
+    await api.deleteLibrary("l1");
+    expect(calls[0]).toMatchObject({ path: "/api/libraries", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/libraries", method: "POST" });
+    expect(calls[1]?.body).toBe(JSON.stringify({ name: "Romans" }));
+    expect(calls[2]).toMatchObject({ path: "/api/libraries/l1", method: "PATCH" });
+    expect(calls[2]?.body).toBe(JSON.stringify({ name: "Classiques" }));
+    expect(calls[3]).toMatchObject({ path: "/api/libraries/l1", method: "DELETE" });
+  });
+});
+
+describe("createLibraryApi — livres", () => {
+  it("liste, crée, modifie et supprime un livre dans sa bibliothèque", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "GET") return responseJson([book]);
+      return responseJson(book, call.method === "POST" ? 201 : 200);
+    });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.listBooks("l1")).toEqual([book]);
+    expect(await api.createBook("l1", { title: "Dune" })).toEqual(book);
+    expect(await api.updateBook("l1", "b1", { rating: 5 })).toEqual(book);
+    await api.deleteBook("l1", "b1");
+
+    expect(calls[0]).toMatchObject({ path: "/api/libraries/l1/books", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/libraries/l1/books", method: "POST" });
+    expect(calls[1]?.body).toBe(JSON.stringify({ title: "Dune" }));
+    expect(calls[2]).toMatchObject({ path: "/api/libraries/l1/books/b1", method: "PATCH" });
+    expect(calls[2]?.body).toBe(JSON.stringify({ rating: 5 }));
+    expect(calls[3]).toMatchObject({ path: "/api/libraries/l1/books/b1", method: "DELETE" });
   });
 
-  it("encode la recherche de métadonnées", async () => {
-    let calledUrl = "";
+  it("encode les identifiants et la recherche de métadonnées", async () => {
+    const calls: string[] = [];
     const fetchMock: FetchLike = async (input) => {
-      calledUrl = String(input);
+      calls.push(String(input));
       return responseJson([]);
     };
     const api = createLibraryApi(fetchMock);
+    await api.listBooks("l 1/2");
+    await api.deleteLibrary("l 1");
     await api.searchMetadata("La Peste & Camus");
-    expect(calledUrl).toBe("/api/metadata/search?q=La+Peste+%26+Camus");
+    expect(calls).toEqual([
+      "/api/libraries/l%201%2F2/books",
+      "/api/libraries/l%201",
+      "/api/metadata/search?q=La+Peste+%26+Camus",
+    ]);
   });
+});
 
-  it("remonte le message d'erreur du serveur", async () => {
-    const fetchMock: FetchLike = async () => responseJson({ error: "Le titre est obligatoire." }, 400);
+describe("createLibraryApi — erreurs", () => {
+  it("remonte le message d'erreur du serveur et son statut", async () => {
+    const fetchMock: FetchLike = async () =>
+      responseJson({ error: "Le titre est obligatoire." }, 400);
     const api = createLibraryApi(fetchMock);
-    await expect(api.createBook({ title: "" })).rejects.toMatchObject({
+    await expect(api.createBook("l1", { title: "" })).rejects.toMatchObject({
       name: "LibraryApiError",
       message: "Le titre est obligatoire.",
+      status: 400,
     });
   });
 
-  it("gère les erreurs réseau et les réponses illisibles", async () => {
+  it("gère les erreurs réseau, les réponses illisibles et les réponses sans contenu", async () => {
     const offline = createLibraryApi(async () => {
       throw new TypeError("offline");
     });
-    await expect(offline.listBooks()).rejects.toBeInstanceOf(LibraryApiError);
+    await expect(offline.listLibraries()).rejects.toBeInstanceOf(LibraryApiError);
+    await expect(offline.getCurrentUser()).rejects.toMatchObject({ status: 0 });
 
     const invalid = createLibraryApi(async () => new Response("pas du json", { status: 200 }));
-    await expect(invalid.listBooks()).rejects.toThrow(/illisible/);
+    await expect(invalid.listLibraries()).rejects.toThrow(/illisible/);
 
     const serverError = createLibraryApi(async () => new Response("boom", { status: 500 }));
-    await expect(serverError.listBooks()).rejects.toThrow(/serveur/);
+    await expect(serverError.listLibraries()).rejects.toThrow(/serveur/);
+
+    const emptyError = createLibraryApi(async () => responseJson({ error: "  " }, 409));
+    await expect(emptyError.listLibraries()).rejects.toThrow(/échoué/);
+
+    const noContent = createLibraryApi(async () => new Response(null, { status: 204 }));
+    await expect(noContent.logout()).resolves.toBeUndefined();
+    await expect(noContent.deleteLibrary("l1")).resolves.toBeUndefined();
   });
 });
