@@ -32,6 +32,12 @@ import { InstallAppButton } from "./components/InstallAppButton.js";
 import { InvitationsPanel } from "./components/InvitationsPanel.js";
 import { LibraryBar } from "./components/LibraryBar.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
+import { MobileAppBar } from "./components/MobileAppBar.js";
+import { MobileBookList } from "./components/MobileBookList.js";
+import { MobileControlsDialog } from "./components/MobileControlsDialog.js";
+import { MobileLibrariesDialog } from "./components/MobileLibrariesDialog.js";
+import { MobileListSummary } from "./components/MobileListSummary.js";
+import { MobileSettingsDialog } from "./components/MobileSettingsDialog.js";
 import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
 import { LibraryToolbar } from "./components/LibraryToolbar.js";
 import { ListControls } from "./components/ListControls.js";
@@ -47,9 +53,11 @@ import {
   activeFacetCount,
   hasActiveFacets,
   loadListPreferences,
+  loadMobileView,
   matchesFacetFilters,
   ratingFacetCounts,
   saveListPreferences,
+  saveMobileView,
   sortBooks,
   tagFacetCounts,
   tagFacetOptions,
@@ -58,6 +66,7 @@ import {
   type FacetSelection,
   type RatingFilter,
 } from "./list-query.js";
+import { MOBILE_MEDIA_QUERY, useMediaQuery } from "./use-media-query.js";
 
 interface WorkspaceProps {
   readonly api?: LibraryApi;
@@ -91,6 +100,7 @@ export function Workspace({
   appInstalled,
   onInstallPromptConsumed,
 }: WorkspaceProps) {
+  const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
   const [libraries, setLibraries] = useState<LibrarySummary[]>([]);
   const [librariesState, setLibrariesState] = useState<LoadState>("loading");
   const [librariesError, setLibrariesError] = useState("");
@@ -105,6 +115,10 @@ export function Workspace({
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
   const [sort, setSort] = useState<BookSort>(() => loadListPreferences().sort);
   const [view, setView] = useState<BookView>(() => loadListPreferences().view);
+  const [mobileView, setMobileView] = useState<BookView>(() => loadMobileView());
+  const [mobileLibrariesOpen, setMobileLibrariesOpen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
   const [locationFilterOpen, setLocationFilterOpen] = useState(false);
   const [locationManagerOpen, setLocationManagerOpen] = useState(false);
@@ -197,6 +211,8 @@ export function Workspace({
     setFilterDialogOpen(false);
     setLocationFilterOpen(false);
     setLocationManagerOpen(false);
+    setMobileLibrariesOpen(false);
+    setMobileControlsOpen(false);
     setLocationNameForm(null);
     setDeleteLocationId(null);
     setMovingBookId(null);
@@ -218,6 +234,17 @@ export function Workspace({
   useEffect(() => {
     saveListPreferences({ sort, view });
   }, [sort, view]);
+
+  useEffect(() => {
+    if (isMobile) saveMobileView(mobileView);
+  }, [isMobile, mobileView]);
+
+  useEffect(() => {
+    if (isMobile) return;
+    setMobileLibrariesOpen(false);
+    setMobileControlsOpen(false);
+    setMobileSettingsOpen(false);
+  }, [isMobile]);
 
   const activeLibrary = useMemo(
     () =>
@@ -414,7 +441,10 @@ export function Workspace({
     locationManagerOpen ||
     locationNameForm !== null ||
     deletingLocation !== null ||
-    movingBook !== null;
+    movingBook !== null ||
+    mobileLibrariesOpen ||
+    mobileControlsOpen ||
+    mobileSettingsOpen;
   const panelOpen = selectedBook !== null;
   useEffect(() => {
     const root = document.documentElement;
@@ -687,12 +717,29 @@ export function Workspace({
 
   function clearSearchAndFocus(): void {
     setQuery("");
-    window.setTimeout(() => document.getElementById("search-input")?.focus(), 0);
+    window.setTimeout(() => {
+      const input =
+        document.getElementById("search-input") ?? document.getElementById("mobile-search-input");
+      if (input) {
+        input.focus();
+        return;
+      }
+      document.querySelector<HTMLElement>(".mobile-appbar__action")?.focus();
+    }, 0);
   }
 
   const showLibraryBar = librariesState === "ready" && activeLibrary !== null;
   const bookLoading = activeLibrary !== null && (loadState === "idle" || loadState === "loading");
-  const showFilterRail = activeLibrary !== null && loadState === "ready" && books.length > 0;
+  const showFilterRail =
+    !isMobile && activeLibrary !== null && loadState === "ready" && books.length > 0;
+  const canOpenMobileControls =
+    activeLibrary !== null && loadState === "ready" && books.length > 0;
+  const mobileFilterCount =
+    activeFacetFilterCount +
+    (searchActive ? 1 : 0) +
+    (locationFilter.kind !== "all" ? 1 : 0);
+  const mobileSummaryLocationLabel =
+    locationFilter.kind === "all" ? null : locationFilterLabel;
 
   const locationFormParent =
     locationNameForm?.mode === "add" && locationNameForm.parentId
@@ -727,8 +774,27 @@ export function Workspace({
       ? "Aucun livre n’est rangé ici."
       : `${plural(deletingLocationBookCount, "livre", "livres")} ${deletingLocationBookCount > 1 ? "seront marqués" : "sera marqué"} « Non rangés ».`);
 
+  const bookGrid = (
+    <ul className="books" id="books" role="list">
+      {visibleBooks.map((book) => (
+        <BookCard
+          key={book.id}
+          book={book}
+          locationLabel={
+            book.locationId === null
+              ? null
+              : (locationLabels.get(book.locationId) ?? null)
+          }
+          onOpen={handleOpenPanel}
+          onStatusChange={handleStatusFromList}
+        />
+      ))}
+    </ul>
+  );
+
   return (
     <div className="workspace-page">
+      {!isMobile ? (
       <header className="site-header">
         <div className="wrap site-header__inner">
           <div className="brand">
@@ -751,6 +817,7 @@ export function Workspace({
           </div>
         </div>
       </header>
+      ) : null}
 
       <main id="main" tabIndex={-1}>
         <div className="wrap">
@@ -768,6 +835,18 @@ export function Workspace({
               />
             ) : null}
             <div className="workspace__main">
+              {isMobile ? (
+                <MobileAppBar
+                  title={activeLibrary?.name ?? "Mes bibliothèques"}
+                  canOpenLibraries={librariesState === "ready"}
+                  canOpenControls={canOpenMobileControls}
+                  activeFilterCount={mobileFilterCount}
+                  invitationsCount={invitations.length}
+                  onOpenLibraries={() => setMobileLibrariesOpen(true)}
+                  onOpenControls={() => setMobileControlsOpen(true)}
+                  onOpenSettings={() => setMobileSettingsOpen(true)}
+                />
+              ) : (
               <div className={`masthead${showLibraryBar ? " masthead--with-library" : ""}`}>
                 {showLibraryBar && activeLibrary ? (
                   <LibraryBar
@@ -822,13 +901,16 @@ export function Workspace({
                   ) : null}
                 </div>
               </div>
+              )}
 
+              {!isMobile ? (
               <InvitationsPanel
                 invitations={invitations}
                 busyId={invitationBusyId}
                 onAccept={handleAcceptInvitation}
                 onDecline={handleDeclineInvitation}
               />
+              ) : null}
 
               <section className="library" aria-labelledby="page-title">
                 {librariesState === "loading" ? (
@@ -919,42 +1001,61 @@ export function Workspace({
                       query={query}
                       onFilterChange={setActiveFilter}
                       onQueryChange={setQuery}
+                      showSearch={!isMobile}
                     />
-                    <ListControls
-                      filterKind={locationFilter.kind}
-                      filterLabel={locationFilterLabel}
-                      unlocatedCount={unlocatedCount}
-                      sort={sort}
-                      view={view}
-                      activeFilterCount={activeFacetFilterCount}
-                      onOpenLocationFilter={() => setLocationFilterOpen(true)}
-                      onClearLocationFilter={() => setLocationFilter({ kind: "all" })}
-                      onShowUnlocated={() => setLocationFilter({ kind: "unlocated" })}
-                      onSortChange={setSort}
-                      onViewChange={setView}
-                      onOpenFilters={() => setFilterDialogOpen(true)}
-                    />
-                    <ActiveFilters
-                      facets={facets}
-                      tagOrder={tagOptions}
-                      onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
-                      onRemoveRating={() => setRatingFilter("all")}
-                    />
-                    <div className="results-bar">
-                      <p
-                        className="results-count"
-                        role="status"
-                        aria-live="polite"
-                        aria-atomic="true"
-                      >
-                        {resultsText}
-                      </p>
-                      {hasActiveFilters ? (
-                        <button className="linklike results-clear" type="button" onClick={clearFilters}>
-                          Effacer les filtres
-                        </button>
-                      ) : null}
-                    </div>
+                    {!isMobile ? (
+                      <>
+                        <ListControls
+                          filterKind={locationFilter.kind}
+                          filterLabel={locationFilterLabel}
+                          unlocatedCount={unlocatedCount}
+                          sort={sort}
+                          view={view}
+                          activeFilterCount={activeFacetFilterCount}
+                          onOpenLocationFilter={() => setLocationFilterOpen(true)}
+                          onClearLocationFilter={() => setLocationFilter({ kind: "all" })}
+                          onShowUnlocated={() => setLocationFilter({ kind: "unlocated" })}
+                          onSortChange={setSort}
+                          onViewChange={setView}
+                          onOpenFilters={() => setFilterDialogOpen(true)}
+                        />
+                        <ActiveFilters
+                          facets={facets}
+                          tagOrder={tagOptions}
+                          onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
+                          onRemoveRating={() => setRatingFilter("all")}
+                        />
+                        <div className="results-bar">
+                          <p
+                            className="results-count"
+                            role="status"
+                            aria-live="polite"
+                            aria-atomic="true"
+                          >
+                            {resultsText}
+                          </p>
+                          {hasActiveFilters ? (
+                            <button className="linklike results-clear" type="button" onClick={clearFilters}>
+                              Effacer les filtres
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : (
+                      <MobileListSummary
+                        query={query}
+                        facets={facets}
+                        tagOrder={tagOptions}
+                        locationLabel={mobileSummaryLocationLabel}
+                        visibleCount={visibleBooks.length}
+                        canClearFilters={hasActiveFilters}
+                        onRemoveQuery={() => setQuery("")}
+                        onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
+                        onRemoveRating={() => setRatingFilter("all")}
+                        onRemoveLocation={() => setLocationFilter({ kind: "all" })}
+                        onClearFilters={clearFilters}
+                      />
+                    )}
 
                     <div
                       className="library-panel"
@@ -963,31 +1064,29 @@ export function Workspace({
                       aria-labelledby={`tab-${activeFilter}`}
                     >
                       {visibleBooks.length > 0 ? (
-                        view === "list" ? (
-                          <BookTable
-                            books={visibleBooks}
-                            locationLabels={locationLabels}
-                            sort={sort}
-                            onSort={setSort}
-                            onOpen={handleOpenPanel}
-                            onStatusChange={handleStatusFromList}
-                          />
+                        isMobile ? (
+                          mobileView === "list" ? (
+                            <MobileBookList
+                              books={visibleBooks}
+                              onOpen={handleOpenPanel}
+                              onStatusChange={handleStatusFromList}
+                            />
+                          ) : (
+                            bookGrid
+                          )
                         ) : (
-                          <ul className="books" id="books" role="list">
-                            {visibleBooks.map((book) => (
-                              <BookCard
-                                key={book.id}
-                                book={book}
-                                locationLabel={
-                                  book.locationId === null
-                                    ? null
-                                    : (locationLabels.get(book.locationId) ?? null)
-                                }
-                                onOpen={handleOpenPanel}
-                                onStatusChange={handleStatusFromList}
-                              />
-                            ))}
-                          </ul>
+                          view === "list" ? (
+                            <BookTable
+                              books={visibleBooks}
+                              locationLabels={locationLabels}
+                              sort={sort}
+                              onSort={setSort}
+                              onOpen={handleOpenPanel}
+                              onStatusChange={handleStatusFromList}
+                            />
+                          ) : (
+                            bookGrid
+                          )
                         )
                       ) : hasFacetFilters ? (
                         <EmptyState
@@ -1316,6 +1415,93 @@ export function Workspace({
         onClose={() => setMovingBookId(null)}
         onMove={handleMoveBook}
       />
+
+      {isMobile && activeLibrary ? (
+        <button
+          className="mobile-fab"
+          type="button"
+          onClick={() => setFormState({ mode: "add" })}
+          disabled={loadState !== "ready"}
+          aria-label="Ajouter un livre"
+        >
+          <Icon name="i-plus" />
+          <span>Ajouter</span>
+        </button>
+      ) : null}
+
+      {isMobile ? (
+        <>
+          <MobileLibrariesDialog
+            open={mobileLibrariesOpen}
+            libraries={libraries}
+            activeLibrary={activeLibrary}
+            onSelect={(libraryId) => {
+              setActiveLibraryId(libraryId);
+              setMobileLibrariesOpen(false);
+            }}
+            onCreate={() => {
+              setMobileLibrariesOpen(false);
+              setLibraryForm({ mode: "create" });
+            }}
+            onRename={(library) => {
+              setMobileLibrariesOpen(false);
+              setLibraryForm({ mode: "edit", libraryId: library.id });
+            }}
+            onDelete={(library) => {
+              setMobileLibrariesOpen(false);
+              setDeleteLibraryId(library.id);
+            }}
+            onShare={(library) => {
+              setMobileLibrariesOpen(false);
+              setShareLibraryId(library.id);
+            }}
+            onSetDefault={(library) => void handleSetDefaultLibrary(library)}
+            onClose={() => setMobileLibrariesOpen(false)}
+          />
+          <MobileControlsDialog
+            open={mobileControlsOpen}
+            query={query}
+            onQueryChange={setQuery}
+            facets={facets}
+            tagOptions={tagOptions}
+            tagCounts={tagCounts}
+            ratingCounts={ratingCounts}
+            locations={locations}
+            locationScopeBooks={locationScopeBooks}
+            locationFilter={locationFilter}
+            onLocationChange={setLocationFilter}
+            sort={sort}
+            onSortChange={setSort}
+            view={mobileView}
+            onViewChange={setMobileView}
+            visibleCount={visibleBooks.length}
+            canClearFilters={hasActiveFilters}
+            onTagChange={handleTagFilterChange}
+            onRatingChange={setRatingFilter}
+            onClearFilters={clearFilters}
+            onClose={() => setMobileControlsOpen(false)}
+          />
+          <MobileSettingsDialog
+            open={mobileSettingsOpen}
+            user={user}
+            invitations={invitations}
+            invitationBusyId={invitationBusyId}
+            onAcceptInvitation={handleAcceptInvitation}
+            onDeclineInvitation={handleDeclineInvitation}
+            canManageLocations={activeLibrary !== null && loadState === "ready"}
+            onManageLocations={() => {
+              setMobileSettingsOpen(false);
+              setLocationManagerOpen(true);
+            }}
+            installPrompt={installPrompt}
+            appInstalled={appInstalled}
+            onInstallPromptConsumed={onInstallPromptConsumed}
+            loggingOut={loggingOut}
+            onLogout={handleLogout}
+            onClose={() => setMobileSettingsOpen(false)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

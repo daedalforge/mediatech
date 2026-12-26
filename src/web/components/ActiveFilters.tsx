@@ -1,5 +1,5 @@
 import { RATING_FILTERS, type FacetSelection, type RatingFilter } from "../list-query.js";
-import { Icon } from "../icons.js";
+import { FilterChip } from "./FilterChip.js";
 
 interface ActiveFiltersProps {
   readonly facets: FacetSelection;
@@ -25,30 +25,19 @@ export function ActiveFilters({
   return (
     <div className="active-filters" role="group" aria-label="Filtres actifs">
       {selectedTags.map((tag) => (
-        <span className="filter-chip" key={tag}>
-          <span>#{tag}</span>
-          <button
-            className="filter-chip__remove"
-            type="button"
-            onClick={() => onRemoveTag(tag)}
-            aria-label={`Retirer le filtre ${tag}`}
-          >
-            <Icon name="i-x" />
-          </button>
-        </span>
+        <FilterChip
+          key={tag}
+          label={`#${tag}`}
+          removeLabel={`Retirer le filtre ${tag}`}
+          onRemove={() => onRemoveTag(tag)}
+        />
       ))}
       {facets.rating !== "all" ? (
-        <span className="filter-chip">
-          <span>{ratingLabel(facets.rating)}</span>
-          <button
-            className="filter-chip__remove"
-            type="button"
-            onClick={onRemoveRating}
-            aria-label={`Retirer le filtre ${ratingLabel(facets.rating)}`}
-          >
-            <Icon name="i-x" />
-          </button>
-        </span>
+        <FilterChip
+          label={ratingLabel(facets.rating)}
+          removeLabel={`Retirer le filtre ${ratingLabel(facets.rating)}`}
+          onRemove={onRemoveRating}
+        />
       ) : null}
     </div>
   );

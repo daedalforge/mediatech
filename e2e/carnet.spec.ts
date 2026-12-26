@@ -491,7 +491,7 @@ test.describe("carnet authentifié", () => {
     await expect(page.locator(".results-count")).toHaveText("3 livres");
   });
 
-  test("le dialogue de filtres et la vue liste fonctionnent sur mobile", async ({ page, request }) => {
+  test("la feuille de recherche et le choix de vue fonctionnent sur mobile", async ({ page, request }) => {
     await seedBook(request, {
       title: "Dune",
       author: "Frank Herbert",
@@ -508,25 +508,30 @@ test.describe("carnet authentifié", () => {
     });
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+    await expect(page.locator(".mobile-book-list")).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Filtres" })).toBeHidden();
+
+    await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
+    let dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("checkbox", { name: /#bd/ }).check();
+    await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".mobile-book-link__title")).toHaveText(["Astérix"]);
+
+    await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
+    dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByText("Grille", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
     expect(
       await page.evaluate(
         "(() => [...document.querySelectorAll('.book-card__footer')].some((element) => element.scrollWidth > element.clientWidth))()",
       ),
     ).toBe(false);
-
-    await page.getByRole("button", { name: /^Filtres/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Filtres" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("checkbox", { name: /#bd/ }).check();
-    await dialog.getByRole("button", { name: /Voir/ }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
-
-    await page.getByText("Liste", { exact: true }).click();
-    await expect(page.getByRole("region", { name: "Liste des livres" })).toBeVisible();
     const overflow = await page.evaluate(
       "document.documentElement.scrollWidth - document.documentElement.clientWidth",
     );
@@ -757,7 +762,8 @@ test.describe("carnet authentifié", () => {
     await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+    await expect(page.locator(".mobile-book-list")).toBeVisible();
     const overflow = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     expect(overflow).toBe(0);
     const dialog = await openAddDialog(page);

@@ -8,10 +8,10 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 - **Maquette interactive** : [carnet.html](carnet.html)
 - **Liste des livres** : [liste-livres.html](liste-livres.html) — trois directions comparées ; la direction **B — Rayonnage** est retenue et implémentée
 - **Localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère ; maquette implémentée
-- **Mobile** : [mobile.html](mobile.html) — trois directions pour remettre la liste des livres dans le premier écran ; proposition en attente de choix
+- **Mobile** : [mobile.html](mobile.html) — trois directions pour remettre la liste des livres dans le premier écran ; la direction **A — Liste d'abord** est retenue et implémentée
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
-`carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les deux évolutions retenues pour la liste et la localisation sont, elles, implémentées dans l'application React (`src/web/`).
+`carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les évolutions retenues pour la liste, la localisation et le mobile sont, elles, implémentées dans l'application React (`src/web/`).
 
 ## Ce que couvre la maquette
 
@@ -58,6 +58,8 @@ La maquette compare trois directions interactives :
 | **A — Liste d'abord** | En-tête compact, onglets de statut collants, recherche et filtres dans une feuille, ajout en pastille flottante, lignes compactes. | La liste commence à 101 px ; le premier livre est visible sans défiler. Direction recommandée. |
 | **B — Carnet de poche** | Barre du bas Livres / Ajouter / Réglages, grille de couvertures par défaut. | L'ajout et les réglages sont au pouce ; la liste reste dans le premier écran. |
 | **C — Recherche d'abord** | Champ de recherche toujours visible, liste en lignes compactes. | La recherche reste disponible en permanence ; la liste commence à 157 px. |
+
+La direction **A — Liste d'abord** a été retenue et implémentée dans l'application React : barre compacte, onglets de statut collants, feuille unique Rechercher et filtrer, ajout en pastille flottante, liste en lignes compactes par défaut et feuilles Bibliothèques et Réglages. Le desktop conserve son en-tête et son rail de filtres ; l'API et les règles métier ne changent pas ; la vue mobile est mémorisée séparément. La maquette reste la référence visuelle et le document de comparaison des trois directions.
 
 Les trois directions conservent les onglets de statut, la recherche, les filtres, le tri, le choix grille/liste, la fiche, le changement de statut depuis la liste et la réinitialisation des filtres au changement de bibliothèque. La gestion de la bibliothèque passe par son nom (choix et gestion) et par Réglages (compte, emplacements, installation). Le formulaire d'ajout et les écrans de partage et d'emplacements sont simplifiés dans la maquette ; les formulaires complets et les actions de retrait restent ceux de l'application. Aucune règle métier ni route API n'est modifiée.
 

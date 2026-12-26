@@ -3,13 +3,17 @@ import type { Book, Rating, ReadingStatus } from "../domain/types.js";
 import {
   BOOK_SORTS,
   DEFAULT_LIST_PREFERENCES,
+  DEFAULT_MOBILE_VIEW,
   LIST_PREFERENCES_KEY,
+  MOBILE_VIEW_KEY,
   activeFacetCount,
   loadListPreferences,
+  loadMobileView,
   matchesFacetFilters,
   matchesRatingFilter,
   ratingFacetCounts,
   saveListPreferences,
+  saveMobileView,
   sortBooks,
   sortHeaderAria,
   tagFacetCounts,
@@ -255,5 +259,30 @@ describe("préférences de liste", () => {
     expect(() => saveListPreferences({ sort: "title-asc", view: "grid" }, failing)).not.toThrow();
     expect(loadListPreferences(failing)).toEqual(DEFAULT_LIST_PREFERENCES);
     expect(LIST_PREFERENCES_KEY).toBe("mediatech-list-preferences");
+  });
+
+  it("mémorise une vue mobile distincte, en lignes compactes par défaut", () => {
+    const storage = fakeStorage();
+    expect(loadMobileView(storage)).toBe(DEFAULT_MOBILE_VIEW);
+    expect(loadMobileView(null)).toBe("list");
+
+    saveMobileView("grid", storage);
+    expect(storage.value).toBe("grid");
+    expect(loadMobileView(storage)).toBe("grid");
+
+    expect(loadMobileView(fakeStorage("table"))).toBe("list");
+    expect(loadMobileView(fakeStorage("list"))).toBe("list");
+
+    const failing: PreferenceStorage = {
+      getItem: () => {
+        throw new Error("refusé");
+      },
+      setItem: () => {
+        throw new Error("refusé");
+      },
+    };
+    expect(() => saveMobileView("grid", failing)).not.toThrow();
+    expect(loadMobileView(failing)).toBe("list");
+    expect(MOBILE_VIEW_KEY).toBe("mediatech-mobile-view");
   });
 });
