@@ -1,6 +1,6 @@
 # Design — Mediatech
 
-La direction retenue est **Carnet** : un carnet de lecture personnel, simple et sobre. Le périmètre métier (livres, statut À lire / En cours / Lu, note et avis, tags, recherche globale) est décrit dans [docs/BUSINESS.md](../docs/BUSINESS.md). La direction est désormais implémentée dans l'application React (`src/web/`) ; cette maquette autonome reste la référence visuelle.
+La direction retenue est **Carnet** : un carnet de lecture personnel, simple et sobre. Le périmètre métier (comptes locaux, bibliothèques personnelles, livres, statut À lire / En cours / Lu, note et avis, tags, recherche globale) est décrit dans [docs/BUSINESS.md](../docs/BUSINESS.md). La direction est désormais implémentée dans l'application React (`src/web/`), qui ajoute les écrans de connexion et de gestion des bibliothèques ; cette maquette autonome reste la référence visuelle du carnet.
 
 ## Ouvrir
 

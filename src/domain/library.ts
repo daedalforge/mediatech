@@ -95,6 +95,7 @@ export function createBook(input: NewBook, today: string): Book {
   const status = input.status ?? "to-read";
   return {
     id: input.id,
+    libraryId: input.libraryId,
     title: input.title.trim(),
     author: (input.author ?? "").trim(),
     isbn: cleanOptionalText(input.isbn ?? null),

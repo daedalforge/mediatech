@@ -40,7 +40,7 @@ describe("format", () => {
 
   it("génère une palette déterministe pour chaque livre", () => {
     const book = createBook(
-      { id: "b1", title: "Dune", author: "Frank Herbert", type: "novel" },
+      { id: "b1", libraryId: "l1", title: "Dune", author: "Frank Herbert", type: "novel" },
       "2026-12-25",
     );
     const first = coverPalette(book);

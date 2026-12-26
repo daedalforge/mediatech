@@ -22,6 +22,9 @@ describe("migrate", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as Array<{ name: string }>;
     expect(tables.map((row) => row.name)).toContain("books");
+    expect(tables.map((row) => row.name)).toContain("users");
+    expect(tables.map((row) => row.name)).toContain("sessions");
+    expect(tables.map((row) => row.name)).toContain("libraries");
     expect(tables.map((row) => row.name)).toContain("schema_migrations");
     const versions = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
@@ -44,5 +47,48 @@ describe("migrate", () => {
     expect(() => insert.run("b1", "Titre", "", "film", "to-read", null, "[]", "2026-12-25")).toThrow();
     expect(() => insert.run("b2", "Titre", "", "novel", "finished", null, "[]", "2026-12-25")).toThrow();
     expect(() => insert.run("b3", "Titre", "", "novel", "to-read", 6, "[]", "2026-12-25")).toThrow();
+  });
+
+  it("migre une base v1 sans perdre les livres existants", () => {
+    const database = freshDb();
+    const initial = MIGRATIONS.find((migration) => migration.version === 1);
+    if (!initial) throw new Error("Migrations v1 attendue.");
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    database.exec(initial.sql);
+    database
+      .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, 'create_books', ?)")
+      .run("2026-12-25T10:00:00.000Z");
+    database
+      .prepare(
+        "INSERT INTO books (id, title, type, status, tags, added_on) VALUES ('legacy', 'Livre existant', 'novel', 'to-read', '[]', '2026-12-24')",
+      )
+      .run();
+
+    migrate(database);
+
+    const book = database
+      .prepare("SELECT title, library_id FROM books WHERE id = 'legacy'")
+      .get() as { title: string; library_id: string | null };
+    expect(book).toEqual({ title: "Livre existant", library_id: null });
+    const versions = database.prepare("SELECT version FROM schema_migrations ORDER BY version").all() as Array<{
+      version: number;
+    }>;
+    expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
+  });
+
+  it("active les clés étrangères et refuse une bibliothèque inexistante", () => {
+    const database = freshDb();
+    migrate(database);
+    const foreignKeys = database.prepare("PRAGMA foreign_keys").get() as { foreign_keys: number };
+    expect(foreignKeys.foreign_keys).toBe(1);
+    expect(() =>
+      database
+        .prepare(
+          "INSERT INTO books (id, library_id, title, type, status, tags, added_on) VALUES ('b1', 'inconnue', 'Titre', 'novel', 'to-read', '[]', '2026-12-25')",
+        )
+        .run(),
+    ).toThrow();
   });
 });

@@ -2,9 +2,14 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { registerAccountGuard } from "./accounts/guard.js";
+import { registerAccountRoutes } from "./accounts/routes.js";
+import type { AccountsService } from "./accounts/service.js";
 import { basicAuthChallenge, hasValidCredentials, type AuthConfig } from "./auth.js";
 import { registerBookRoutes } from "./books/routes.js";
 import type { BooksStore } from "./books/repository.js";
+import type { LibrariesStore } from "./libraries/repository.js";
+import { registerLibraryRoutes } from "./libraries/routes.js";
 import { registerMetadataRoutes } from "./metadata/routes.js";
 import type { MetadataProvider } from "./metadata/provider.js";
 
@@ -16,11 +21,15 @@ function clientErrorStatus(error: unknown): number | null {
 
 export interface BuildAppOptions {
   readonly books: BooksStore;
+  readonly libraries: LibrariesStore;
+  readonly accounts: AccountsService;
   readonly metadata: MetadataProvider;
   readonly today: () => string;
+  readonly now: () => Date;
   readonly newId: () => string;
   readonly webDist?: string;
   readonly logger?: boolean;
+  readonly secureCookies?: boolean | undefined;
   readonly auth?: AuthConfig | null;
 }
 
@@ -53,8 +62,21 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     });
   }
 
+  const secureCookies = options.secureCookies ?? false;
+  registerAccountGuard(app, { accounts: options.accounts, secureCookies });
   app.get("/api/health", async () => ({ status: "ok" }));
-  registerBookRoutes(app, { books: options.books, today: options.today, newId: options.newId });
+  registerAccountRoutes(app, { accounts: options.accounts, secureCookies });
+  registerLibraryRoutes(app, {
+    libraries: options.libraries,
+    now: options.now,
+    newId: options.newId,
+  });
+  registerBookRoutes(app, {
+    books: options.books,
+    libraries: options.libraries,
+    today: options.today,
+    newId: options.newId,
+  });
   registerMetadataRoutes(app, { metadata: options.metadata });
 
   if (options.webDist) {

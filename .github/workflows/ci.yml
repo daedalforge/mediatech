@@ -66,8 +66,12 @@ jobs:
       - name: Smoke test container
         run: |
           set -euo pipefail
-          docker run --rm -d --name mediatech-ci -p 3101:3000 -e DATABASE_PATH=/tmp/mediatech.sqlite mediatech:ci
-          cleanup() { docker rm -f mediatech-ci >/dev/null 2>&1 || true; }
+          cookie_jar=$(mktemp)
+          docker run --rm -d --name mediatech-ci -p 3101:3000 \
+            -e DATABASE_PATH=/tmp/mediatech.sqlite \
+            -e SESSION_COOKIE_SECURE=false \
+            mediatech:ci
+          cleanup() { docker rm -f mediatech-ci >/dev/null 2>&1 || true; rm -f "$cookie_jar"; }
           trap cleanup EXIT
           for attempt in $(seq 1 30); do
             if curl -fsS --max-time 5 http://127.0.0.1:3101/api/health >/dev/null; then
@@ -80,8 +84,18 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:3101/api/health
-          curl -fsS -X POST http://127.0.0.1:3101/api/books \
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/libraries)
+          if [ "$status" != "401" ]; then
+            echo "Les bibliothèques doivent exiger une session (reçu : $status)"
+            exit 1
+          fi
+          curl -fsS -c "$cookie_jar" -X POST http://127.0.0.1:3101/api/auth/register \
+            -H 'content-type: application/json' \
+            -d '{"displayName":"Smoke Test","email":"smoke@exemple.test","password":"smoke-test-password"}' >/dev/null
+          library_id=$(curl -fsS -b "$cookie_jar" http://127.0.0.1:3101/api/libraries | \
+            python3 -c 'import json, sys; libraries = json.load(sys.stdin); print(libraries[0]["id"])')
+          curl -fsS -b "$cookie_jar" -X POST "http://127.0.0.1:3101/api/libraries/${library_id}/books" \
             -H 'content-type: application/json' \
             -d '{"title":"Smoke test"}' >/dev/null
-          curl -fsS http://127.0.0.1:3101/api/books | grep -q 'Smoke test'
+          curl -fsS -b "$cookie_jar" "http://127.0.0.1:3101/api/libraries/${library_id}/books" | grep -q 'Smoke test'
           docker logs mediatech-ci

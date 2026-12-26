@@ -11,6 +11,8 @@ L'application est conçue pour tourner sur **un seul processus Node** : Fastify 
 - volume Fly `mediatech_data` monté sur `/data` ; base SQLite `/data/mediatech.db`, migrations appliquées au démarrage ;
 - `tini` sert d'init (récolte des processus enfants et transmission des signaux) ; le script d'entrée corrige les droits du volume puis abandonne root pour exécuter Node avec l'utilisateur `node` ;
 - healthcheck Fly et Docker sur `/api/health`, qui reste public ;
+- comptes locaux dans la même base SQLite : mots de passe hachés avec scrypt, sessions opaques (hash SHA-256 stocké), cookie `HttpOnly`/`SameSite=Lax`/`Secure` en production ;
+- au premier démarrage sur une base existante, le premier compte créé reprend les livres de l'ancien carnet unique dans sa bibliothèque « Mon carnet » ; ensuite chaque compte reste cloisonné à ses propres bibliothèques ;
 - HTTPS forcé, aucune autre exposition réseau ;
 - sauvegardes automatiques quotidiennes du volume par Fly (rétention configurée à 14 jours, 10 Go de snapshots couverts par le plan Free).
 
@@ -34,7 +36,7 @@ Prérequis : un compte Fly.io avec une carte (plan Free), [flyctl](https://fly.i
 fly apps create mediatech-daedalforge
 fly volumes create mediatech_data --region fra --size 1 --app mediatech-daedalforge
 
-# 2. Optionnel mais fortement recommandé : protéger l'accès (Basic Auth)
+# 2. Obligatoire en production : protéger l'accès (Basic Auth), en complément des comptes locaux
 fly secrets set APP_USERNAME=mediatech APP_PASSWORD='un-mot-de-passe-solide' --app mediatech-daedalforge
 
 # 3. Créer un jeton de déploiement limité à cette app (validité 1 an ici)
@@ -76,7 +78,12 @@ Le workflow est limité par une protection d'environnement GitHub (`production`)
 
 ## Accès protégé
 
-Sans `APP_PASSWORD`, l'application est **publique**. En production, poser un secret Fly :
+L'application combine deux couches :
+
+1. une protection externe optionnelle **Basic Auth** si `APP_PASSWORD` est défini ;
+2. des **comptes locaux** (email + mot de passe) qui cloisonnent les bibliothèques de chaque utilisateur.
+
+Sans `APP_PASSWORD`, l'écran de connexion reste exposé et l'inscription est ouverte : n'importe qui peut créer un compte. En production, poser un secret Fly :
 
 ```bash
 fly secrets set APP_USERNAME=mediatech APP_PASSWORD='au-moins-8-caracteres' --app mediatech-daedalforge
@@ -87,6 +94,13 @@ fly secrets list --app mediatech-daedalforge
 - Le nom d'utilisateur vaut `mediatech` par défaut ; surchargeable avec `APP_USERNAME`. Le mot de passe doit faire au moins 8 caractères. Utiliser un mot de passe long et unique (gestionnaire de mots de passe).
 - Les échecs renvoient `401 { "error": "Authentification requise." }` avec le challenge `WWW-Authenticate`. Le navigateur affiche sa boîte de dialogue et mémorise les identifiants pour l'origine.
 - Les secrets Fly ne sont pas versionnés et ne doivent jamais être commités. Le jeton Fly est stocké uniquement comme secret GitHub, limité à l'app.
+
+### Comptes locaux
+
+- Les comptes se créent depuis l'écran « Créer un compte » de l'application. Il n'y a ni rôle administrateur, ni invitation, ni vérification d'email.
+- Garder `APP_PASSWORD` actif est fortement recommandé, en particulier lors de la mise à niveau : le **premier compte créé** sur une base existante reprend les livres de l'ancien carnet unique dans sa bibliothèque « Mon carnet ». Sans protection externe, un visiteur pourrait créer ce premier compte.
+- Les mots de passe sont hachés avec scrypt ; les sessions durent 30 jours et sont invalidées à la déconnexion. Le cookie de session est `HttpOnly`, `SameSite=Lax` et `Secure` (par défaut en production). Pour un test HTTP local uniquement, définir `SESSION_COOKIE_SECURE=false` ; ne jamais désactiver cette option sur une URL publique.
+- Les accès aux bibliothèques et aux livres d'un autre compte renvoient `404`. L'interface ne liste que les bibliothèques de l'utilisateur connecté.
 
 ## Exploitation
 
@@ -112,7 +126,7 @@ npm run test:e2e
 npm run start            # http://127.0.0.1:3000
 
 docker build -t mediatech .
-docker run --rm -p 3000:3000 -v mediatech_data:/data mediatech
+docker run --rm -p 3000:3000 -e SESSION_COOKIE_SECURE=false -v mediatech_data:/data mediatech
 ```
 
-Le build local et la CI produisent le même type d'image. La CI construit l'image et teste le conteneur (healthcheck, création et lecture d'un livre via l'API).
+Le build local et la CI produisent le même type d'image. L'image force `NODE_ENV=production` ; le cookie de session y est donc `Secure` par défaut. Le test HTTP du conteneur en CI désactive explicitement ce drapeau. La CI construit l'image et teste le conteneur : healthcheck, création d'un compte, session, création d'une bibliothèque et d'un livre, puis relecture via l'API authentifiée.
