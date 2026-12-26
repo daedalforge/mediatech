@@ -274,6 +274,7 @@ interface Calls {
   invitationDeclines: string[];
   bookLists: string[];
   coverRetrievals: string[];
+  coverMetadataRequests: string[];
   coverUploads: Array<{ libraryId: string; name: string; type: string; size: number }>;
   creates: Array<{ libraryId: string; payload: CreateBookPayload }>;
   updates: Array<{ libraryId: string; id: string; payload: UpdateBookPayload }>;
@@ -322,6 +323,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     invitationDeclines: [],
     bookLists: [],
     coverRetrievals: [],
+    coverMetadataRequests: [],
     coverUploads: [],
     creates: [],
     updates: [],
@@ -522,6 +524,10 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       const cover = coverUrlForIsbn(isbn);
       if (!cover) throw new Error("ISBN invalide.");
       return { cover };
+    },
+    getCoverMetadata: async (isbn) => {
+      calls.coverMetadataRequests.push(isbn);
+      return { source: "openlibrary", fetchedAt: "2026-12-26T10:00:00.000Z" };
     },
     uploadCover: async (libraryId, image) => {
       calls.coverUploads.push({
@@ -1692,6 +1698,40 @@ describe("App — couvertures", () => {
         payload: { cover: "/api/covers/uploads/upload-1" },
       },
     ]);
+  });
+
+  it("affiche la provenance et la date d’une couverture BnF dans la fiche", async () => {
+    const user = userEvent.setup();
+    const boruto = createDomainBook(
+      {
+        id: "b6",
+        libraryId: "l1",
+        title: "Boruto",
+        author: "Mikio Ikemoto",
+        tags: ["manga"],
+        isbn: "9782505123347",
+        cover: "https://exemple.test/boruto.jpg",
+      },
+      "2025-01-10",
+    );
+    const withLocalCover: Book = {
+      ...boruto,
+      cover: "/api/covers/isbn/9782505123347",
+    };
+    const fake = createFakeApi([withLocalCover]);
+    fake.api.getCoverMetadata = async (isbn) => {
+      fake.calls.coverMetadataRequests.push(isbn);
+      return { source: "bnf", fetchedAt: "2026-12-26T10:00:00.000Z" };
+    };
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Boruto" });
+    await user.click(
+      screen.getByRole("button", { name: "Ouvrir la fiche de Boruto, de Mikio Ikemoto" }),
+    );
+    const panel = await screen.findByRole("dialog", { name: "Boruto" });
+    expect(await within(panel).findByText(/Bibliothèque nationale de France/)).toBeInTheDocument();
+    expect(within(panel).getByText("26 décembre 2026")).toBeInTheDocument();
+    expect(fake.calls.coverMetadataRequests).toEqual(["9782505123347"]);
   });
 
   it("change la couverture d’un livre depuis sa fiche et refuse un fichier invalide", async () => {

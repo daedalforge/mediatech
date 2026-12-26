@@ -200,6 +200,32 @@ describe("createLibraryApi — couvertures", () => {
     });
   });
 
+  it("récupère la provenance d’une couverture et retourne null si elle est absente", async () => {
+    const calls: Call[] = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      const path = String(input);
+      calls.push({ path, method: init?.method ?? "GET" });
+      if (path.endsWith("/meta")) {
+        return responseJson({ source: "bnf", fetchedAt: "2026-12-26T10:00:00.000Z" });
+      }
+      return responseJson({ error: "Aucune couverture trouvée pour cet ISBN." }, 404);
+    };
+    const api = createLibraryApi(fetchMock);
+    expect(await api.getCoverMetadata("9782505123347")).toEqual({
+      source: "bnf",
+      fetchedAt: "2026-12-26T10:00:00.000Z",
+    });
+    expect(calls[0]).toMatchObject({
+      path: "/api/covers/isbn/9782505123347/meta",
+      method: "GET",
+    });
+
+    const missing = createLibraryApi(async () =>
+      responseJson({ error: "Aucune couverture trouvée pour cet ISBN." }, 404),
+    );
+    expect(await missing.getCoverMetadata("9782505123347")).toBeNull();
+  });
+
   it("téléverse une image de couverture pour une bibliothèque", async () => {
     const requests: Array<{ path: string; init: RequestInit | undefined }> = [];
     const fetchMock: FetchLike = async (input, init) => {

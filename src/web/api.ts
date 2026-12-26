@@ -4,6 +4,7 @@ import type {
   BookMetadata,
   CreateBookPayload,
   CreateLibraryPayload,
+  CoverMetadata,
   CoverResponse,
   CreateLocationPayload,
   InvitationForUser,
@@ -49,6 +50,7 @@ export interface LibraryApi {
   declineInvitation(invitationId: string): Promise<void>;
   listBooks(libraryId: string): Promise<Book[]>;
   retrieveCover(isbn: string): Promise<CoverResponse>;
+  getCoverMetadata(isbn: string): Promise<CoverMetadata | null>;
   uploadCover(libraryId: string, image: Blob): Promise<CoverResponse>;
   listLocations(libraryId: string): Promise<Location[]>;
   createLocation(libraryId: string, payload: CreateLocationPayload): Promise<Location>;
@@ -160,6 +162,16 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
       request<CoverResponse>(`/api/covers/isbn/${encodeURIComponent(isbn)}/resolve`, {
         method: "POST",
       }),
+    getCoverMetadata: async (isbn) => {
+      try {
+        return await request<CoverMetadata>(
+          `/api/covers/isbn/${encodeURIComponent(isbn)}/meta`,
+        );
+      } catch (error) {
+        if (error instanceof LibraryApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
     uploadCover: (libraryId, image) =>
       request<CoverResponse>(libraryPath(libraryId, "/covers"), {
         method: "POST",

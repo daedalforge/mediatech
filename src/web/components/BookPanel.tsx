@@ -6,7 +6,13 @@ import {
   type Rating,
   type ReadingStatus,
 } from "../../domain/types.js";
-import { isAllowedCoverContentType, MAX_COVER_BYTES } from "../../shared/covers.js";
+import type { CoverMetadata } from "../../shared/api.js";
+import {
+  compactIsbn,
+  coverUrlForIsbn,
+  isAllowedCoverContentType,
+  MAX_COVER_BYTES,
+} from "../../shared/covers.js";
 import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
@@ -25,6 +31,7 @@ interface BookPanelProps {
   readonly onMove: (book: Book) => void;
   readonly onRetrieveCover: (book: Book) => Promise<void>;
   readonly onUploadCover: (book: Book, image: File) => Promise<void>;
+  readonly onLoadCoverMetadata: (isbn: string) => Promise<CoverMetadata | null>;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
   readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
   readonly onUpdateReview: (id: string, review: string) => Promise<Book>;
@@ -45,6 +52,7 @@ export function BookPanel({
   onMove,
   onRetrieveCover,
   onUploadCover,
+  onLoadCoverMetadata,
   onUpdateStatus,
   onUpdateRating,
   onUpdateReview,
@@ -56,6 +64,7 @@ export function BookPanel({
   const [uploadBusy, setUploadBusy] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
   const [coverVersion, setCoverVersion] = useState(0);
+  const [coverMetadata, setCoverMetadata] = useState<CoverMetadata | null>(null);
   const [panelError, setPanelError] = useState("");
 
   useEffect(() => {
@@ -74,6 +83,24 @@ export function BookPanel({
   useEffect(() => {
     setCoverFailed(false);
   }, [book?.id, book?.cover]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCoverMetadata(null);
+    if (book === null || book.cover === null || book.isbn === null) return;
+    const compact = compactIsbn(book.isbn);
+    if (compact === null || book.cover !== coverUrlForIsbn(compact)) return;
+    void onLoadCoverMetadata(compact)
+      .then((metadata) => {
+        if (!cancelled) setCoverMetadata(metadata);
+      })
+      .catch(() => {
+        // La mention de provenance est facultative : son absence ne bloque pas la fiche.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [book?.id, book?.cover, book?.isbn, onLoadCoverMetadata]);
 
   async function handleStatusChange(next: ReadingStatus): Promise<void> {
     if (!book || book.status === next) return;
@@ -232,6 +259,15 @@ export function BookPanel({
                 {book.isbn ? <p className="panel__isbn">ISBN {book.isbn}</p> : null}
               </div>
             </div>
+
+            {coverMetadata?.source === "bnf" ? (
+              <p className="panel__cover-credit">
+                Couverture : Bibliothèque nationale de France (Catalogue général) — récupérée le{" "}
+                <time dateTime={coverMetadata.fetchedAt.slice(0, 10)}>
+                  {formatFrDate(coverMetadata.fetchedAt.slice(0, 10))}
+                </time>.
+              </p>
+            ) : null}
 
             {panelError ? <p className="panel__alert" role="alert">{panelError}</p> : null}
 

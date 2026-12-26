@@ -13,6 +13,7 @@ export interface CoverServiceOptions {
   readonly googleBooksApiBaseUrl?: string;
   readonly googleBooksViewApiBaseUrl?: string;
   readonly googleBooksApiKey?: string;
+  readonly bnfCoverBaseUrl?: string;
   readonly missingCacheTtlMs?: number;
 }
 
@@ -35,6 +36,8 @@ const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_OPEN_LIBRARY_COVER_BASE_URL = "https://covers.openlibrary.org";
 const DEFAULT_GOOGLE_BOOKS_API_BASE_URL = "https://www.googleapis.com/books/v1/volumes";
 const DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL = "https://books.google.com/books";
+const DEFAULT_BNF_COVER_BASE_URL =
+  "https://openapi.bnf.fr/couverture/image/image/recupererImage";
 const DEFAULT_MISSING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_IMAGE_TYPES = new Set<string>(ALLOWED_COVER_CONTENT_TYPES);
 const GOOGLE_IMAGE_HOSTS = ["books.google.com", "books.googleusercontent.com"];
@@ -111,6 +114,7 @@ export class CoverService {
   private readonly googleBooksApiBaseUrl: string;
   private readonly googleBooksViewApiBaseUrl: string;
   private readonly googleBooksApiKey: string;
+  private readonly bnfCoverBaseUrl: string;
   private readonly missingCacheTtlMs: number;
 
   constructor(repository: CoverCacheStore, options: CoverServiceOptions = {}) {
@@ -124,6 +128,7 @@ export class CoverService {
     this.googleBooksApiBaseUrl = options.googleBooksApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_API_BASE_URL;
     this.googleBooksViewApiBaseUrl = options.googleBooksViewApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL;
     this.googleBooksApiKey = (options.googleBooksApiKey ?? "").trim();
+    this.bnfCoverBaseUrl = options.bnfCoverBaseUrl ?? DEFAULT_BNF_COVER_BASE_URL;
     this.missingCacheTtlMs = options.missingCacheTtlMs ?? DEFAULT_MISSING_CACHE_TTL_MS;
   }
 
@@ -135,7 +140,11 @@ export class CoverService {
     if (cached?.status === "missing" && this.missingCacheIsFresh(cached)) return null;
 
     const errors: unknown[] = [];
-    const providers = [() => this.openLibrary(isbn), () => this.googleBooks(isbn)];
+    const providers = [
+      () => this.openLibrary(isbn),
+      () => this.googleBooks(isbn),
+      () => this.bnfCover(isbn),
+    ];
     for (const provider of providers) {
       try {
         const image = await provider();
@@ -164,6 +173,13 @@ export class CoverService {
       fetchedAt: this.now().toISOString(),
     });
     return null;
+  }
+
+  /** Provenance et date de récupération d'une couverture mise en cache. */
+  metadata(isbn: string): { readonly source: string; readonly fetchedAt: string } | null {
+    const cached = this.repository.find(isbn);
+    if (cached?.status !== "found" || cached.source === null) return null;
+    return { source: cached.source, fetchedAt: cached.fetchedAt };
   }
 
   private missingCacheIsFresh(record: CoverCacheRecord): boolean {
@@ -239,6 +255,20 @@ export class CoverService {
     if (!imageUrl) return null;
     const imageResponse = await this.fetchWithTimeout(imageUrl, "image/*");
     return this.imageFromResponse(imageResponse, "google-books");
+  }
+
+  private async bnfCover(isbn: string): Promise<CoverImage | null> {
+    const api = new URL(this.bnfCoverBaseUrl);
+    api.searchParams.set("ISBN", isbn);
+    api.searchParams.set("couverture", "1");
+    api.searchParams.set("taille", "originale");
+    api.searchParams.set("largeur", "500");
+    api.searchParams.set("hauteur", "750");
+    const response = await this.fetchWithTimeout(api.toString(), "image/*");
+    // L'API BnF répond 500 lorsque la notice ne contient pas d'image de couverture.
+    if (response.status === 404 || response.status === 500) return null;
+    if (!response.ok) throw new CoverServiceError();
+    return this.imageFromResponse(response, "bnf");
   }
 
   private async googleBooksViewApi(isbn: string): Promise<CoverImage | null> {

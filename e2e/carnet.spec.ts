@@ -474,11 +474,18 @@ test.describe("carnet authentifié", () => {
     );
     await page.route("**/api/covers/**", async (route) => {
       const req = route.request();
-      if (new URL(req.url()).pathname.endsWith("/resolve")) {
+      const pathname = new URL(req.url()).pathname;
+      if (pathname.endsWith("/resolve")) {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({ cover: "/api/covers/isbn/9782070360420" }),
+        });
+      } else if (pathname.endsWith("/meta")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ source: "bnf", fetchedAt: "2026-12-26T10:00:00.000Z" }),
         });
       } else {
         await route.fulfill({ status: 200, contentType: "image/png", body: image });
@@ -495,6 +502,9 @@ test.describe("carnet authentifié", () => {
     await expect(panel.locator("img.cover__img")).toHaveAttribute(
       "src",
       "/api/covers/isbn/9782070360420",
+    );
+    await expect(panel.locator(".panel__cover-credit")).toHaveText(
+      /Bibliothèque nationale de France.*26 décembre 2026/,
     );
     await page.reload();
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
