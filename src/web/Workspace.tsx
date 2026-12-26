@@ -1121,6 +1121,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
       <footer className="site-footer">
         <div className="wrap site-footer__inner">
           <p>Carnet de lecture. Chaque bibliothèque reste privée jusqu’à votre invitation.</p>
+          <p>Couvertures : Open Library, Google Books et Bibliothèque nationale de France (Catalogue général).</p>
         </div>
       </footer>
 
@@ -1144,6 +1145,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         onMove={(book) => setMovingBookId(book.id)}
         onRetrieveCover={handlePanelRetrieveCover}
         onUploadCover={handlePanelUploadCover}
+        onLoadCoverMetadata={api.getCoverMetadata}
         onUpdateStatus={(id, status) => updateBookTracking(id, { status })}
         onUpdateRating={(id, rating) => updateBookTracking(id, { rating })}
         onUpdateReview={(id, review) => updateBookTracking(id, { review })}

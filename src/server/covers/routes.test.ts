@@ -31,6 +31,13 @@ function imageResponse() {
   });
 }
 
+function bnfMissingResponse() {
+  return new Response("<html>Erreur interne du serveur</html>", {
+    status: 500,
+    headers: { "content-type": "text/html" },
+  });
+}
+
 describe("API couvertures", () => {
   it("sert une image récupérée puis la sert depuis le cache", async () => {
     const calls: string[] = [];
@@ -65,12 +72,16 @@ describe("API couvertures", () => {
   it("retourne 404 sans image et 400 pour un ISBN invalide", async () => {
     const calls: string[] = [];
     const fetchMock: CoverFetch = async (input) => {
-      calls.push(String(input));
-      if (String(input).includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
-      return new Response("var _GBSBookInfo = {};", {
-        status: 200,
-        headers: { "content-type": "application/javascript" },
-      });
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+      if (url.includes("books.google.com/books?")) {
+        return new Response("var _GBSBookInfo = {};", {
+          status: 200,
+          headers: { "content-type": "application/javascript" },
+        });
+      }
+      return bnfMissingResponse();
     };
     server = createTestServer({ coverFetch: fetchMock });
     const account = await registerAccount(server);
@@ -82,7 +93,7 @@ describe("API couvertures", () => {
     });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: "Aucune couverture trouvée pour cet ISBN." });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
 
     const invalid = await server.app.inject({
       method: "GET",
@@ -91,7 +102,7 @@ describe("API couvertures", () => {
     });
     expect(invalid.statusCode).toBe(400);
     expect(invalid.json()).toEqual({ error: "ISBN invalide." });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   it("sert une couverture Google Books via ViewAPI sans clé API", async () => {
@@ -129,6 +140,73 @@ describe("API couvertures", () => {
     expect(calls[1]).toContain("books.google.com/books?jscmd=viewapi");
   });
 
+  it("sert une couverture BnF si Open Library et Google Books n’en ont pas", async () => {
+    const calls: string[] = [];
+    const fetchMock: CoverFetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
+      if (url.includes("books.google.com/books?")) {
+        return new Response("var _GBSBookInfo = {};", {
+          status: 200,
+          headers: { "content-type": "application/javascript" },
+        });
+      }
+      return imageResponse();
+    };
+    server = createTestServer({ coverFetch: fetchMock });
+    const account = await registerAccount(server);
+
+    const response = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/isbn/9782505123347",
+      headers: { cookie: account.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("image/jpeg");
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toContain("openapi.bnf.fr/couverture/image/image/recupererImage");
+  });
+
+  it("expose la provenance et la date de récupération d’une couverture", async () => {
+    const fetchMock: CoverFetch = async () => imageResponse();
+    server = createTestServer({ coverFetch: fetchMock });
+    const account = await registerAccount(server);
+
+    const resolved = await server.app.inject({
+      method: "POST",
+      url: "/api/covers/isbn/978-2-07-036822-8/resolve",
+      headers: { cookie: account.cookie },
+    });
+    expect(resolved.statusCode).toBe(200);
+
+    const meta = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/isbn/978-2-07-036822-8/meta",
+      headers: { cookie: account.cookie },
+    });
+    expect(meta.statusCode).toBe(200);
+    expect(meta.json()).toEqual({
+      source: "openlibrary",
+      fetchedAt: "2026-12-26T10:00:00.000Z",
+    });
+
+    const unknown = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/isbn/9782266307307/meta",
+      headers: { cookie: account.cookie },
+    });
+    expect(unknown.statusCode).toBe(404);
+
+    const invalid = await server.app.inject({
+      method: "GET",
+      url: "/api/covers/isbn/pas-un-isbn/meta",
+      headers: { cookie: account.cookie },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toEqual({ error: "ISBN invalide." });
+  });
+
   it("retourne 502 quand les fournisseurs échouent, sans mettre en cache", async () => {
     let attempts = 0;
     const fetchMock: CoverFetch = async () => {
@@ -145,14 +223,14 @@ describe("API couvertures", () => {
     });
     expect(response.statusCode).toBe(502);
     expect(response.json()).toEqual({ error: "Le service de couvertures est indisponible." });
-    expect(attempts).toBe(2);
+    expect(attempts).toBe(3);
 
     await server.app.inject({
       method: "POST",
       url: "/api/covers/isbn/9782070368228/resolve",
       headers: { cookie: account.cookie },
     });
-    expect(attempts).toBe(4);
+    expect(attempts).toBe(6);
   });
 
   it("exige une session", async () => {

@@ -77,6 +77,19 @@ export function registerCoverRoutes(app: FastifyInstance, options: CoverRoutesOp
     }
   });
 
+  app.get("/api/covers/isbn/:isbn/meta", async (request, reply) => {
+    const params = coverIsbnParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
+    const coverUrl = coverUrlForIsbn(params.data.isbn);
+    if (!coverUrl) return reply.code(400).send({ error: "ISBN invalide." });
+    const isbn = coverUrl.slice(coverUrl.lastIndexOf("/") + 1);
+    const metadata = options.covers.metadata(isbn);
+    if (!metadata) {
+      return reply.code(404).send({ error: "Aucune couverture trouvée pour cet ISBN." });
+    }
+    return metadata;
+  });
+
   app.post("/api/libraries/:libraryId/covers", async (request, reply) => {
     const params = libraryCoverParamsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });

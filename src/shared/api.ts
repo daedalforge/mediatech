@@ -70,6 +70,12 @@ export interface CoverResponse {
   readonly cover: string;
 }
 
+/** Provenance et date de récupération d'une couverture en cache. */
+export interface CoverMetadata {
+  readonly source: string;
+  readonly fetchedAt: string;
+}
+
 /** Bibliothèque vue par l'utilisateur connecté, avec son rôle et le nom du propriétaire. */
 export interface LibrarySummary extends Library {
   readonly role: LibraryRole;

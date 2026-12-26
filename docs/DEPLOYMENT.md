@@ -104,7 +104,7 @@ fly secrets list --app mediatech-daedalforge
 
 ## Couvertures Google Books (optionnel)
 
-Open Library Cover ne demande aucune clé. Le repli Google Books utilise par défaut l'API publique ViewAPI, sans clé. Pour utiliser l'API Google Books officielle (recommandé si disponible), créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :
+Open Library Cover et le service Couvertures du Catalogue général de la BnF ne demandent aucune clé. Le repli Google Books utilise par défaut l'API publique ViewAPI, sans clé. Pour utiliser l'API Google Books officielle (recommandé si disponible), créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :
 
 ```bash
 fly secrets set GOOGLE_BOOKS_API_KEY='la-cle-google-books' --app mediatech-daedalforge
