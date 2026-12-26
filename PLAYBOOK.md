@@ -52,7 +52,7 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 14. Money is integer cents; dates are ISO strings (`AAAA-MM-JJ`). Keep business calculations in pure domain functions.
 15. Tests cover happy paths, edge cases, invalid input and boundaries; test the domain without I/O.
 16. La date du jour est fournie par l'adaptateur serveur (fuseau `APP_TIMEZONE`, `Europe/Paris` par défaut) ; le domaine reçoit toujours `today` en paramètre et reste déterministe.
-17. Les appels externes (Open Library) passent par un fournisseur isolé, avec timeout, User-Agent, cache court et tests à `fetch` mocké ; une panne renvoie `502 { error }` et n'empêche pas la saisie manuelle.
+17. Les appels externes (Open Library, BnF) passent par des fournisseurs isolés, avec timeout, User-Agent, cache court et tests à `fetch` mocké. La BnF n'est appelée qu'en repli des recherches ISBN (format 10/13) sans résultat ou en erreur côté Open Library. Une panne des sources renvoie `502 { error }` et n'empêche pas la saisie manuelle.
 18. La production tourne sur un seul processus Node et un seul volume SQLite. Ne pas passer à plusieurs réplicas sans revoir la persistance. Le déploiement se fait uniquement depuis `main` via le workflow GitHub, après CI verte. Les secrets et le jeton Fly ne sont jamais commités.
 19. Toute URL de production doit être protégée par `APP_PASSWORD` (Basic Auth) ; `/api/health` reste public. Secrets requis : GitHub `FLY_API_TOKEN` ; variables GitHub `FLY_DEPLOY_ENABLED` (false par défaut) et, si besoin, `FLY_APP_NAME`/`FLY_APP_URL` ; secrets Fly `APP_PASSWORD`/`APP_USERNAME` ; fichiers Fly `Dockerfile`, `fly.toml`, volume `mediatech_data`. Les instructions de bootstrap et de coût sont dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

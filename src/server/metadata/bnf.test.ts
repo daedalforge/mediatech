@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createBnFMetadataProvider, inferBookTypeFromSubjects } from "./bnf.js";
+import type { FetchLike } from "./provider.js";
+
+const borutoXml = readFileSync(new URL("./__fixtures__/bnf-boruto.xml", import.meta.url), "utf8");
+
+function xmlResponse(xml: string, status = 200): Response {
+  return new Response(xml, { status, headers: { "content-type": "application/xml" } });
+}
+
+function emptySru(): string {
+  return `<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">
+    <srw:numberOfRecords>0</srw:numberOfRecords>
+    <srw:records/>
+  </srw:searchRetrieveResponse>`;
+}
+
+function oneSruRecord(marcFields: string): string {
+  return `<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/" xmlns:mxc="info:lc/xmlns/marcxchange-v2">
+    <srw:numberOfRecords>1</srw:numberOfRecords>
+    <srw:records><srw:record><srw:recordData>
+      <mxc:record format="UNIMARC"><mxc:datafield tag="200" ind1="1" ind2=" ">
+        <mxc:subfield code="a">Titre</mxc:subfield>
+      </mxc:datafield>${marcFields}</mxc:record>
+    </srw:recordData></srw:record></srw:records>
+  </srw:searchRetrieveResponse>`;
+}
+
+describe("createBnFMetadataProvider", () => {
+  it("mappe une notice UNIMARC et interroge le SRU par ISBN", async () => {
+    const requests: Array<{ url: URL; init: RequestInit | undefined }> = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      requests.push({ url: new URL(String(input)), init });
+      return xmlResponse(borutoXml);
+    };
+    const provider = createBnFMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const results = await provider.search("978-2-505-12334-7");
+
+    expect(requests).toHaveLength(1);
+    const { url, init } = requests[0]!;
+    expect(url.origin + url.pathname).toBe("https://catalogue.bnf.fr/api/SRU");
+    expect(url.searchParams.get("version")).toBe("1.2");
+    expect(url.searchParams.get("operation")).toBe("searchRetrieve");
+    expect(url.searchParams.get("query")).toBe('bib.isbn all "9782505123347"');
+    expect(url.searchParams.get("recordSchema")).toBe("unimarcXchange");
+    expect(url.searchParams.get("maximumRecords")).toBe("5");
+    expect(init?.headers).toMatchObject({ "User-Agent": "Mediatech/0.2 (carnet de lecture personnel)" });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      title: "Boruto : two blue vortex. 1",
+      author: "Masashi Kishimoto, Mikio Ikemoto",
+      isbn: "9782505123347",
+      type: "comic",
+      tags: ["bandes dessinées"],
+      cover: null,
+    });
+    expect(results[0]?.description).toContain("Boruto est considéré comme un traître");
+    expect(results[0]?.description?.length).toBeLessThanOrEqual(700);
+  });
+
+  it("ignore une recherche qui n'est pas un ISBN et renvoie les réponses vides", async () => {
+    let fetchCalls = 0;
+    const provider = createBnFMetadataProvider({
+      fetch: async () => {
+        fetchCalls += 1;
+        return xmlResponse(emptySru());
+      },
+      now: () => 0,
+    });
+
+    await expect(provider.search("Dune")).resolves.toEqual([]);
+    expect(fetchCalls).toBe(0);
+    await expect(provider.search("9999999999999")).resolves.toEqual([]);
+    expect(fetchCalls).toBe(1);
+  });
+
+  it("choisit les auteurs et illustrateurs, avec repli si aucun rôle reconnu", async () => {
+    const fields = `
+      <mxc:datafield tag="330" ind1=" " ind2=" "><mxc:subfield code="a">Résumé</mxc:subfield></mxc:datafield>
+      <mxc:datafield tag="700" ind1=" " ind2=" "><mxc:subfield code="4">070</mxc:subfield><mxc:subfield code="a">Auteur</mxc:subfield><mxc:subfield code="b">Un</mxc:subfield></mxc:datafield>
+      <mxc:datafield tag="701" ind1=" " ind2=" "><mxc:subfield code="4">730</mxc:subfield><mxc:subfield code="a">Traducteur</mxc:subfield><mxc:subfield code="b">Un</mxc:subfield></mxc:datafield>
+      <mxc:datafield tag="702" ind1=" " ind2=" "><mxc:subfield code="4">440</mxc:subfield><mxc:subfield code="a">Illustrateur</mxc:subfield><mxc:subfield code="b">Une</mxc:subfield></mxc:datafield>`;
+    const provider = createBnFMetadataProvider({ fetch: async () => xmlResponse(oneSruRecord(fields)), now: () => 0 });
+    const [result] = await provider.search("9780000000002");
+    expect(result?.author).toBe("Un Auteur, Une Illustrateur");
+
+    const noRoleFields = `<mxc:datafield tag="700" ind1=" " ind2=" "><mxc:subfield code="4">730</mxc:subfield><mxc:subfield code="a">Traducteur</mxc:subfield><mxc:subfield code="b">Un</mxc:subfield></mxc:datafield>`;
+    const noRoleProvider = createBnFMetadataProvider({ fetch: async () => xmlResponse(oneSruRecord(noRoleFields)), now: () => 0 });
+    const [noRoleResult] = await noRoleProvider.search("9780000000002");
+    expect(noRoleResult?.author).toBe("Un Traducteur");
+  });
+
+  it("respecte le cache", async () => {
+    let fetchCount = 0;
+    let clock = 0;
+    const provider = createBnFMetadataProvider({
+      fetch: async () => {
+        fetchCount += 1;
+        return xmlResponse(emptySru());
+      },
+      now: () => clock,
+      cacheTtlMs: 1_000,
+    });
+    await provider.search("9782505123347");
+    await provider.search("978-2-505-12334-7");
+    expect(fetchCount).toBe(1);
+    clock = 1_001;
+    await provider.search("9782505123347");
+    expect(fetchCount).toBe(2);
+  });
+
+  it("rejette les erreurs HTTP, les diagnostics SRU et les réponses invalides", async () => {
+    const httpError = createBnFMetadataProvider({ fetch: async () => xmlResponse("down", 503), now: () => 0 });
+    await expect(httpError.search("9782505123347")).rejects.toThrow(/503/);
+
+    const diagnostic = `<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">
+      <srw:numberOfRecords>0</srw:numberOfRecords>
+      <srw:diagnostics><srw:message>Erreur</srw:message></srw:diagnostics>
+    </srw:searchRetrieveResponse>`;
+    const diagnosticProvider = createBnFMetadataProvider({ fetch: async () => xmlResponse(diagnostic), now: () => 0 });
+    await expect(diagnosticProvider.search("9782505123347")).rejects.toThrow(/erreur/);
+
+    const malformed = createBnFMetadataProvider({ fetch: async () => xmlResponse("<pas-un-xml"), now: () => 0 });
+    await expect(malformed.search("9782505123347")).rejects.toThrow(/invalide/);
+
+    const badRoot = createBnFMetadataProvider({ fetch: async () => xmlResponse("<autre/>"), now: () => 0 });
+    await expect(badRoot.search("9782505123347")).rejects.toThrow(/invalide/);
+  });
+
+  it("déduit le type à partir des genres et sujets", () => {
+    expect(inferBookTypeFromSubjects(["Mangas"])).toBe("manga");
+    expect(inferBookTypeFromSubjects(["Bandes dessinées"])).toBe("comic");
+    expect(inferBookTypeFromSubjects(["Romans policiers"])).toBe("novel");
+    expect(inferBookTypeFromSubjects(["Essai"])).toBe("essay");
+    expect(inferBookTypeFromSubjects(["Science-fiction"])).toBe("other");
+  });
+});

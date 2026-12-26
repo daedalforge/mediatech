@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { normalizeTags } from "../../domain/library.js";
 import type { BookMetadata } from "../../shared/api.js";
+import { normalizedIsbnQuery } from "./isbn.js";
+import { cleanOptionalText } from "./text.js";
 
 export interface MetadataProvider {
   search(query: string): Promise<BookMetadata[]>;
@@ -56,13 +58,6 @@ interface WorkDetails {
   readonly subjects: readonly string[];
 }
 
-function cleanOptionalText(value: string | null | undefined, maxLength: number): string | null {
-  if (!value) return null;
-  const cleaned = value.replace(/\s+/g, " ").trim();
-  if (cleaned === "") return null;
-  return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength - 1).trimEnd()}…` : cleaned;
-}
-
 function pickIsbn(isbns: readonly string[] | null | undefined): string | null {
   if (!isbns) return null;
   const values = isbns.map((isbn) => isbn.trim());
@@ -71,11 +66,6 @@ function pickIsbn(isbns: readonly string[] | null | undefined): string | null {
     values.find((isbn) => /^\d{9}[\dXx]$/.test(isbn))?.toUpperCase() ??
     null
   );
-}
-
-function normalizedIsbnQuery(query: string): string | null {
-  const compact = query.replace(/[-\s]/g, "");
-  return /^(?:\d{9}[\dXx]|\d{13})$/.test(compact) ? compact.toUpperCase() : null;
 }
 
 function workDetailsFromJson(value: unknown): WorkDetails {

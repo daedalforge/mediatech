@@ -74,7 +74,7 @@ La couverture est optionnelle. Elle peut provenir d'une recherche de métadonné
 10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste.
 11. **Tags** : les tags sont normalisés (NFC, minuscules, espaces réduits) et dédupliqués avant enregistrement.
 12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description et tags ; elle est insensible aux accents et à la casse.
-13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library ; les résultats préremplissent le formulaire (titre, auteur, ISBN, couverture, tags et description quand ils sont disponibles). Si le service est indisponible, la saisie manuelle reste possible.
+13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library. Pour une requête ISBN sans résultat (ou si Open Library est indisponible), la BnF Catalogue général est interrogée en repli ; les résultats préremplissent le formulaire (titre, auteur, ISBN, type, tags et description quand ils sont disponibles). Une couverture peut être générée par l'interface lorsqu'aucune image n'est fournie. Si les services sont indisponibles, la saisie manuelle reste possible.
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ Prêts et emprunts, retards, achats, reventes, bénéfice, emplacements et posit
 
 ## 8. Évolutions possibles
 
-Ajouter d'autres fournisseurs de métadonnées (Google Books, BnF…) ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
+Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèques nationales…), un repli BnF pour les recherches titre/auteur, ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, usage partagé. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal.
 
 ## 9. Hypothèses à confirmer
 
@@ -117,7 +117,7 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books, BnF…) ou un stoc
 - auteur, ISBN, tags, description et couverture facultatifs ;
 - tags libres, normalisés en minuscules et sans doublons ;
 - la recherche globale inclut la description et les tags ;
-- l'ajout par ISBN/recherche utilise Open Library ; en cas d'indisponibilité, la saisie manuelle reste le repli ;
+- l'ajout par ISBN/recherche utilise Open Library, avec un repli BnF pour les ISBN ; en cas d'indisponibilité des deux, la saisie manuelle reste le repli ;
 - une seule date de début et de fin (pas d'historique de relecture) ;
 - mono-utilisateur, pas de prêts ni de gestion de stock ;
 - suppression définitive, sans corbeille.
@@ -127,7 +127,7 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books, BnF…) ou un stoc
 - Types, constantes et libellés : `src/domain/types.ts`
 - Règles pures : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
 - Tests : `src/domain/library.test.ts`
-- API HTTP : `src/server/` (Fastify, validation Zod, persistance SQLite, fournisseur Open Library)
+- API HTTP : `src/server/` (Fastify, validation Zod, persistance SQLite, fournisseurs Open Library et BnF)
 - Interface : `src/web/` (React + Vite)
 - Maquette de référence : `design/carnet.html`
 - Tests d'intégration : Vitest (domaine, API, composants) et Playwright (E2E)

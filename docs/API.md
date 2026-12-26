@@ -47,17 +47,18 @@ Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code 
 | `POST` | `/api/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover` facultatifs. Réponse `201`. |
 | `PATCH` | `/api/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut appliquent les règles de dates du domaine. |
 | `DELETE` | `/api/books/:id` | Supprime un livre. Réponse `204`. |
-| `GET` | `/api/metadata/search?q=...` | Recherche Open Library par titre, auteur ou ISBN. Réponse : tableau de candidats `{ title, author, isbn, type, description, tags, cover }`. |
+| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN sans résultat. Réponse : tableau de candidats `{ title, author, isbn, type, description, tags, cover }`. |
 
 Le corps des `POST`/`PATCH` est strict : un champ inconnu est refusé (`400`).
 
 ## Recherche de métadonnées
 
-- fournisseur par défaut : Open Library (`https://openlibrary.org`), avec timeout de 5 s, User-Agent et cache mémoire de 5 minutes ;
-- la recherche accepte un titre, un auteur ou un ISBN (avec ou sans tirets) ;
-- le type renvoyé est `novel` par défaut et reste modifiable ;
-- les tags viennent des sujets Open Library, limités à trois ;
-- si Open Library est indisponible, l'API renvoie `502` et l'interface permet la saisie manuelle.
+- fournisseur principal : Open Library (`https://openlibrary.org`), avec timeout de 5 s, User-Agent et cache mémoire de 5 minutes ;
+- repli : pour une requête ISBN-10/ISBN-13 (avec ou sans tirets) sans résultat Open Library, ou si Open Library échoue, l'API interroge la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), même timeout et même cache ;
+- la recherche accepte un titre, un auteur ou un ISBN ; les recherches titre/auteur ne sont pas envoyées à la BnF ;
+- les résultats Open Library proposent le type `novel` par défaut ; la BnF déduit le type des genres/sujets (`Manga`, `Bandes dessinées`, `Romans`, `Essais`, sinon `other`) et fournit une couverture nulle (l'interface génère alors sa couverture de repli) ;
+- les tags viennent des sujets Open Library ou des genres/sujets BnF, limités à trois ;
+- si les fournisseurs nécessaires sont indisponibles, l'API renvoie `502` et l'interface permet la saisie manuelle.
 
 ## Persistance
 

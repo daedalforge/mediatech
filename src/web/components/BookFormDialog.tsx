@@ -185,7 +185,7 @@ export function BookFormDialog({
       {mode === "add" ? (
         <form className="lookup" role="search" aria-labelledby="lookup-title" onSubmit={(event) => void handleLookup(event)}>
           <h3 className="lookup__title" id="lookup-title">Rechercher un livre</h3>
-          <p className="lookup__hint" id="lookup-hint">Par titre, auteur ou ISBN, via Open Library.</p>
+          <p className="lookup__hint" id="lookup-hint">Par titre, auteur ou ISBN. Les ISBN absents d’Open Library sont cherchés à la BnF.</p>
           <div className="lookup__row">
             <label className="sr-only" htmlFor="lookup-input">Titre, auteur ou ISBN</label>
             <input
