@@ -1019,8 +1019,47 @@ describe("App — carnet", () => {
       isbn: "9782070368228",
       tags: ["science-fiction", "dystopie"],
       description: "Un monde surveillé par Big Brother.",
-      cover: null,
+      cover: "/api/covers/isbn/9782070368228",
     });
+    expect(fake.calls.coverRetrievals).toEqual(["9782070368228"]);
+  });
+
+  it("ajoute un livre directement dans l'emplacement choisi", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([], { locations: { l1: LOCATIONS } });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+
+    await user.type(within(dialog).getByLabelText("Titre"), "Livre rangé");
+    await user.selectOptions(within(dialog).getByLabelText("Emplacement"), "loc-salon");
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+
+    expect(await screen.findByRole("heading", { name: "Livre rangé" })).toBeInTheDocument();
+    expect(fake.calls.creates[0]?.payload).toMatchObject({
+      title: "Livre rangé",
+      locationId: "loc-salon",
+    });
+  });
+
+  it("déplace un livre depuis le formulaire de modification", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE_AT_A], { locations: { l1: LOCATIONS } });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    const panel = await openPanel(user, "Dune", "Frank Herbert");
+    await user.click(within(panel).getByRole("button", { name: "Modifier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier le livre" });
+    expect(within(dialog).getByLabelText("Emplacement")).toHaveValue("loc-etagere-a");
+    await user.selectOptions(within(dialog).getByLabelText("Emplacement"), "loc-bureau-pro");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() =>
+      expect(fake.calls.updates.at(-1)?.payload).toMatchObject({
+        locationId: "loc-bureau-pro",
+      }),
+    );
   });
 
   it("modifie un livre depuis la fiche", async () => {
@@ -1582,7 +1621,7 @@ describe("App — emplacements physiques", () => {
 });
 
 describe("App — couvertures", () => {
-  it("récupère, retire et enregistre une couverture par ISBN", async () => {
+  it("récupère automatiquement, retire puis enregistre une couverture par ISBN", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
@@ -1595,8 +1634,6 @@ describe("App — couvertures", () => {
 
     await user.type(within(dialog).getByLabelText("Titre"), "L’Étranger");
     await user.type(within(dialog).getByLabelText("ISBN"), "9782070360024");
-    expect(retrieve).toBeEnabled();
-    await user.click(retrieve);
     expect(await within(dialog).findByText("Couverture récupérée et mise en cache.")).toBeInTheDocument();
     expect(dialog.querySelector("img.cover__img")).toHaveAttribute(
       "src",
@@ -1636,11 +1673,14 @@ describe("App — couvertures", () => {
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     await user.type(within(dialog).getByLabelText("ISBN"), "9782070409228");
-    await user.click(within(dialog).getByRole("button", { name: "Récupérer la couverture" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
     );
     expect(within(dialog).getByLabelText("Téléverser une couverture")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Récupérer la couverture" }));
+    expect(
+      await within(dialog).findByRole("alert"),
+    ).toHaveTextContent("Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.");
 
     await user.type(within(dialog).getByLabelText("Titre, auteur ou ISBN"), "Hugo");
     await user.click(within(dialog).getByRole("button", { name: "Rechercher" }));

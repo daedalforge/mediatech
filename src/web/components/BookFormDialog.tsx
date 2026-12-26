@@ -5,6 +5,7 @@ import {
   READING_STATUSES,
   READING_STATUS_LABELS,
   type Book,
+  type Location,
   type ReadingStatus,
 } from "../../domain/types.js";
 import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
@@ -17,6 +18,7 @@ import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
 import { Cover } from "./Cover.js";
+import { LocationPicker } from "./LocationPicker.js";
 import { Modal } from "./Modal.js";
 import { ScanIsbnDialog } from "./ScanIsbnDialog.js";
 
@@ -24,6 +26,7 @@ interface BookFormDialogProps {
   readonly open: boolean;
   readonly mode: "add" | "edit";
   readonly book: Book | null;
+  readonly locations: readonly Location[];
   readonly onClose: () => void;
   readonly onCreate: (payload: CreateBookPayload) => Promise<void>;
   readonly onUpdate: (id: string, payload: UpdateBookPayload) => Promise<void>;
@@ -43,6 +46,7 @@ export function BookFormDialog({
   open,
   mode,
   book,
+  locations,
   onClose,
   onCreate,
   onUpdate,
@@ -58,6 +62,7 @@ export function BookFormDialog({
   const [tagsText, setTagsText] = useState("");
   const [description, setDescription] = useState("");
   const [cover, setCover] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -74,6 +79,10 @@ export function BookFormDialog({
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
+  const coverSeq = useRef(0);
+  const autoCoverAttempted = useRef<Set<string>>(new Set());
+  const coverTouched = useRef(false);
+  const pendingCover = useRef<Promise<string | null> | null>(null);
 
   useEffect(() => {
     setPreviewFailed(false);
@@ -92,6 +101,7 @@ export function BookFormDialog({
     setTagsText((editing?.tags ?? []).join(", "));
     setDescription(editing?.description ?? "");
     setCover(editing?.cover ?? null);
+    setLocationId(editing?.locationId ?? null);
     setTitleError("");
     setServerError("");
     setSubmitting(false);
@@ -105,6 +115,10 @@ export function BookFormDialog({
     setCoverNotice(null);
     setScanOpen(false);
     lookupSeq.current += 1;
+    coverSeq.current += 1;
+    autoCoverAttempted.current = new Set();
+    coverTouched.current = false;
+    pendingCover.current = null;
   }, [open, mode, book?.id]);
 
   async function handleLookup(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -118,6 +132,54 @@ export function BookFormDialog({
       return;
     }
     await runLookup(query);
+  }
+
+  function cancelCoverRetrieval(): void {
+    coverSeq.current += 1;
+    autoCoverAttempted.current = new Set();
+    pendingCover.current = null;
+    setCoverBusy(false);
+  }
+
+  function maybeAutoRetrieveCover(value: string, currentCover: string | null): void {
+    if (!open || mode !== "add" || submitting || coverTouched.current) return;
+    const normalized = normalizeIsbn(value);
+    if (normalized === null || currentCover !== null) return;
+    if (autoCoverAttempted.current.has(normalized)) return;
+    autoCoverAttempted.current.add(normalized);
+    void retrieveCover(normalized);
+  }
+
+  async function retrieveCover(value: string): Promise<string | null> {
+    const sequence = coverSeq.current + 1;
+    coverSeq.current = sequence;
+    setCoverBusy(true);
+    setCoverNotice({ text: "Recherche de la couverture…" });
+    const request = onRetrieveCover(value)
+      .then((result) => {
+        if (sequence !== coverSeq.current) return null;
+        setCover(result.cover);
+        setPreviewFailed(false);
+        setPreviewVersion((current) => current + 1);
+        setCoverNotice({ text: "Couverture récupérée et mise en cache." });
+        return result.cover;
+      })
+      .catch((error: unknown) => {
+        if (sequence !== coverSeq.current) return null;
+        setCoverNotice({
+          text: `${toErrorMessage(error, "Aucune couverture trouvée pour cet ISBN.")} Vous pouvez téléverser une image.`,
+          error: true,
+        });
+        return null;
+      })
+      .finally(() => {
+        if (sequence === coverSeq.current) {
+          setCoverBusy(false);
+          pendingCover.current = null;
+        }
+      });
+    pendingCover.current = request;
+    return request;
   }
 
   async function runLookup(
@@ -167,6 +229,13 @@ export function BookFormDialog({
   function handleScannedIsbn(value: string): void {
     const scannedIsbn = normalizeIsbn(value);
     if (scannedIsbn === null) return;
+    if (mode === "add") {
+      cancelCoverRetrieval();
+      if (!coverTouched.current) {
+        setCover(null);
+        setPreviewFailed(false);
+      }
+    }
     setScanOpen(false);
     setLookupQuery(scannedIsbn);
     setIsbn(scannedIsbn);
@@ -174,9 +243,12 @@ export function BookFormDialog({
     setServerError("");
     setCoverNotice(null);
     void runLookup(scannedIsbn, { scanned: true });
+    maybeAutoRetrieveCover(scannedIsbn, coverTouched.current ? cover : null);
   }
 
   function applyMetadata(candidate: BookMetadata): void {
+    cancelCoverRetrieval();
+    coverTouched.current = false;
     setTitle(candidate.title);
     setAuthor(candidate.author);
     setIsbn(candidate.isbn ?? "");
@@ -196,6 +268,7 @@ export function BookFormDialog({
     setLookupMessage({
       text: `Informations préremplies pour ${quote(candidate.title)}. Vérifiez-les puis ajoutez le livre.`,
     });
+    maybeAutoRetrieveCover(candidate.isbn ?? "", candidate.cover === null ? null : candidate.cover);
     titleRef.current?.focus();
   }
 
@@ -206,22 +279,10 @@ export function BookFormDialog({
       setCoverNotice({ text: "Ajoutez un ISBN pour récupérer une couverture.", error: true });
       return;
     }
-    setCoverBusy(true);
-    setCoverNotice({ text: "Recherche de la couverture…" });
-    try {
-      const result = await onRetrieveCover(value);
-      setCover(result.cover);
-      setPreviewFailed(false);
-      setPreviewVersion((current) => current + 1);
-      setCoverNotice({ text: "Couverture récupérée et mise en cache." });
-    } catch (error) {
-      setCoverNotice({
-        text: `${toErrorMessage(error, "Aucune couverture trouvée pour cet ISBN.")} Vous pouvez téléverser une image.`,
-        error: true,
-      });
-    } finally {
-      setCoverBusy(false);
-    }
+    const normalized = normalizeIsbn(value);
+    if (normalized !== null) autoCoverAttempted.current.add(normalized);
+    coverTouched.current = false;
+    await retrieveCover(value);
   }
 
   async function handleCoverFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -240,11 +301,13 @@ export function BookFormDialog({
       setCoverNotice({ text: "L'image ne doit pas dépasser 2 Mo.", error: true });
       return;
     }
+    cancelCoverRetrieval();
     setUploadBusy(true);
     setCoverNotice({ text: "Téléversement de la couverture…" });
     try {
       const result = await onUploadCover(file);
       setCover(result.cover);
+      coverTouched.current = true;
       setPreviewFailed(false);
       setPreviewVersion((current) => current + 1);
       setCoverNotice({ text: "Couverture téléversée." });
@@ -259,7 +322,9 @@ export function BookFormDialog({
   }
 
   function handleRemoveCover(): void {
+    cancelCoverRetrieval();
     setCover(null);
+    coverTouched.current = true;
     setCoverNotice({ text: "Couverture retirée." });
   }
 
@@ -279,13 +344,26 @@ export function BookFormDialog({
     }
     setSubmitting(true);
     setServerError("");
+    let coverValue = cover;
+    if (mode === "add" && coverValue === null && !coverTouched.current) {
+      const normalized = normalizeIsbn(isbn);
+      if (normalized !== null) {
+        if (!autoCoverAttempted.current.has(normalized)) {
+          autoCoverAttempted.current.add(normalized);
+          coverValue = await retrieveCover(normalized);
+        } else if (pendingCover.current !== null) {
+          coverValue = await pendingCover.current;
+        }
+      }
+    }
     const payload: CreateBookPayload = {
       title: trimmedTitle,
       author: author.trim(),
       isbn: isbn.trim() === "" ? null : isbn.trim(),
       tags: normalizeTags(tagsText.split(",")),
       description: description.trim() === "" ? null : description.trim(),
-      cover,
+      cover: coverValue,
+      locationId,
     };
     try {
       if (mode === "add") await onCreate({ ...payload, status });
@@ -467,9 +545,19 @@ export function BookFormDialog({
               placeholder="978…"
               value={isbn}
               onChange={(event) => {
-                setIsbn(event.target.value);
+                const nextIsbn = event.target.value;
+                setIsbn(nextIsbn);
+                if (mode === "add") {
+                  cancelCoverRetrieval();
+                  if (!coverTouched.current) {
+                    setCover(null);
+                    setPreviewFailed(false);
+                  }
+                }
                 if (coverNotice) setCoverNotice(null);
+                maybeAutoRetrieveCover(nextIsbn, coverTouched.current ? cover : null);
               }}
+              onBlur={() => maybeAutoRetrieveCover(isbn, coverTouched.current ? cover : null)}
             />
           </div>
         </div>
@@ -503,6 +591,13 @@ export function BookFormDialog({
           </fieldset>
         ) : null}
 
+        <LocationPicker
+          locations={locations}
+          value={locationId}
+          onChange={setLocationId}
+          disabled={submitting}
+        />
+
         <fieldset className="field">
           <legend className="field__label">Couverture</legend>
           <div className="cover-field">
@@ -528,8 +623,12 @@ export function BookFormDialog({
               </p>
               <p className="field__hint" id="cover-hint">
                 {isbn.trim() === ""
-                  ? "Ajoutez un ISBN pour récupérer une couverture, ou téléversez une image."
-                  : "Récupérez la couverture par ISBN ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
+                  ? mode === "add"
+                    ? "Ajoutez un ISBN pour récupérer automatiquement la couverture, ou téléversez une image."
+                    : "Ajoutez un ISBN pour récupérer une couverture, ou téléversez une image."
+                  : mode === "add"
+                    ? "La couverture est récupérée automatiquement par ISBN. Vous pouvez aussi téléverser une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."
+                    : "Récupérez la couverture par ISBN ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
               </p>
               <div className="cover-field__actions">
                 <button

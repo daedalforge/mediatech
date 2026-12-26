@@ -1,10 +1,9 @@
 import { useId } from "react";
 import {
-  buildLocationTree,
   countBooksInLocation,
   countUnlocatedBooks,
+  locationOptions,
   type LocationFilter,
-  type LocationNode,
 } from "../../domain/locations.js";
 import type { Book, Location } from "../../domain/types.js";
 
@@ -27,14 +26,10 @@ function valueFilter(value: string): LocationFilter {
   return { kind: "location", locationId: value };
 }
 
-function flatten(nodes: readonly LocationNode[]): LocationNode[] {
-  return nodes.flatMap((node) => [node, ...flatten(node.children)]);
-}
-
 /** Filtre d'emplacement compact pour la feuille de recherche et de filtres mobile. */
 export function LocationSelect({ locations, books, filter, onChange }: LocationSelectProps) {
   const selectId = useId();
-  const nodes = flatten(buildLocationTree(locations));
+  const nodes = locationOptions(locations);
   const counts = new Map<string, number>();
   counts.set("all", books.length);
   counts.set("unlocated", countUnlocatedBooks(books));
@@ -56,7 +51,7 @@ export function LocationSelect({ locations, books, filter, onChange }: LocationS
         <option value="unlocated">Non rangés ({counts.get("unlocated") ?? 0})</option>
         {nodes.map((node) => (
           <option key={node.id} value={node.id}>
-            {node.pathLabel} ({counts.get(node.id) ?? 0})
+            {node.label} ({counts.get(node.id) ?? 0})
           </option>
         ))}
       </select>

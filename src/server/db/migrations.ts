@@ -204,6 +204,13 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 9,
+    name: "book_enrichment",
+    sql: `
+      ALTER TABLE books ADD COLUMN enrichment_checked_at TEXT;
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

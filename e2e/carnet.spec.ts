@@ -210,6 +210,33 @@ test.describe("carnet authentifié", () => {
     const libraries = (await response.json()) as Array<{ id: string; name: string }>;
     defaultLibraryId = libraries.find((library) => library.name === "Mon carnet")?.id ?? "";
     expect(defaultLibraryId).not.toBe("");
+    // Les tests d'ajout saisissent des ISBN : on évite tout appel réel aux fournisseurs
+    // de couvertures. Les tests qui vérifient une couverture particulière posent leur propre route.
+    const image = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.route("**/api/covers/isbn/**", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.endsWith("/resolve")) {
+        const isbn = pathname.split("/")[4] ?? "";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ cover: `/api/covers/isbn/${isbn}` }),
+        });
+        return;
+      }
+      if (pathname.endsWith("/meta")) {
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Aucune couverture trouvée pour cet ISBN." }),
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "image/png", body: image });
+    });
   });
 
   test("parcours complet : ajout, recherche, fiche, statut, note, avis, modification, retrait", async ({ page }) => {
@@ -303,6 +330,36 @@ test.describe("carnet authentifié", () => {
     await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue("Un monde surveillé par Big Brother.");
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
+  });
+
+  test("récupère la couverture et l'emplacement directement à l'ajout", async ({ page, request }) => {
+    const locationResponse = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
+      data: { name: "Maison" },
+    });
+    expect(locationResponse.status()).toBe(201);
+    const location = (await locationResponse.json()) as { id: string };
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByLabel("Titre", { exact: true }).fill("L’Étranger");
+    await dialog.getByLabel("ISBN", { exact: true }).fill("9782070360024");
+    await expect(dialog.getByText("Couverture récupérée et mise en cache.")).toBeVisible();
+    await expect(dialog.locator("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070360024",
+    );
+    await dialog.getByLabel("Emplacement", { exact: true }).selectOption(location.id);
+    await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
+    await expect(dialog).toBeHidden();
+
+    const books = (await (
+      await request.get(`/api/libraries/${defaultLibraryId}/books`)
+    ).json()) as Array<{ title: string; cover: string | null; locationId: string | null }>;
+    expect(books[0]).toMatchObject({
+      title: "L’Étranger",
+      cover: "/api/covers/isbn/9782070360024",
+      locationId: location.id,
+    });
   });
 
   test("propose la saisie manuelle quand la caméra est refusée", async ({ page }) => {

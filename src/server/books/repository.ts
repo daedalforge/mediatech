@@ -1,4 +1,9 @@
 import { isRating, isReadingStatus, normalizeTags } from "../../domain/library.js";
+import {
+  MAX_BOOK_TAGS,
+  type BookEnrichmentPatch,
+  type EnrichableBook,
+} from "../../domain/enrichment.js";
 import type { Book, Rating } from "../../domain/types.js";
 import type { SqliteDatabase } from "../db/database.js";
 
@@ -8,6 +13,10 @@ export interface BooksStore {
   insert(book: Book, userId: string): void;
   update(book: Book, userId: string): void;
   delete(libraryId: string, id: string): boolean;
+  /** Livres existants dont les métadonnées n'ont pas encore été reprises. */
+  listEnrichmentCandidates(): EnrichableBook[];
+  /** Complète les champs partagés d'un livre et/ou marque sa reprise comme faite. */
+  saveEnrichment(id: string, patch: BookEnrichmentPatch | null, checkedAt: string | null): void;
 }
 
 interface BookRow {
@@ -26,6 +35,15 @@ interface BookRow {
   added_on: string;
   started_on: string | null;
   finished_on: string | null;
+}
+
+interface EnrichmentRow {
+  id: string;
+  author: string;
+  isbn: string | null;
+  description: string | null;
+  tags: string;
+  cover: string | null;
 }
 
 const BOOK_COLUMNS = "b.id, b.library_id, b.title, b.author, b.isbn, b.description, b.tags, b.cover, b.location_id, b.added_on";
@@ -111,7 +129,7 @@ export class SqliteBooksRepository implements BooksStore {
         .prepare(
           // La colonne historique `type` n'est plus lue par le domaine ; on y écrit `other`
           // pour satisfaire l'ancienne contrainte NOT NULL.
-          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, location_id, added_on, started_on, finished_on) VALUES (?, ?, ?, ?, ?, 'other', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO books (id, library_id, title, author, isbn, type, status, rating, review, description, tags, cover, location_id, added_on, started_on, finished_on, enrichment_checked_at) VALUES (?, ?, ?, ?, ?, 'other', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
         )
         .run(
           value.id,
@@ -186,5 +204,79 @@ export class SqliteBooksRepository implements BooksStore {
       .prepare("DELETE FROM books WHERE id = ? AND library_id = ?")
       .run(id, libraryId);
     return result.changes === 1;
+  }
+
+  listEnrichmentCandidates(): EnrichableBook[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, author, isbn, description, tags, cover
+         FROM books
+         WHERE isbn IS NOT NULL AND TRIM(isbn) <> '' AND enrichment_checked_at IS NULL
+         ORDER BY rowid ASC`,
+      )
+      .all() as EnrichmentRow[];
+    return rows.map((row) => ({
+      id: row.id,
+      author: row.author,
+      isbn: row.isbn,
+      description: row.description,
+      tags: parseTags(row.tags),
+      cover: row.cover,
+    }));
+  }
+
+  saveEnrichment(
+    id: string,
+    patch: BookEnrichmentPatch | null,
+    checkedAt: string | null,
+  ): void {
+    if (patch === null && checkedAt === null) return;
+    const current = this.db
+      .prepare("SELECT author, description, tags, cover FROM books WHERE id = ?")
+      .get(id) as
+      | { author: string; description: string | null; tags: string; cover: string | null }
+      | undefined;
+    if (!current) return;
+
+    const author =
+      patch?.author !== undefined && current.author.trim() === "" ? patch.author : null;
+    const description =
+      patch?.description !== undefined &&
+      (current.description === null || current.description.trim() === "")
+        ? patch.description
+        : null;
+    const cover =
+      patch?.cover !== undefined && (current.cover === null || current.cover.trim() === "")
+        ? patch.cover
+        : null;
+    let tags: string | null = null;
+    if (patch?.tags !== undefined) {
+      const currentTags = parseTags(current.tags);
+      const merged = normalizeTags([...currentTags, ...patch.tags]).slice(0, MAX_BOOK_TAGS);
+      if (
+        merged.length !== currentTags.length ||
+        merged.some((tag, index) => tag !== currentTags[index])
+      ) {
+        tags = JSON.stringify(merged);
+      }
+    }
+    this.db
+      .prepare(
+        `UPDATE books
+         SET author = COALESCE(?, author),
+             description = COALESCE(?, description),
+             tags = COALESCE(?, tags),
+             cover = COALESCE(?, cover),
+             enrichment_checked_at = COALESCE(?, enrichment_checked_at)
+         WHERE id = ?`,
+      )
+      .run(
+        author,
+        description,
+        tags,
+        cover,
+        checkedAt,
+        id,
+      );
   }
 }

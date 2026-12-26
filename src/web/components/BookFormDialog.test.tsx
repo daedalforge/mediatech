@@ -3,7 +3,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
-import type { BookMetadata, CreateBookPayload } from "../../shared/api.js";
+import type { BookMetadata, CoverResponse, CreateBookPayload } from "../../shared/api.js";
+import type { Location } from "../../domain/types.js";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
 import { BookFormDialog } from "./BookFormDialog.js";
 
@@ -22,12 +23,17 @@ interface Harness {
   readonly startScan: Mock<(options: IsbnScanOptions) => Promise<IsbnScanSession>>;
   readonly onSearchMetadata: Mock<(query: string) => Promise<BookMetadata[]>>;
   readonly onCreate: Mock<(payload: CreateBookPayload) => Promise<void>>;
+  readonly onRetrieveCover: Mock<(isbn: string) => Promise<CoverResponse>>;
   readonly onClose: Mock<() => void>;
   options: IsbnScanOptions | null;
 }
 
 function renderForm(
   searchResults: BookMetadata[] | (() => Promise<BookMetadata[]>),
+  options: {
+    readonly locations?: readonly Location[];
+    readonly onRetrieveCover?: (isbn: string) => Promise<CoverResponse>;
+  } = {},
 ): Harness {
   const harness: Harness = {
     options: null,
@@ -39,6 +45,10 @@ function renderForm(
       typeof searchResults === "function" ? searchResults() : searchResults,
     ),
     onCreate: vi.fn<(payload: CreateBookPayload) => Promise<void>>(async () => undefined),
+    onRetrieveCover: vi.fn<(isbn: string) => Promise<CoverResponse>>(
+      options.onRetrieveCover ??
+        (async (isbn) => ({ cover: `/api/covers/isbn/${isbn}` })),
+    ),
     onClose: vi.fn<() => void>(),
   };
   render(
@@ -46,17 +56,37 @@ function renderForm(
       open
       mode="add"
       book={null}
+      locations={options.locations ?? []}
       onClose={harness.onClose}
       onCreate={harness.onCreate}
       onUpdate={vi.fn(async () => undefined)}
       onSearchMetadata={harness.onSearchMetadata}
-      onRetrieveCover={vi.fn(async () => ({ cover: "/api/covers/isbn/x" }))}
+      onRetrieveCover={harness.onRetrieveCover}
       onUploadCover={vi.fn(async () => ({ cover: "/api/covers/uploads/x" }))}
       startScan={harness.startScan}
     />,
   );
   return harness;
 }
+
+const LOCATIONS: readonly Location[] = [
+  {
+    id: "loc-maison",
+    libraryId: "l1",
+    parentId: null,
+    level: "building",
+    name: "Maison",
+    createdAt: "2026-12-26T10:00:00.000Z",
+  },
+  {
+    id: "loc-salon",
+    libraryId: "l1",
+    parentId: "loc-maison",
+    level: "room",
+    name: "Salon",
+    createdAt: "2026-12-26T10:00:00.000Z",
+  },
+];
 
 async function openScanner(harness: Harness): Promise<void> {
   const user = userEvent.setup();
@@ -150,5 +180,80 @@ describe("BookFormDialog — scan d'ISBN", () => {
       expect(screen.getByLabelText("ISBN")).toHaveValue(""),
     );
     expect(harness.onSearchMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("BookFormDialog — couverture automatique et emplacement", () => {
+  it("récupère la couverture dès que l'ISBN saisi est valide, sans clic", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([]);
+    await user.type(screen.getByLabelText("ISBN"), "9782070360024");
+
+    await waitFor(() =>
+      expect(harness.onRetrieveCover).toHaveBeenCalledWith("9782070360024"),
+    );
+    expect(
+      await screen.findByText("Couverture récupérée et mise en cache."),
+    ).toBeInTheDocument();
+    expect(harness.onRetrieveCover).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne relance pas la récupération après un retrait explicite de la couverture", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([]);
+    await user.type(screen.getByLabelText("ISBN"), "9782070360024");
+    await screen.findByText("Couverture récupérée et mise en cache.");
+
+    await user.click(screen.getByRole("button", { name: "Retirer la couverture" }));
+    await user.click(screen.getByLabelText("ISBN"));
+    await user.click(screen.getByLabelText("Titre"));
+    expect(harness.onRetrieveCover).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Couverture manquante")).toBeInTheDocument();
+  });
+
+  it("n'écrase pas une couverture téléversée par une récupération automatique", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([]);
+    await user.type(screen.getByLabelText("ISBN"), "9782070360024");
+    await screen.findByText("Couverture récupérée et mise en cache.");
+    const image = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      "couverture.png",
+      { type: "image/png" },
+    );
+    await user.upload(screen.getByLabelText("Téléverser une couverture"), image);
+    await screen.findByText("Couverture téléversée.");
+    harness.onRetrieveCover.mockClear();
+    await user.click(screen.getByLabelText("ISBN"));
+    await user.click(screen.getByLabelText("Titre"));
+    expect(harness.onRetrieveCover).not.toHaveBeenCalled();
+  });
+
+  it("propage l'emplacement choisi à la création du livre", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], { locations: LOCATIONS });
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.selectOptions(screen.getByLabelText("Emplacement"), "loc-salon");
+    await user.click(screen.getByRole("button", { name: "Ajouter le livre" }));
+
+    await waitFor(() =>
+      expect(harness.onCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ locationId: "loc-salon" }),
+      ),
+    );
+  });
+
+  it("crée le livre sans emplacement par défaut", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], { locations: LOCATIONS });
+    expect(screen.getByLabelText("Emplacement")).toHaveValue("");
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.click(screen.getByRole("button", { name: "Ajouter le livre" }));
+
+    await waitFor(() =>
+      expect(harness.onCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ locationId: null }),
+      ),
+    );
   });
 });

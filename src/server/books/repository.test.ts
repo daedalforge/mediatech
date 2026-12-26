@@ -109,4 +109,95 @@ describe("SqliteBooksRepository", () => {
     const { repository } = setup();
     expect(() => repository.insert(makeBook("b1", "Dune", "inconnue"), "u1")).toThrow();
   });
+
+  it("marque les nouveaux livres comme déjà repris et ne les renvoie pas à la reprise", () => {
+    const { repository } = setup();
+    repository.insert(makeBook("b1"), "u1");
+    expect(repository.listEnrichmentCandidates()).toEqual([]);
+  });
+
+  it("ne renvoie que les livres avec ISBN dont la reprise n’a pas encore été faite", () => {
+    const { repository, database } = setup();
+    repository.insert(makeBook("b1", "Avec ISBN"), "u1");
+    repository.insert({ ...makeBook("b2", "Sans ISBN"), isbn: null }, "u1");
+    repository.insert(makeBook("b3", "Déjà repris"), "u1");
+    database.prepare("UPDATE books SET enrichment_checked_at = NULL").run();
+    database
+      .prepare("UPDATE books SET enrichment_checked_at = '2026-12-26T10:00:00.000Z' WHERE id = 'b3'")
+      .run();
+    expect(repository.listEnrichmentCandidates().map((book) => book.id)).toEqual(["b1"]);
+  });
+
+  it("complète les champs bibliographiques sans modifier le suivi de lecture", () => {
+    const { repository, database } = setup();
+    const book = makeBook("b1");
+    repository.insert(book, "u1");
+    database
+      .prepare("UPDATE books SET enrichment_checked_at = NULL, author = '', description = NULL, tags = '[]', cover = NULL WHERE id = 'b1'")
+      .run();
+    const readBefore = database
+      .prepare("SELECT * FROM book_reads WHERE book_id = 'b1' AND user_id = 'u1'")
+      .get();
+
+    repository.saveEnrichment(
+      "b1",
+      {
+        author: "Albert Camus",
+        description: "Une épidémie à Oran.",
+        tags: ["roman", "classique"],
+        cover: "/api/covers/isbn/9782266307307",
+      },
+      "2026-12-26T10:05:00.000Z",
+    );
+
+    expect(repository.findById("l1", "b1", "u1")).toMatchObject({
+      author: "Albert Camus",
+      description: "Une épidémie à Oran.",
+      tags: ["roman", "classique"],
+      cover: "/api/covers/isbn/9782266307307",
+      status: "read",
+      rating: 5,
+      review: "Bien",
+    });
+    expect(
+      database.prepare("SELECT * FROM book_reads WHERE book_id = 'b1' AND user_id = 'u1'").get(),
+    ).toEqual(readBefore);
+    expect(repository.listEnrichmentCandidates()).toEqual([]);
+  });
+
+  it("ne touche à rien quand la reprise n’a ni champs ni marqueur à enregistrer", () => {
+    const { repository } = setup();
+    const book = makeBook("b1");
+    repository.insert(book, "u1");
+    repository.saveEnrichment("b1", null, null);
+    expect(repository.findById("l1", "b1", "u1")).toEqual(book);
+  });
+
+  it("ne remplace pas une valeur saisie entre-temps et fusionne les tags avec les tags courants", () => {
+    const { repository, database } = setup();
+    repository.insert(makeBook("b1", "Livre modifié entre-temps", "l1"), "u1");
+    database
+      .prepare(
+        "UPDATE books SET enrichment_checked_at = NULL, author = 'Auteur saisi', description = NULL, tags = '[\"roman\"]', cover = NULL WHERE id = 'b1'",
+      )
+      .run();
+
+    repository.saveEnrichment(
+      "b1",
+      {
+        author: "Auteur fournisseur",
+        description: "Description fournisseur",
+        tags: ["roman", "science-fiction"],
+        cover: "/api/covers/isbn/9782266307307",
+      },
+      "2026-12-26T10:05:00.000Z",
+    );
+
+    expect(repository.findById("l1", "b1", "u1")).toMatchObject({
+      author: "Auteur saisi",
+      description: "Description fournisseur",
+      tags: ["roman", "science-fiction"],
+      cover: "/api/covers/isbn/9782266307307",
+    });
+  });
 });

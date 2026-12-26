@@ -252,4 +252,35 @@ describe("migrate", () => {
       .all() as Array<{ name: string }>;
     expect(columns.map((column) => column.name)).toContain("default_library_id");
   });
+
+  it("ajoute le marqueur de reprise des livres existants sans les modifier", () => {
+    const database = freshDb();
+    const upToEight = MIGRATIONS.filter((migration) => migration.version <= 8);
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    const recordMigration = database.prepare(
+      "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+    );
+    for (const migration of upToEight) {
+      database.exec(migration.sql);
+      recordMigration.run(migration.version, migration.name, "2026-12-25T10:00:00.000Z");
+    }
+    database
+      .prepare(
+        "INSERT INTO books (id, title, type, status, isbn, tags, added_on) VALUES ('legacy', 'Livre existant', 'novel', 'to-read', '9782070360420', '[]', '2026-12-24')",
+      )
+      .run();
+
+    migrate(database);
+
+    const row = database
+      .prepare("SELECT title, isbn, enrichment_checked_at FROM books WHERE id = 'legacy'")
+      .get() as { title: string; isbn: string; enrichment_checked_at: string | null };
+    expect(row).toEqual({
+      title: "Livre existant",
+      isbn: "9782070360420",
+      enrichment_checked_at: null,
+    });
+  });
 });
