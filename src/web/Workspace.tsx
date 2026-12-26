@@ -454,6 +454,14 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
     notify(`L’emplacement ${quote(target?.name ?? "")} a été supprimé.`);
   }
 
+  async function handlePanelRetrieveCover(book: Book): Promise<void> {
+    const libraryId = requireActiveLibrary();
+    const { cover } = await api.retrieveCover(book.isbn ?? "");
+    const updated = await api.updateBook(libraryId, book.id, { cover });
+    setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    notify(`${quote(updated.title)} : couverture récupérée.`);
+  }
+
   async function handleMoveBook(bookId: string, locationId: string | null): Promise<void> {
     const libraryId = requireActiveLibrary();
     const updated = await api.updateBook(libraryId, bookId, { locationId });
@@ -979,6 +987,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         onEdit={(book) => setFormState({ mode: "edit", bookId: book.id })}
         onRemove={(book) => setDeleteBookId(book.id)}
         onMove={(book) => setMovingBookId(book.id)}
+        onRetrieveCover={handlePanelRetrieveCover}
         onUpdateStatus={(id, status) => updateFromPanel(id, { status })}
         onUpdateRating={(id, rating) => updateFromPanel(id, { rating })}
         onUpdateReview={(id, review) => updateFromPanel(id, { review })}
@@ -994,6 +1003,7 @@ export function Workspace({ api = libraryApi, user, onLogout }: WorkspaceProps) 
         onSearchMetadata={(searchQuery: string): Promise<BookMetadata[]> =>
           api.searchMetadata(searchQuery)
         }
+        onRetrieveCover={(isbn) => api.retrieveCover(isbn)}
       />
 
       <ConfirmDialog

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BOOK_TYPES, READING_STATUSES } from "../../domain/types.js";
+import { isAllowedCoverReference } from "../../shared/covers.js";
 
 const ratingSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
 const titleSchema = z
@@ -12,8 +13,8 @@ const isbnSchema = z.string().trim().max(32, "L'ISBN est trop long.");
 const coverSchema = z
   .string()
   .trim()
-  .url("L'URL de la couverture est invalide.")
-  .max(2048, "L'URL de la couverture est trop longue.");
+  .max(2048, "L'URL de la couverture est trop longue.")
+  .refine(isAllowedCoverReference, "L'URL de la couverture est invalide.");
 const tagsSchema = z
   .array(z.string().trim().max(80, "Un tag est trop long."))
   .max(30, "Le livre ne peut pas avoir plus de 30 tags.");

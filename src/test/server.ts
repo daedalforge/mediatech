@@ -8,6 +8,8 @@ import { openDatabase, type SqliteDatabase } from "../server/db/database.js";
 import { migrate } from "../server/db/migrations.js";
 import { SqliteLibrariesRepository } from "../server/libraries/repository.js";
 import { SqliteLocationsRepository } from "../server/locations/repository.js";
+import { SqliteCoverCacheRepository } from "../server/covers/repository.js";
+import { CoverService, type CoverFetch } from "../server/covers/service.js";
 import type { MetadataProvider } from "../server/metadata/provider.js";
 import type { User } from "../domain/types.js";
 
@@ -18,6 +20,7 @@ export interface TestServerOptions {
   readonly webDist?: string;
   readonly auth?: AuthConfig | null;
   readonly secureCookies?: boolean;
+  readonly coverFetch?: CoverFetch;
 }
 
 export interface TestServer {
@@ -26,6 +29,7 @@ export interface TestServer {
   readonly accounts: AccountsService;
   readonly libraries: SqliteLibrariesRepository;
   readonly locations: SqliteLocationsRepository;
+  readonly covers: CoverService;
   readonly books: SqliteBooksRepository;
   readonly close: () => Promise<void>;
 }
@@ -51,11 +55,16 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
   const accounts = new AccountsService(new SqliteAuthRepository(db), { now, newId });
   const libraries = new SqliteLibrariesRepository(db);
   const locations = new SqliteLocationsRepository(db);
+  const covers = new CoverService(new SqliteCoverCacheRepository(db), {
+    now,
+    ...(options.coverFetch ? { fetch: options.coverFetch } : {}),
+  });
   const books = new SqliteBooksRepository(db);
   const app = buildApp({
     books,
     libraries,
     locations,
+    covers,
     accounts,
     metadata: options.metadata ?? { search: async () => [] },
     today,
@@ -71,6 +80,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     accounts,
     libraries,
     locations,
+    covers,
     books,
     close: async () => {
       await app.close();

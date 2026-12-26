@@ -11,9 +11,10 @@ type CoverStyle = CSSProperties & {
 interface CoverProps {
   readonly book: CoverBook;
   readonly variant: "card" | "large";
+  readonly onError?: () => void;
 }
 
-export function Cover({ book, variant }: CoverProps) {
+export function Cover({ book, variant, onError }: CoverProps) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [book.cover]);
   const palette = coverPalette(book);
@@ -31,7 +32,10 @@ export function Cover({ book, variant }: CoverProps) {
           src={book.cover}
           alt=""
           loading={variant === "card" ? "lazy" : "eager"}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+            onError?.();
+          }}
         />
       </span>
     );

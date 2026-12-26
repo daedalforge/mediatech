@@ -67,6 +67,11 @@ export interface CreateLibraryPayload {
 /** Corps accepté par `PATCH /api/libraries/:libraryId`. */
 export type UpdateLibraryPayload = CreateLibraryPayload;
 
+/** Réponse de `POST /api/covers/isbn/:isbn/resolve`. */
+export interface CoverResponse {
+  readonly cover: string;
+}
+
 /** Bibliothèque vue par l'utilisateur connecté, avec son rôle et le nom du propriétaire. */
 export interface LibrarySummary extends Library {
   readonly role: LibraryRole;

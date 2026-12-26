@@ -7,6 +7,8 @@ import { registerAccountRoutes } from "./accounts/routes.js";
 import type { AccountsService } from "./accounts/service.js";
 import { basicAuthChallenge, hasValidCredentials, type AuthConfig } from "./auth.js";
 import { registerBookRoutes } from "./books/routes.js";
+import { registerCoverRoutes } from "./covers/routes.js";
+import type { CoverService } from "./covers/service.js";
 import type { BooksStore } from "./books/repository.js";
 import type { LibrariesStore } from "./libraries/repository.js";
 import { registerLibraryRoutes } from "./libraries/routes.js";
@@ -25,6 +27,7 @@ export interface BuildAppOptions {
   readonly books: BooksStore;
   readonly libraries: LibrariesStore;
   readonly locations: LocationsStore;
+  readonly covers: CoverService;
   readonly accounts: AccountsService;
   readonly metadata: MetadataProvider;
   readonly today: () => string;
@@ -75,6 +78,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     now: options.now,
     newId: options.newId,
   });
+  registerCoverRoutes(app, { covers: options.covers });
   registerLocationRoutes(app, {
     libraries: options.libraries,
     locations: options.locations,

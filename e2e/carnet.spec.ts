@@ -341,6 +341,49 @@ test.describe("carnet authentifié", () => {
     await expect(page.locator(".book-title")).toHaveText(["Dune", "Le Hobbit"]);
   });
 
+  test("récupère une couverture manquante depuis sa fiche", async ({ page, request }) => {
+    await seedBook(request, {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070360420",
+    });
+    const image = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.route("**/api/covers/**", async (route) => {
+      const req = route.request();
+      if (new URL(req.url()).pathname.endsWith("/resolve")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ cover: "/api/covers/isbn/9782070360420" }),
+        });
+      } else {
+        await route.fulfill({ status: 200, contentType: "image/png", body: image });
+      }
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const panel = page.getByRole("dialog", { name: "La Peste" });
+    await expect(panel.getByText("Couverture manquante")).toBeVisible();
+    await panel.getByRole("button", { name: "Récupérer la couverture" }).click();
+    await expect(panel.getByText("Couverture manquante")).toHaveCount(0);
+    await expect(panel.locator("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070360420",
+    );
+    await page.reload();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const reloaded = page.getByRole("dialog", { name: "La Peste" });
+    await expect(reloaded.locator("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070360420",
+    );
+  });
+
   test("accessibilité automatisée de l'accueil et du formulaire d'ajout", async ({ page, request }) => {
     await seedBook(request, {
       title: "Dune",

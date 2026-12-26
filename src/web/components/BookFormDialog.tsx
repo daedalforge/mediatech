@@ -9,7 +9,8 @@ import {
   type BookType,
   type ReadingStatus,
 } from "../../domain/types.js";
-import type { BookMetadata, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
+import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
+import { coverUrlForIsbn } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
@@ -23,6 +24,7 @@ interface BookFormDialogProps {
   readonly onCreate: (payload: CreateBookPayload) => Promise<void>;
   readonly onUpdate: (id: string, payload: UpdateBookPayload) => Promise<void>;
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
+  readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
 }
 
 interface LookupMessage {
@@ -38,6 +40,7 @@ export function BookFormDialog({
   onCreate,
   onUpdate,
   onSearchMetadata,
+  onRetrieveCover,
 }: BookFormDialogProps) {
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -54,9 +57,17 @@ export function BookFormDialog({
   const [lookupResults, setLookupResults] = useState<BookMetadata[]>([]);
   const [lookupMessage, setLookupMessage] = useState<LookupMessage | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [cover]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,6 +87,9 @@ export function BookFormDialog({
     setLookupResults([]);
     setLookupMessage(null);
     setLookupBusy(false);
+    setCoverBusy(false);
+    setPreviewFailed(false);
+    setCoverNotice(null);
     lookupSeq.current += 1;
   }, [open, mode, book?.id]);
 
@@ -123,7 +137,14 @@ export function BookFormDialog({
     setType(candidate.type);
     setTagsText(candidate.tags.join(", "));
     setDescription(candidate.description ?? "");
-    setCover(candidate.cover);
+    if (candidate.cover === null) {
+      setCover(null);
+    } else if (candidate.isbn) {
+      setCover(coverUrlForIsbn(candidate.isbn) ?? candidate.cover);
+    } else {
+      setCover(candidate.cover);
+    }
+    setCoverNotice(null);
     setTitleError("");
     setServerError("");
     setLookupResults([]);
@@ -131,6 +152,36 @@ export function BookFormDialog({
       text: `Informations préremplies pour ${quote(candidate.title)}. Vérifiez-les puis ajoutez le livre.`,
     });
     titleRef.current?.focus();
+  }
+
+  async function handleRetrieveCover(): Promise<void> {
+    if (!open || coverBusy || submitting) return;
+    const value = isbn.trim();
+    if (value === "") {
+      setCoverNotice({ text: "Ajoutez un ISBN pour récupérer une couverture.", error: true });
+      return;
+    }
+    setCoverBusy(true);
+    setCoverNotice({ text: "Recherche de la couverture…" });
+    try {
+      const result = await onRetrieveCover(value);
+      setCover(result.cover);
+      setPreviewFailed(false);
+      setPreviewVersion((current) => current + 1);
+      setCoverNotice({ text: "Couverture récupérée et mise en cache." });
+    } catch (error) {
+      setCoverNotice({
+        text: toErrorMessage(error, "Aucune couverture trouvée pour cet ISBN."),
+        error: true,
+      });
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  function handleRemoveCover(): void {
+    setCover(null);
+    setCoverNotice({ text: "Couverture retirée." });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -326,7 +377,10 @@ export function BookFormDialog({
               spellCheck={false}
               placeholder="978…"
               value={isbn}
-              onChange={(event) => setIsbn(event.target.value)}
+              onChange={(event) => {
+                setIsbn(event.target.value);
+                if (coverNotice) setCoverNotice(null);
+              }}
             />
           </div>
         </div>
@@ -379,6 +433,69 @@ export function BookFormDialog({
             </div>
           </fieldset>
         ) : null}
+
+        <fieldset className="field">
+          <legend className="field__label">Couverture</legend>
+          <div className="cover-field">
+            <div className="cover-field__preview">
+              <Cover
+                key={`${book?.id ?? "new"}-${previewVersion}`}
+                book={{
+                  title: title.trim() === "" ? "Sans titre" : title.trim(),
+                  author: author.trim(),
+                  type,
+                  cover,
+                }}
+                variant="card"
+                onError={() => setPreviewFailed(true)}
+              />
+            </div>
+            <div className="cover-field__body">
+              <p className="cover-field__status">
+                {cover === null
+                  ? "Couverture manquante"
+                  : previewFailed
+                    ? "Couverture introuvable"
+                    : "Couverture actuelle"}
+              </p>
+              <p className="field__hint" id="cover-hint">
+                {isbn.trim() === ""
+                  ? "Ajoutez un ISBN pour récupérer une couverture par ISBN."
+                  : "La couverture est récupérée par ISBN, puis mise en cache par le serveur."}
+              </p>
+              <div className="cover-field__actions">
+                <button
+                  className="btn btn--secondary btn--small"
+                  type="button"
+                  onClick={() => void handleRetrieveCover()}
+                  disabled={coverBusy || submitting || isbn.trim() === ""}
+                  aria-busy={coverBusy}
+                  aria-describedby="cover-hint"
+                >
+                  {coverBusy ? "Recherche…" : "Récupérer la couverture"}
+                </button>
+                {cover !== null ? (
+                  <button
+                    className="btn btn--quiet btn--small"
+                    type="button"
+                    onClick={handleRemoveCover}
+                    disabled={coverBusy || submitting}
+                  >
+                    Retirer la couverture
+                  </button>
+                ) : null}
+              </div>
+              {coverNotice ? (
+                <p
+                  className={coverNotice.error ? "cover-field__message is-error" : "cover-field__message"}
+                  role={coverNotice.error ? "alert" : "status"}
+                >
+                  {coverNotice.text}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </fieldset>
 
         <div className="field">
           <div className="field__row">

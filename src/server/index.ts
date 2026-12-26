@@ -11,6 +11,8 @@ import { createBnFMetadataProvider } from "./metadata/bnf.js";
 import { createIsbnFallbackMetadataProvider } from "./metadata/fallback.js";
 import { SqliteLibrariesRepository } from "./libraries/repository.js";
 import { SqliteLocationsRepository } from "./locations/repository.js";
+import { SqliteCoverCacheRepository } from "./covers/repository.js";
+import { CoverService } from "./covers/service.js";
 import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
 
 async function main(): Promise<void> {
@@ -42,6 +44,7 @@ async function main(): Promise<void> {
     books: new SqliteBooksRepository(db),
     libraries: new SqliteLibrariesRepository(db),
     locations: new SqliteLocationsRepository(db),
+    covers: new CoverService(new SqliteCoverCacheRepository(db), { now }),
     accounts,
     metadata: createIsbnFallbackMetadataProvider({
       primary: createOpenLibraryMetadataProvider(),

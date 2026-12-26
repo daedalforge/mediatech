@@ -22,6 +22,7 @@ interface BookPanelProps {
   readonly onEdit: (book: Book) => void;
   readonly onRemove: (book: Book) => void;
   readonly onMove: (book: Book) => void;
+  readonly onRetrieveCover: (book: Book) => Promise<void>;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
   readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
   readonly onUpdateReview: (id: string, review: string) => Promise<Book>;
@@ -39,6 +40,7 @@ export function BookPanel({
   onEdit,
   onRemove,
   onMove,
+  onRetrieveCover,
   onUpdateStatus,
   onUpdateRating,
   onUpdateReview,
@@ -46,18 +48,26 @@ export function BookPanel({
   const [reviewText, setReviewText] = useState("");
   const [reviewState, setReviewState] = useState<ReviewState | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [coverVersion, setCoverVersion] = useState(0);
   const [panelError, setPanelError] = useState("");
 
   useEffect(() => {
     setReviewText(book?.review ?? "");
     setReviewState(null);
     setReviewBusy(false);
+    setCoverBusy(false);
     setPanelError("");
   }, [book?.id]);
 
   useEffect(() => {
     setReviewText(book?.review ?? "");
   }, [book?.review]);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [book?.id, book?.cover]);
 
   async function handleStatusChange(next: ReadingStatus): Promise<void> {
     if (!book || book.status === next) return;
@@ -76,6 +86,21 @@ export function BookPanel({
       await onUpdateRating(book.id, next);
     } catch (error) {
       setPanelError(toErrorMessage(error, "La note n’a pas pu être enregistrée."));
+    }
+  }
+
+  async function handleCoverRetrieve(): Promise<void> {
+    if (!book) return;
+    setPanelError("");
+    setCoverBusy(true);
+    try {
+      await onRetrieveCover(book);
+      setCoverFailed(false);
+      setCoverVersion((current) => current + 1);
+    } catch (error) {
+      setPanelError(toErrorMessage(error, "Impossible de récupérer la couverture."));
+    } finally {
+      setCoverBusy(false);
     }
   }
 
@@ -108,7 +133,30 @@ export function BookPanel({
           <div className="panel__body">
             <div className="panel__head">
               <div className="panel__cover">
-                <Cover book={book} variant="large" />
+                <Cover
+                  key={`${book.id}-${coverVersion}`}
+                  book={book}
+                  variant="large"
+                  onError={() => setCoverFailed(true)}
+                />
+                {book.cover === null || coverFailed ? (
+                  <div className="panel__cover-missing">
+                    <p>Couverture manquante</p>
+                    {book.isbn ? (
+                      <button
+                        className="btn btn--secondary btn--small"
+                        type="button"
+                        onClick={() => void handleCoverRetrieve()}
+                        disabled={coverBusy}
+                        aria-busy={coverBusy}
+                      >
+                        {coverBusy ? "Recherche…" : "Récupérer la couverture"}
+                      </button>
+                    ) : (
+                      <p className="panel__cover-hint">Ajoutez un ISBN pour la récupérer.</p>
+                    )}
+                  </div>
+                ) : null}
               </div>
               <div className="panel__id">
                 <h2 className="panel__title" id="panel-title" tabIndex={-1} data-autofocus>{book.title}</h2>
