@@ -542,16 +542,15 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>, title: string
 describe("App — session et bibliothèques", () => {
   it("charge la session, les bibliothèques puis les livres", async () => {
     const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
-    let release: ((books: Book[]) => void) | null = null;
-    fake.api.listBooks = () =>
-      new Promise<Book[]>((resolve) => {
-        release = resolve;
-      });
+    let releaseBooks: (books: Book[]) => void = () => {};
+    const booksPromise = new Promise<Book[]>((resolve) => {
+      releaseBooks = resolve;
+    });
+    fake.api.listBooks = () => booksPromise;
     render(<App api={fake.api} />);
     expect(await screen.findByText("Chargement de la bibliothèque…")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
-    const releaseList = release as ((books: Book[]) => void) | null;
-    releaseList?.([HOBBIT, PESTE, DUNE]);
+    releaseBooks([HOBBIT, PESTE, DUNE]);
 
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByText("3 livres · 1 en cours · 1 lu")).toBeInTheDocument();
