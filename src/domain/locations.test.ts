@@ -4,6 +4,7 @@ import {
   countBooksInLocation,
   countUnlocatedBooks,
   locationLevelForParent,
+  locationOptions,
   locationPath,
   locationPathLabels,
   locationSubtreeIds,
@@ -101,6 +102,17 @@ describe("arborescence", () => {
       makeLocation({ id: "b", parentId: "a", level: "building" }),
     ];
     expect(buildLocationTree(cyclic)).toEqual([]);
+  });
+
+  it("aplatit les emplacements dans l'ordre de l'arborescence avec leur chemin", () => {
+    expect(locationOptions(locations)).toEqual([
+      { id: "maison", label: "Maison", depth: 0 },
+      { id: "salon", label: "Maison › Salon", depth: 1 },
+      { id: "etagere-a", label: "Maison › Salon › Étagère A", depth: 2 },
+      { id: "etagere-b", label: "Maison › Salon › Étagère B", depth: 2 },
+      { id: "bureau", label: "Maison › Bureau", depth: 1 },
+      { id: "bureau-pro", label: "Bureau pro", depth: 0 },
+    ]);
   });
 });
 

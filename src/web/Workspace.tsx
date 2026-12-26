@@ -1291,6 +1291,7 @@ export function Workspace({
         open={formState !== null}
         mode={formState?.mode ?? "add"}
         book={editingBook}
+        locations={locations}
         onClose={() => setFormState(null)}
         onCreate={handleCreate}
         onUpdate={handleUpdateFromForm}

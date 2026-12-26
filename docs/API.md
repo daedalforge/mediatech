@@ -275,3 +275,11 @@ La migration `v8` ajoute la préférence de bibliothèque par défaut :
 - chaque compte existant reçoit la première bibliothèque à laquelle il a accès (possédées puis partagées, de la plus ancienne à la plus récente), ou aucune s'il n'en a pas.
 
 Quand une bibliothèque par défaut est supprimée ou qu'un membre perd l'accès à une bibliothèque partagée, la préférence est réaffectée à la première bibliothèque accessible restante, ou vidée s'il n'en reste aucune. La migration est additive et ne modifie ni les bibliothèques ni les autres données.
+
+La migration `v9` ajoute la reprise des informations des livres existants :
+
+- `books.enrichment_checked_at` : date de la reprise des métadonnées, `NULL` pour les livres antérieurs à la migration ;
+- au démarrage, les livres avec ISBN dont la reprise n'est pas marquée sont complétés une fois (auteur, description, tags, couverture) à partir des fournisseurs existants, sans écraser les champs déjà renseignés ; un ISBN invalide est marqué sans appel externe et une panne de fournisseur laisse la reprise à refaire ;
+- les livres créés ensuite sont marqués dès leur insertion et ne sont pas repris automatiquement.
+
+La migration est additive et ne modifie aucune valeur métier des livres existants.

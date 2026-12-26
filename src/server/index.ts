@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { buildApp } from "./app.js";
 import { SqliteAuthRepository } from "./accounts/repository.js";
 import { AccountsService } from "./accounts/service.js";
+import { enrichExistingBooks } from "./books/enrichment.js";
 import { SqliteBooksRepository } from "./books/repository.js";
 import { todayISOInTimeZone } from "./clock.js";
 import { loadConfig, type AppConfig } from "./config.js";
@@ -48,20 +49,23 @@ async function main(): Promise<void> {
     now,
     newId: randomUUID,
   });
+  const books = new SqliteBooksRepository(db);
+  const covers = new CoverService(new SqliteCoverCacheRepository(db), {
+    now,
+    ...(config.googleBooksApiKey ? { googleBooksApiKey: config.googleBooksApiKey } : {}),
+  });
+  const metadata = createIsbnFallbackMetadataProvider({
+    primary: createOpenLibraryMetadataProvider(),
+    fallback: createBnFMetadataProvider(),
+  });
   const app = buildApp({
-    books: new SqliteBooksRepository(db),
+    books,
     libraries: new SqliteLibrariesRepository(db),
     locations: new SqliteLocationsRepository(db),
-    covers: new CoverService(new SqliteCoverCacheRepository(db), {
-      now,
-      ...(config.googleBooksApiKey ? { googleBooksApiKey: config.googleBooksApiKey } : {}),
-    }),
+    covers,
     uploads,
     accounts,
-    metadata: createIsbnFallbackMetadataProvider({
-      primary: createOpenLibraryMetadataProvider(),
-      fallback: createBnFMetadataProvider(),
-    }),
+    metadata,
     today: () => todayISOInTimeZone(config.timezone),
     now,
     newId: randomUUID,
@@ -85,6 +89,10 @@ async function main(): Promise<void> {
 
   try {
     await app.listen({ host: config.host, port: config.port });
+    // Reprise unique des livres antérieurs à la migration v9 : rien à faire si tout est complet.
+    void enrichExistingBooks({ books, metadata, covers, now })
+      .then((summary) => app.log.info({ enrichment: summary }, "Reprise des livres existants terminée."))
+      .catch((error: unknown) => app.log.error(error, "Reprise des livres existants impossible."));
   } catch (error) {
     app.log.error(error);
     process.exitCode = 1;

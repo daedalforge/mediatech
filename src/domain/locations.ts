@@ -59,6 +59,27 @@ export function buildLocationTree(locations: readonly Location[]): LocationNode[
   return buildNodes(locations, null, 0, [], new Set());
 }
 
+/** Option aplatie d'un sélecteur d'emplacement. */
+export interface LocationOption {
+  readonly id: string;
+  readonly label: string;
+  readonly depth: number;
+}
+
+function collectOptions(nodes: readonly LocationNode[], options: LocationOption[]): void {
+  for (const node of nodes) {
+    options.push({ id: node.id, label: node.pathLabel, depth: node.depth });
+    collectOptions(node.children, options);
+  }
+}
+
+/** Liste aplatie des emplacements dans l'ordre de l'arborescence, avec leur chemin lisible. */
+export function locationOptions(locations: readonly Location[]): LocationOption[] {
+  const options: LocationOption[] = [];
+  collectOptions(buildLocationTree(locations), options);
+  return options;
+}
+
 function collectPathLabels(
   nodes: readonly LocationNode[],
   labels: Map<string, string>,
