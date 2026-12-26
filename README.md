@@ -1,5 +1,8 @@
 # Mediatech
 
+[![CI](https://github.com/daedalforge/mediatech/actions/workflows/ci.yml/badge.svg)](https://github.com/daedalforge/mediatech/actions/workflows/ci.yml)
+[![Deploy production](https://github.com/daedalforge/mediatech/actions/workflows/deploy.yml/badge.svg)](https://github.com/daedalforge/mediatech/actions/workflows/deploy.yml)
+
 Carnet de lecture personnel : suivre ce que l'on lit, ce que l'on a lu et ce que l'on veut lire ensuite. Le projet repart d'un socle neuf et reste volontairement simple.
 
 ## Vision
@@ -34,7 +37,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Socle applicatif TypeScript (React/Vite, Fastify, SQLite, tests)
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
-- [ ] Activation de la production Fly.io (compte, volume et secrets à fournir)
+- [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique
 
 ## Stack actuelle
 
@@ -74,21 +77,22 @@ Documentation utile : [règles métier](docs/BUSINESS.md), [API HTTP](docs/API.m
 
 ## Déploiement
 
-Le déploiement cible est **Fly.io** : une seule Machine Node, un volume SQLite, image Docker, région `fra`. La CI vérifie les types, les tests, la couverture, les E2E et l'image. Après une CI verte sur `main`, le workflow `Deploy production` déploie si la variable de dépôt `FLY_DEPLOY_ENABLED` vaut `true`. Les étapes de bootstrap (application, volume, jeton, mot de passe) et les coûts sont détaillés dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Le déploiement **Fly.io** est actif : une seule Machine Node, un volume SQLite, image Docker, région `fra`, accès protégé par Basic Auth. La production répond sur [mediatech.daedalforge.fr](https://mediatech.daedalforge.fr) (et [mediatech-daedalforge.fly.dev](https://mediatech-daedalforge.fly.dev)). La CI vérifie les types, les tests, la couverture, les E2E et l'image ; après une CI verte sur `main`, le workflow `Deploy production` déploie automatiquement. Les étapes de bootstrap, le coût et l'exploitation sont détaillés dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-> La production n'est pas provisionnée par ce dépôt : le compte Fly, les secrets et l'activation de la variable restent à faire. Sans `APP_PASSWORD`, l'URL de production serait publique.
+> La carte bancaire Fly n'est pas encore enregistrée : l'hébergement repose sur le crédit de bienvenue. Pour le maintenir durablement, ajouter une carte dans Fly Billing (5 $/mois de crédit) ; sinon Fly peut arrêter la Machine. Voir [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 **Secrets et variables requis**
 
 | Où | Nom | Rôle |
 | --- | --- | --- |
 | GitHub secret | `FLY_API_TOKEN` | Jeton de déploiement Fly, limité à l'app. |
-| GitHub variable | `FLY_DEPLOY_ENABLED` | `false` par défaut ; passer à `true` pour déclencher les déploiements. |
-| GitHub variables (option) | `FLY_APP_NAME`, `FLY_APP_URL` | Si l'app Fly ne s'appelle pas `mediatech-daedalforge`. |
+| GitHub variable | `FLY_DEPLOY_ENABLED` | `true` sur ce dépôt ; active les déploiements automatiques. |
+| GitHub variable | `FLY_APP_URL` | Fixée à `https://mediatech.daedalforge.fr` pour le smoke test ; optionnelle si l'app garde l'URL Fly. |
+| GitHub variable (option) | `FLY_APP_NAME` | Utile si l'app Fly ne s'appelle pas `mediatech-daedalforge`. |
 | Fly secrets | `APP_PASSWORD`, `APP_USERNAME` | Protection Basic Auth (optionnelle mais recommandée) ; mot de passe d'au moins 8 caractères. |
 | Fly resources | application `mediatech-daedalforge`, volume `mediatech_data` | `fly.toml` monte le volume sur `/data`. |
 
-**Activation en bref** : créer l'application et le volume (`fly apps create`, `fly volumes create`), poser `APP_PASSWORD`/`APP_USERNAME` avec `fly secrets set`, créer `FLY_API_TOKEN` et le stocker dans GitHub, passer `FLY_DEPLOY_ENABLED` à `true`, puis pousser sur `main` ou lancer `Deploy production`. Les commandes et l'ordre exacts sont dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+La production et l'automatisation sont déjà configurées pour ce dépôt. Pour recréer un environnement, le bootstrap complet (application, volume, secrets, jeton, variable) est décrit dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Contribuer
 

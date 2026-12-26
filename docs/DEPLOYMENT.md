@@ -2,7 +2,7 @@
 
 L'application est conçue pour tourner sur **un seul processus Node** : Fastify sert l'API et le build React, SQLite vit sur un volume persistant. Le déploiement cible est **Fly.io**, avec un workflow GitHub Actions automatique après chaque CI verte sur `main`.
 
-> **État actuel :** le code et le workflow sont prêts, mais aucune application Fly n'est provisionnée depuis ce dépôt. Il faut créer le compte/app/volume, poser les secrets GitHub puis activer le déploiement (étapes ci-dessous). Tant que `FLY_DEPLOY_ENABLED` n'est pas à `true`, le job de déploiement est ignoré et la CI reste verte.
+> **État du dépôt :** l'application est déployée sur Fly (`mediatech-daedalforge.fly.dev` et `mediatech.daedalforge.fr`), avec volume SQLite, accès protégé et déploiement automatique après CI verte. La variable `FLY_DEPLOY_ENABLED` est à `true`. La carte bancaire n'est pas encore enregistrée : l'hébergement repose sur le crédit de bienvenue et doit être maintenu en ajoutant une carte dans Fly Billing (5 $/mois de crédit).
 
 ## Architecture de production
 
@@ -18,14 +18,14 @@ L'application est conçue pour tourner sur **un seul processus Node** : Fastify 
 
 | Option | Coût indicatif (décembre 2026) | Tenue d'une app SQLite | Remarques |
 | --- | --- | --- | --- |
-| **Fly.io, plan Free** | 5 $/mois de crédit d'usage avec carte ; ~4,40 $/mois pour cette app à Francfort (machine 512 Mo + volume 1 Go, hors trafic/snapshots) | Oui, volume persistant | Recommandé ici. Sans carte : 1 $ de crédit unique (7 jours) et machines arrêtées après 5 min, inutilisable en production. |
+| **Fly.io, plan Free** | 5 $/mois de crédit d'usage avec carte ; ~4,40 $/mois pour cette app à Francfort (machine 512 Mo + volume 1 Go, hors trafic/snapshots) | Oui, volume persistant | Recommandé ici. Sans carte : 1 $ de crédit unique (7 jours) et machines arrêtées après 5 min ; pas adapté à une production durable. |
 | Railway, plan Hobby | ~5 $/mois incluant un crédit d'usage | Oui, volume inclus | Alternative simple si un compte Railway est déjà ouvert ; vérifier les tarifs. |
 | Render, web service gratuit | 0 $ | Non : pas de disque persistant et mise en veille | À éviter pour cette app ; il faut un service payant + disque. |
 | VPS (Hetzner, OVH…) | ~4–6 €/mois | Oui, mais à administrer | Docker + sauvegardes + TLS à gérer ; pas d'automatisation GitHub fournie. |
 
 Les prix évoluent : vérifier le [calculateur Fly](https://fly.io/calculator) et la [page tarifs](https://docs.fly.io/about/pricing.md).
 
-## Mise en service (bootstrap unique)
+## Mise en service (bootstrap unique, déjà effectué pour cette instance)
 
 Prérequis : un compte Fly.io avec une carte (plan Free), [flyctl](https://fly.io/docs/flyctl/install/), et `gh` authentifié sur le dépôt GitHub.
 
@@ -72,7 +72,7 @@ gh workflow run 'Deploy production' --repo daedalforge/mediatech
 gh run list --repo daedalforge/mediatech --workflow 'Deploy production'
 ```
 
-Le workflow peut être limité par une protection d'environnement GitHub (`production`) ou par la variable `FLY_DEPLOY_ENABLED`.
+Le workflow est limité par une protection d'environnement GitHub (`production`) et par la variable `FLY_DEPLOY_ENABLED`.
 
 ## Accès protégé
 
