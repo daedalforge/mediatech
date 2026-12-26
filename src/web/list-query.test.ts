@@ -261,16 +261,16 @@ describe("préférences de liste", () => {
     expect(LIST_PREFERENCES_KEY).toBe("mediatech-list-preferences");
   });
 
-  it("mémorise une vue mobile distincte, en lignes compactes par défaut", () => {
+  it("mémorise une vue mobile distincte, en cartes par défaut", () => {
     const storage = fakeStorage();
     expect(loadMobileView(storage)).toBe(DEFAULT_MOBILE_VIEW);
-    expect(loadMobileView(null)).toBe("list");
+    expect(loadMobileView(null)).toBe("grid");
 
-    saveMobileView("grid", storage);
-    expect(storage.value).toBe("grid");
-    expect(loadMobileView(storage)).toBe("grid");
+    saveMobileView("list", storage);
+    expect(storage.value).toBe("list");
+    expect(loadMobileView(storage)).toBe("list");
 
-    expect(loadMobileView(fakeStorage("table"))).toBe("list");
+    expect(loadMobileView(fakeStorage("table"))).toBe("grid");
     expect(loadMobileView(fakeStorage("list"))).toBe("list");
 
     const failing: PreferenceStorage = {
@@ -282,7 +282,7 @@ describe("préférences de liste", () => {
       },
     };
     expect(() => saveMobileView("grid", failing)).not.toThrow();
-    expect(loadMobileView(failing)).toBe("list");
-    expect(MOBILE_VIEW_KEY).toBe("mediatech-mobile-view");
+    expect(loadMobileView(failing)).toBe("grid");
+    expect(MOBILE_VIEW_KEY).toBe("mediatech-mobile-view-v2");
   });
 });
