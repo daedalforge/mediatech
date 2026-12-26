@@ -259,4 +259,28 @@ describe("enrichExistingBooks", () => {
     expect(books.findById("l1", "b1", "u1")).toMatchObject({ author: "Albert Camus" });
     expect(books.findById("l1", "b2", "u1")).toMatchObject({ author: "Albert Camus" });
   });
+
+  it("traite une description ou une couverture vide comme manquante", async () => {
+    const search = vi.fn(async () => [SOURCE]);
+    const { books, covers, metadata } = setup({
+      metadata: { search },
+      coverFetch: async () => imageResponse(),
+      book: makeBook({ author: "Auteur saisi", tags: ["roman"] }),
+    });
+    db?.prepare("UPDATE books SET description = '   ', cover = '  ' WHERE id = 'b1'").run();
+
+    const summary = await enrichExistingBooks({
+      books,
+      metadata,
+      covers,
+      now: () => new Date("2026-12-26T10:00:00.000Z"),
+    });
+
+    expect(search).toHaveBeenCalled();
+    expect(summary.updated).toBe(1);
+    expect(books.findById("l1", "b1", "u1")).toMatchObject({
+      description: "Une épidémie à Oran.",
+      cover: "/api/covers/isbn/9782070360420",
+    });
+  });
 });

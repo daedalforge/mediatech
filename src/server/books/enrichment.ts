@@ -30,8 +30,12 @@ interface EnrichmentOutcome {
   readonly failed: boolean;
 }
 
+function hasText(value: string | null): boolean {
+  return value !== null && value.trim() !== "";
+}
+
 function metadataNeeded(book: EnrichableBook): boolean {
-  return book.author.trim() === "" || book.description === null || book.tags.length === 0;
+  return book.author.trim() === "" || !hasText(book.description) || book.tags.length === 0;
 }
 
 function pickMetadata(results: readonly BookMetadata[], isbn: string): BookMetadata | null {
@@ -63,7 +67,7 @@ export async function enrichExistingBooks(
     }
 
     const withMetadata = metadataNeeded(book);
-    const withCover = book.cover === null;
+    const withCover = !hasText(book.cover);
     if (!withMetadata && !withCover) {
       options.books.saveEnrichment(book.id, null, options.now().toISOString());
       return { checked: true, updated: false, failed: false };
