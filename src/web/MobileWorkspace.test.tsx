@@ -332,8 +332,8 @@ describe("carnet mobile — direction Liste d'abord", () => {
     const user = userEvent.setup();
     const { api } = createFakeApi([]);
     render(<App api={api} />);
-    await screen.findByRole("heading", { level: 1, name: "Mes bibliothèques" });
-    expect(screen.getByRole("heading", { name: "Créez votre première bibliothèque." })).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Créez votre première bibliothèque." });
+    expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Rechercher et filtrer/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter un livre" })).not.toBeInTheDocument();
 
