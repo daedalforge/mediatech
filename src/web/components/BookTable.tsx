@@ -1,5 +1,4 @@
 import {
-  BOOK_TYPE_LABELS,
   type Book,
   type ReadingStatus,
 } from "../../domain/types.js";
@@ -70,7 +69,6 @@ export function BookTable({
         <thead>
           <tr>
             <SortHeader kind="title" label="Livre" sortLabel="Trier par titre" sort={sort} onSort={onSort} />
-            <SortHeader kind="type" label="Type" sortLabel="Trier par type" sort={sort} onSort={onSort} />
             <th scope="col" className="col-status">Statut</th>
             <SortHeader kind="rating" label="Note" sortLabel="Trier par note" sort={sort} onSort={onSort} />
             <SortHeader kind="location" label="Emplacement" sortLabel="Trier par emplacement" sort={sort} onSort={onSort} />
@@ -108,9 +106,6 @@ export function BookTable({
                       ) : null}
                     </span>
                   </button>
-                </td>
-                <td className="col-type">
-                  <span className="table-meta">{BOOK_TYPE_LABELS[book.type]}</span>
                 </td>
                 <td className="col-status">
                   <StatusSelect

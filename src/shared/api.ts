@@ -1,12 +1,11 @@
 /** Contrats JSON partagés entre l'API et l'interface. */
-import type { BookType, Library, LibraryRole, Rating, ReadingStatus, User } from "../domain/types.js";
+import type { Library, LibraryRole, Rating, ReadingStatus, User } from "../domain/types.js";
 
 /** Livre candidat renvoyé par la recherche de métadonnées. */
 export interface BookMetadata {
   readonly title: string;
   readonly author: string;
   readonly isbn: string | null;
-  readonly type: BookType;
   readonly description: string | null;
   readonly tags: readonly string[];
   readonly cover: string | null;
@@ -17,7 +16,6 @@ export interface CreateBookPayload {
   title: string;
   author?: string;
   isbn?: string | null;
-  type?: BookType;
   status?: ReadingStatus;
   rating?: Rating | null;
   review?: string | null;

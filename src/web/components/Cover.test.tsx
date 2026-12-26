@@ -6,7 +6,7 @@ import { Cover } from "./Cover.js";
 
 afterEach(cleanup);
 
-const base = { title: "Dune", author: "Frank Herbert", type: "novel" as const, cover: null };
+const base = { title: "Dune", author: "Frank Herbert", cover: null };
 
 describe("Cover", () => {
   it("affiche une couverture réelle quand elle existe", () => {
@@ -37,7 +37,6 @@ describe("Cover", () => {
   it("génère une grande couverture de repli", () => {
     const { container } = render(<Cover book={base} variant="large" />);
     expect(container.querySelector(".cover--large")).not.toBeNull();
-    expect(container.textContent).toContain("Roman");
     expect(container.textContent).toContain("Dune");
     expect(container.textContent).toContain("Frank Herbert");
   });

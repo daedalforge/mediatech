@@ -219,7 +219,6 @@ test.describe("carnet authentifié", () => {
       title: "1984",
       author: "George Orwell",
       isbn: "9782070368228",
-      type: "novel",
       description: "Un monde surveillé par Big Brother.",
       tags: ["science-fiction", "dystopie"],
       cover: null,
@@ -269,23 +268,20 @@ test.describe("carnet authentifié", () => {
     await seedBook(request, {
       title: "Dune",
       author: "Frank Herbert",
-      type: "novel",
       status: "read",
       rating: 5,
-      tags: ["science-fiction", "aventure"],
+      tags: ["roman", "science-fiction"],
     });
     await seedBook(request, {
       title: "Astérix",
       author: "René Goscinny",
-      type: "comic",
       status: "to-read",
       rating: 4,
-      tags: ["aventure", "humour"],
+      tags: ["bd", "aventure", "humour"],
     });
     await seedBook(request, {
       title: "La Peste",
       author: "Albert Camus",
-      type: "novel",
       status: "to-read",
       tags: ["classique"],
     });
@@ -293,13 +289,13 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
     const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("checkbox", { name: /^BD/ }).check();
-    await rail.getByRole("checkbox", { name: /#aventure/ }).check();
+    await rail.getByRole("checkbox", { name: /#bd/ }).check();
+    await rail.getByRole("checkbox", { name: /#humour/ }).check();
     await rail.getByRole("radio", { name: /4 étoiles et plus/ }).check();
     await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
     await expect(page.getByText("1 résultat sur 3 livres")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Retirer le filtre BD" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retirer le filtre bd" })).toBeVisible();
 
     await rail.getByRole("button", { name: "Réinitialiser" }).click();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
@@ -326,7 +322,6 @@ test.describe("carnet authentifié", () => {
     await seedBook(request, {
       title: "Dune",
       author: "Frank Herbert",
-      type: "novel",
       status: "read",
       rating: 5,
       tags: ["science-fiction", "aventure"],
@@ -334,10 +329,9 @@ test.describe("carnet authentifié", () => {
     await seedBook(request, {
       title: "Astérix",
       author: "René Goscinny",
-      type: "comic",
       status: "to-read",
       rating: 4,
-      tags: ["aventure", "humour"],
+      tags: ["bd", "aventure", "humour"],
     });
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/");
@@ -352,7 +346,7 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: /^Filtres/ }).click();
     const dialog = page.getByRole("dialog", { name: "Filtres" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("checkbox", { name: /^BD/ }).check();
+    await dialog.getByRole("checkbox", { name: /#bd/ }).check();
     await dialog.getByRole("button", { name: /Voir/ }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();

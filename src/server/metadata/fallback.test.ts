@@ -7,7 +7,6 @@ const dune: BookMetadata = {
   title: "Dune",
   author: "Frank Herbert",
   isbn: "9782266307307",
-  type: "novel",
   description: null,
   tags: [],
   cover: null,

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   changeReadingStatus,
   createBook,
-  isBookType,
   isRating,
   isReadingStatus,
   matchesSearch,
@@ -24,7 +23,6 @@ function makeBook(overrides: Partial<Book> = {}): Book {
     libraryId: "l1",
     title: "Dune",
     author: "Frank Herbert",
-    type: "novel",
     status: "to-read",
     rating: null,
     review: null,
@@ -80,16 +78,14 @@ describe("matchesSearch", () => {
   const book = makeBook({
     title: "La Peste",
     author: "Albert Camus",
-    type: "novel",
     isbn: "978-2-07-036042-0",
     description: "Une épidémie à Oran.",
     tags: ["classique", "philosophie"],
   });
 
-  it("cherche dans le titre, l'auteur, le type, l'ISBN, la description et les tags", () => {
+  it("cherche dans le titre, l'auteur, l'ISBN, la description et les tags", () => {
     expect(matchesSearch(book, "peste")).toBe(true);
     expect(matchesSearch(book, "camus")).toBe(true);
-    expect(matchesSearch(book, "roman")).toBe(true);
     expect(matchesSearch(book, "9782070360420")).toBe(true);
     expect(matchesSearch(book, "978-2-07-036042-0")).toBe(true);
     expect(matchesSearch(book, "epidemie")).toBe(true);
@@ -110,14 +106,13 @@ describe("matchesSearch", () => {
 
 describe("createBook", () => {
   it("applique les valeurs par défaut et nettoie les champs", () => {
-    const book = createBook({ id: "b1", libraryId: "l1", title: "  Dune  ", type: "novel" }, TODAY);
+    const book = createBook({ id: "b1", libraryId: "l1", title: "  Dune  " }, TODAY);
     expect(book).toEqual({
       id: "b1",
       libraryId: "l1",
       title: "Dune",
       author: "",
       isbn: null,
-      type: "novel",
       status: "to-read",
       rating: null,
       review: null,
@@ -132,12 +127,12 @@ describe("createBook", () => {
   });
 
   it("date le début et la fin selon le statut initial", () => {
-    expect(createBook({ id: "b1", libraryId: "l1", title: "Livre", type: "novel", status: "reading" }, TODAY)).toMatchObject({
+    expect(createBook({ id: "b1", libraryId: "l1", title: "Livre", status: "reading" }, TODAY)).toMatchObject({
       addedOn: TODAY,
       startedOn: TODAY,
       finishedOn: null,
     });
-    expect(createBook({ id: "b2", libraryId: "l1", title: "Livre", type: "novel", status: "read" }, TODAY)).toMatchObject({
+    expect(createBook({ id: "b2", libraryId: "l1", title: "Livre", status: "read" }, TODAY)).toMatchObject({
       addedOn: TODAY,
       startedOn: null,
       finishedOn: TODAY,
@@ -150,7 +145,6 @@ describe("createBook", () => {
         id: "b1",
         libraryId: "l1",
         title: "Livre",
-        type: "novel",
         author: "  Auteur ",
         isbn: "   ",
         description: "  Résumé  ",
@@ -183,7 +177,6 @@ describe("updateBook", () => {
         description: "  Nouvelle description ",
         tags: [" Classique ", "classique", "Essai"],
         cover: " ",
-        type: "essay",
       },
       TODAY,
     );
@@ -194,7 +187,6 @@ describe("updateBook", () => {
       description: "Nouvelle description",
       tags: ["classique", "essai"],
       cover: null,
-      type: "essay",
       addedOn: "2024-02-14",
     });
     expect(book.title).toBe("Dune");
@@ -297,17 +289,6 @@ describe("changeReadingStatus", () => {
 });
 
 describe("garde-fous de type", () => {
-  it("valide les types de livres", () => {
-    expect(isBookType("novel")).toBe(true);
-    expect(isBookType("comic")).toBe(true);
-    expect(isBookType("manga")).toBe(true);
-    expect(isBookType("essay")).toBe(true);
-    expect(isBookType("other")).toBe(true);
-    expect(isBookType("film")).toBe(false);
-    expect(isBookType(42)).toBe(false);
-    expect(isBookType(null)).toBe(false);
-  });
-
   it("valide les statuts de lecture", () => {
     expect(isReadingStatus("to-read")).toBe(true);
     expect(isReadingStatus("reading")).toBe(true);

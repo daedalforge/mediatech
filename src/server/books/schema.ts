@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BOOK_TYPES, READING_STATUSES } from "../../domain/types.js";
+import { READING_STATUSES } from "../../domain/types.js";
 import { isAllowedCoverReference } from "../../shared/covers.js";
 
 const ratingSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
@@ -25,7 +25,6 @@ export const createBookSchema = z
     title: titleSchema,
     author: authorSchema.optional(),
     isbn: isbnSchema.nullable().optional(),
-    type: z.enum(BOOK_TYPES).default("novel"),
     status: z.enum(READING_STATUSES).default("to-read"),
     rating: ratingSchema.nullable().optional(),
     review: z.string().max(2000, "L'avis est trop long.").nullable().optional(),
@@ -41,7 +40,6 @@ export const updateBookSchema = z
     title: titleSchema.optional(),
     author: authorSchema.optional(),
     isbn: isbnSchema.nullable().optional(),
-    type: z.enum(BOOK_TYPES).optional(),
     status: z.enum(READING_STATUSES).optional(),
     rating: ratingSchema.nullable().optional(),
     review: z.string().max(2000, "L'avis est trop long.").nullable().optional(),

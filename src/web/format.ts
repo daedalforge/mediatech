@@ -1,6 +1,6 @@
 import type { Book, ReadingStatus } from "../domain/types.js";
 
-export type CoverBook = Pick<Book, "title" | "author" | "type" | "cover">;
+export type CoverBook = Pick<Book, "title" | "author" | "cover">;
 
 const COVER_PALETTES = [
   { bg: "#2F4A63", fg: "#F2EEE4", accent: "#C9B78F" },

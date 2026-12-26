@@ -68,7 +68,6 @@ describe("API /api/libraries/:libraryId/books", () => {
         title: "Dune",
         author: "Frank Herbert",
         isbn: "9782266307307",
-        type: "novel",
         status: "reading",
         tags: [" SF ", "classique", "sf"],
         description: "  Un désert.  ",
@@ -82,7 +81,6 @@ describe("API /api/libraries/:libraryId/books", () => {
       title: "Dune",
       author: "Frank Herbert",
       isbn: "9782266307307",
-      type: "novel",
       status: "reading",
       rating: null,
       review: null,
@@ -94,6 +92,7 @@ describe("API /api/libraries/:libraryId/books", () => {
       finishedOn: null,
     });
     expect(typeof created.id).toBe("string");
+    expect(created).not.toHaveProperty("type");
   });
 
   it("applique les valeurs par défaut", async () => {
@@ -110,7 +109,6 @@ describe("API /api/libraries/:libraryId/books", () => {
       title: "Livre nu",
       author: "",
       isbn: null,
-      type: "novel",
       status: "to-read",
       rating: null,
       review: null,
@@ -206,7 +204,7 @@ describe("API /api/libraries/:libraryId/books", () => {
     const invalidPayloads: ReadonlyArray<Record<string, unknown>> = [
       {},
       { title: "   " },
-      { title: "Titre", type: "film" },
+      { title: "Titre", type: "roman" },
       { title: "Titre", status: "finished" },
       { title: "Titre", rating: 6 },
       { title: "Titre", cover: "pas-une-url" },
@@ -280,7 +278,6 @@ describe("API /api/libraries/:libraryId/books", () => {
         isbn: "9782266307307",
         description: "  Résumé  ",
         author: "Frank Herbert",
-        type: "novel",
       },
     });
     expect(updated.statusCode).toBe(200);

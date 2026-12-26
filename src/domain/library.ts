@@ -1,9 +1,5 @@
-import { BOOK_TYPE_LABELS, BOOK_TYPES, READING_STATUSES } from "./types.js";
-import type { Book, BookPatch, BookType, NewBook, Rating, ReadingStatus } from "./types.js";
-
-export function isBookType(value: unknown): value is BookType {
-  return typeof value === "string" && (BOOK_TYPES as readonly string[]).includes(value);
-}
+import { READING_STATUSES } from "./types.js";
+import type { Book, BookPatch, NewBook, Rating, ReadingStatus } from "./types.js";
 
 export function isReadingStatus(value: unknown): value is ReadingStatus {
   return typeof value === "string" && (READING_STATUSES as readonly string[]).includes(value);
@@ -27,8 +23,6 @@ function searchableText(book: Book, locationPath = ""): string {
   const parts = [
     book.title,
     book.author,
-    BOOK_TYPE_LABELS[book.type],
-    book.type,
     isbn,
     isbn.replace(/[^0-9x]/gi, ""),
     book.description ?? "",
@@ -67,7 +61,7 @@ export function setTags(book: Book, tags: readonly string[]): Book {
 }
 
 /**
- * Recherche globale : titre, auteur, type, ISBN, description, tags et emplacement.
+ * Recherche globale : titre, auteur, ISBN, description, tags et emplacement.
  * Insensible à la casse et aux accents ; tous les mots de la requête doivent apparaître.
  */
 export function matchesSearch(book: Book, query: string, locationPath = ""): boolean {
@@ -100,7 +94,6 @@ export function createBook(input: NewBook, today: string): Book {
     title: input.title.trim(),
     author: (input.author ?? "").trim(),
     isbn: cleanOptionalText(input.isbn ?? null),
-    type: input.type,
     status,
     rating: input.rating ?? null,
     review: cleanOptionalText(input.review ?? null),
@@ -120,7 +113,6 @@ export function updateBook(book: Book, patch: BookPatch, today: string): Book {
   if (patch.title !== undefined) next = { ...next, title: patch.title.trim() };
   if (patch.author !== undefined) next = { ...next, author: patch.author.trim() };
   if (patch.isbn !== undefined) next = { ...next, isbn: cleanOptionalText(patch.isbn) };
-  if (patch.type !== undefined) next = { ...next, type: patch.type };
   if (patch.description !== undefined) {
     next = { ...next, description: cleanOptionalText(patch.description) };
   }

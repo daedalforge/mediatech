@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Book, BookType, Rating, ReadingStatus } from "../domain/types.js";
+import type { Book, Rating, ReadingStatus } from "../domain/types.js";
 import {
   BOOK_SORTS,
   DEFAULT_LIST_PREFERENCES,
@@ -15,13 +15,11 @@ import {
   tagFacetCounts,
   tagFacetOptions,
   toggleHeaderSort,
-  typeFacetCounts,
   type FacetSelection,
   type PreferenceStorage,
 } from "./list-query.js";
 
 function book(overrides: Partial<Book> & { id: string; title: string }): Book {
-  const type: BookType = overrides.type ?? "novel";
   const status: ReadingStatus = overrides.status ?? "to-read";
   const rating: Rating | null = overrides.rating ?? null;
   return {
@@ -30,7 +28,6 @@ function book(overrides: Partial<Book> & { id: string; title: string }): Book {
     title: overrides.title,
     author: overrides.author ?? "",
     isbn: null,
-    type,
     status,
     rating,
     review: null,
@@ -45,11 +42,11 @@ function book(overrides: Partial<Book> & { id: string; title: string }): Book {
 }
 
 const BOOKS: Book[] = [
-  book({ id: "dune", title: "Dune", author: "Frank Herbert", type: "novel", status: "read", rating: 5, tags: ["sf", "classique"], addedOn: "2024-01-01", finishedOn: "2024-02-01", locationId: "maison-salon" }),
-  book({ id: "etranger", title: "L’Étranger", author: "Albert Camus", type: "novel", status: "read", rating: 4, tags: ["classique"], addedOn: "2024-03-01", finishedOn: "2024-04-01" }),
-  book({ id: "asterix", title: "Astérix", author: "René Goscinny", type: "comic", status: "to-read", tags: ["humour"], addedOn: "2024-02-01", locationId: "bureau" }),
-  book({ id: "hobbit", title: "Le Hobbit", author: "J. R. R. Tolkien", type: "novel", status: "reading", tags: ["sf"], addedOn: "2023-12-01", locationId: "maison-salon-etagere" }),
-  book({ id: "cuisine", title: "Cuisine", author: "", type: "essay", status: "read", rating: 2, tags: ["cuisine"], addedOn: "2024-01-15", finishedOn: "2024-01-20", locationId: "bureau" }),
+  book({ id: "dune", title: "Dune", author: "Frank Herbert", status: "read", rating: 5, tags: ["roman", "sf", "classique"], addedOn: "2024-01-01", finishedOn: "2024-02-01", locationId: "maison-salon" }),
+  book({ id: "etranger", title: "L’Étranger", author: "Albert Camus", status: "read", rating: 4, tags: ["roman", "classique"], addedOn: "2024-03-01", finishedOn: "2024-04-01" }),
+  book({ id: "asterix", title: "Astérix", author: "René Goscinny", status: "to-read", tags: ["bd", "humour"], addedOn: "2024-02-01", locationId: "bureau" }),
+  book({ id: "hobbit", title: "Le Hobbit", author: "J. R. R. Tolkien", status: "reading", tags: ["roman", "sf"], addedOn: "2023-12-01", locationId: "maison-salon-etagere" }),
+  book({ id: "cuisine", title: "Cuisine", author: "", status: "read", rating: 2, tags: ["essai", "cuisine"], addedOn: "2024-01-15", finishedOn: "2024-01-20", locationId: "bureau" }),
 ];
 
 const LABELS = new Map<string, string>([
@@ -60,7 +57,6 @@ const LABELS = new Map<string, string>([
 
 function facets(overrides: Partial<FacetSelection> = {}): FacetSelection {
   return {
-    types: overrides.types ?? new Set(),
     tags: overrides.tags ?? new Set(),
     rating: overrides.rating ?? "all",
   };
@@ -72,15 +68,13 @@ function labelFor(bookValue: Book): string | null {
 
 describe("filtres de facettes", () => {
   it("combine les facettes avec ET et les valeurs d’une facette avec OU", () => {
-    const onlyNovels = facets({ types: new Set<BookType>(["novel"]) });
-    expect(BOOKS.filter((item) => matchesFacetFilters(item, onlyNovels)).map((item) => item.id)).toEqual([
-      "dune",
-      "etranger",
-      "hobbit",
+    const onlyComics = facets({ tags: new Set(["bd"]) });
+    expect(BOOKS.filter((item) => matchesFacetFilters(item, onlyComics)).map((item) => item.id)).toEqual([
+      "asterix",
     ]);
 
-    const novelOrComic = facets({ types: new Set<BookType>(["novel", "comic"]) });
-    expect(BOOKS.filter((item) => matchesFacetFilters(item, novelOrComic))).toHaveLength(4);
+    const novelsOrComics = facets({ tags: new Set(["roman", "bd"]) });
+    expect(BOOKS.filter((item) => matchesFacetFilters(item, novelsOrComics))).toHaveLength(4);
 
     const sfOrClassic = facets({ tags: new Set(["sf", "classique"]) });
     expect(BOOKS.filter((item) => matchesFacetFilters(item, sfOrClassic)).map((item) => item.id)).toEqual([
@@ -89,8 +83,8 @@ describe("filtres de facettes", () => {
       "hobbit",
     ]);
 
-    const novelsClassic = facets({ types: new Set<BookType>(["novel"]), tags: new Set(["classique"]) });
-    expect(BOOKS.filter((item) => matchesFacetFilters(item, novelsClassic)).map((item) => item.id)).toEqual([
+    const novelsFourPlus = facets({ tags: new Set(["roman"]), rating: "four-plus" });
+    expect(BOOKS.filter((item) => matchesFacetFilters(item, novelsFourPlus)).map((item) => item.id)).toEqual([
       "dune",
       "etranger",
     ]);
@@ -103,36 +97,41 @@ describe("filtres de facettes", () => {
     expect(matchesRatingFilter({ rating: null }, "four-plus")).toBe(false);
     expect(matchesRatingFilter({ rating: null }, "unrated")).toBe(true);
     expect(matchesRatingFilter({ rating: 3 }, "unrated")).toBe(false);
-    expect(activeFacetCount(facets({ types: new Set<BookType>(["novel"]), tags: new Set(["sf"]), rating: "unrated" }))).toBe(3);
+    expect(activeFacetCount(facets({ tags: new Set(["sf"]), rating: "unrated" }))).toBe(2);
   });
 
   it("calcule les compteurs en ignorant la facette comptée", () => {
-    const onlyNovels = facets({ types: new Set<BookType>(["novel"]) });
-    expect(typeFacetCounts(BOOKS, onlyNovels)).toEqual({ novel: 3, comic: 1, manga: 0, essay: 1, other: 0 });
-
-    const novelClassic = facets({
-      types: new Set<BookType>(["novel"]),
-      tags: new Set(["classique"]),
-    });
+    const onlyNovels = facets({ tags: new Set(["roman"]) });
     expect(
-      tagFacetCounts(BOOKS, novelClassic, ["sf", "classique", "humour", "cuisine", "absent"]),
+      tagFacetCounts(BOOKS, onlyNovels, ["roman", "sf", "classique", "bd", "humour", "essai", "cuisine", "absent"]),
     ).toEqual({
+      roman: 3,
       sf: 2,
       classique: 2,
-      humour: 0,
-      cuisine: 0,
+      bd: 1,
+      humour: 1,
+      essai: 1,
+      cuisine: 1,
       absent: 0,
     });
 
     const novelsFourPlus = facets({
-      types: new Set<BookType>(["novel"]),
+      tags: new Set(["roman"]),
       rating: "four-plus",
     });
     expect(ratingFacetCounts(BOOKS, novelsFourPlus)).toEqual({ all: 3, "four-plus": 2, unrated: 1 });
   });
 
   it("trie les tags par fréquence puis par nom", () => {
-    expect(tagFacetOptions(BOOKS)).toEqual(["classique", "sf", "cuisine", "humour"]);
+    expect(tagFacetOptions(BOOKS)).toEqual([
+      "roman",
+      "classique",
+      "sf",
+      "bd",
+      "cuisine",
+      "essai",
+      "humour",
+    ]);
   });
 });
 
@@ -166,15 +165,7 @@ describe("tri de la liste", () => {
     ]);
   });
 
-  it("trie par type, note et dates avec les valeurs absentes en dernier", () => {
-    expect(sortBooks(BOOKS, "type-asc", labelFor).map((item) => item.type)).toEqual([
-      "novel",
-      "novel",
-      "novel",
-      "comic",
-      "essay",
-    ]);
-
+  it("trie par note et dates avec les valeurs absentes en dernier", () => {
     for (const sort of ["rating-desc", "rating-asc"] as const) {
       const sorted = sortBooks(BOOKS, sort, labelFor);
       expect(sorted.slice(-2).every((item) => item.rating === null)).toBe(true);
@@ -216,7 +207,7 @@ describe("tri de la liste", () => {
     expect(BOOK_SORTS.some((sort) => sort.key === "rating-desc")).toBe(true);
     expect(sortHeaderAria("rating-desc", "rating")).toBe("descending");
     expect(sortHeaderAria("title-asc", "title")).toBe("ascending");
-    expect(sortHeaderAria("title-asc", "type")).toBe("none");
+    expect(sortHeaderAria("title-asc", "location")).toBe("none");
     expect(toggleHeaderSort("rating-desc", "rating")).toBe("rating-asc");
     expect(toggleHeaderSort("title-desc", "title")).toBe("title-asc");
     expect(toggleHeaderSort("location", "location")).toBe("location-desc");
@@ -243,6 +234,7 @@ describe("préférences de liste", () => {
     expect(loadListPreferences(valid)).toEqual({ sort: "title-desc", view: "list" });
     expect(loadListPreferences(fakeStorage("pas du json"))).toEqual(DEFAULT_LIST_PREFERENCES);
     expect(loadListPreferences(fakeStorage(JSON.stringify({ sort: "inconnu", view: "table" })))).toEqual(DEFAULT_LIST_PREFERENCES);
+    expect(loadListPreferences(fakeStorage(JSON.stringify({ sort: "type-asc", view: "grid" })))).toEqual(DEFAULT_LIST_PREFERENCES);
     expect(loadListPreferences(null)).toEqual(DEFAULT_LIST_PREFERENCES);
   });
 

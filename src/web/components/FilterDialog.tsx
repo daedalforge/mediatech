@@ -1,4 +1,3 @@
-import type { BookType } from "../../domain/types.js";
 import type {
   FacetSelection,
   RatingFilter,
@@ -11,13 +10,11 @@ import { Modal } from "./Modal.js";
 interface FilterDialogProps {
   readonly open: boolean;
   readonly facets: FacetSelection;
-  readonly typeCounts: Readonly<Record<BookType, number>>;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
   readonly visibleCount: number;
   readonly canClearFilters: boolean;
-  readonly onTypeChange: (type: BookType, checked: boolean) => void;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
   readonly onClearFilters: () => void;
@@ -27,13 +24,11 @@ interface FilterDialogProps {
 export function FilterDialog({
   open,
   facets,
-  typeCounts,
   tagOptions,
   tagCounts,
   ratingCounts,
   visibleCount,
   canClearFilters,
-  onTypeChange,
   onTagChange,
   onRatingChange,
   onClearFilters,
@@ -53,15 +48,13 @@ export function FilterDialog({
         </button>
       </div>
       <p className="dialog__text">
-        Affinez la liste par type, tag ou note. Les groupes se cumulent ; dans un même groupe, les choix s’additionnent.
+        Affinez la liste par tag (types compris) ou par note. Les groupes se cumulent ; dans un même groupe, les choix s’additionnent.
       </p>
       <FacetFilters
         facets={facets}
-        typeCounts={typeCounts}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
-        onTypeChange={onTypeChange}
         onTagChange={onTagChange}
         onRatingChange={onRatingChange}
       />

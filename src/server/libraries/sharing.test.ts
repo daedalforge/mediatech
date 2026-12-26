@@ -150,6 +150,44 @@ describe("partage de bibliothèque", () => {
     }).then((response) => response.json())).toEqual([]);
   });
 
+  it("conserve le suivi de chaque membre quand un autre modifie les tags partagés", async () => {
+    const { server, owner, member, library } = await setup();
+    const created = await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${library.id}/books`,
+      headers: { cookie: owner.cookie },
+      payload: { title: "Dune", status: "read", rating: 5, review: "Relu" },
+    });
+    expect(created.statusCode).toBe(201);
+    const book = created.json() as Book;
+    const invitation = await invite(server, owner.cookie, library.id, member.user.email);
+    await accept(server, member.cookie, invitation.id);
+
+    const sharedTags = await server.app.inject({
+      method: "PATCH",
+      url: `/api/libraries/${library.id}/books/${book.id}`,
+      headers: { cookie: member.cookie },
+      payload: { tags: ["BD", "science-fiction"] },
+    });
+    expect(sharedTags.statusCode).toBe(200);
+    expect(sharedTags.json()).toMatchObject({
+      tags: ["bd", "science-fiction"],
+      status: "to-read",
+      rating: null,
+      review: null,
+    });
+
+    expect(await books(server, owner.cookie, library.id)).toEqual([
+      expect.objectContaining({
+        id: book.id,
+        tags: ["bd", "science-fiction"],
+        status: "read",
+        rating: 5,
+        review: "Relu",
+      }),
+    ]);
+  });
+
   it("laisse un membre ajouter et retirer un livre, sans les droits de gestion", async () => {
     const { server, owner, member, library } = await setup();
     const invitation = await invite(server, owner.cookie, library.id, member.user.email);

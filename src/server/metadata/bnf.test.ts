@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createBnFMetadataProvider, inferBookTypeFromSubjects } from "./bnf.js";
+import { createBnFMetadataProvider, inferTypeTagFromSubjects } from "./bnf.js";
 import type { FetchLike } from "./provider.js";
 
 const borutoXml = readFileSync(new URL("./__fixtures__/bnf-boruto.xml", import.meta.url), "utf8");
@@ -53,8 +53,7 @@ describe("createBnFMetadataProvider", () => {
       title: "Boruto : two blue vortex. 1",
       author: "Masashi Kishimoto, Mikio Ikemoto",
       isbn: "9782505123347",
-      type: "comic",
-      tags: ["bandes dessinées"],
+      tags: ["bd", "bandes dessinées"],
       cover: null,
     });
     expect(results[0]?.description).toContain("Boruto est considéré comme un traître");
@@ -130,11 +129,11 @@ describe("createBnFMetadataProvider", () => {
     await expect(badRoot.search("9782505123347")).rejects.toThrow(/invalide/);
   });
 
-  it("déduit le type à partir des genres et sujets", () => {
-    expect(inferBookTypeFromSubjects(["Mangas"])).toBe("manga");
-    expect(inferBookTypeFromSubjects(["Bandes dessinées"])).toBe("comic");
-    expect(inferBookTypeFromSubjects(["Romans policiers"])).toBe("novel");
-    expect(inferBookTypeFromSubjects(["Essai"])).toBe("essay");
-    expect(inferBookTypeFromSubjects(["Science-fiction"])).toBe("other");
+  it("déduit un tag de type à partir des genres et sujets", () => {
+    expect(inferTypeTagFromSubjects(["Mangas"])).toBe("manga");
+    expect(inferTypeTagFromSubjects(["Bandes dessinées"])).toBe("bd");
+    expect(inferTypeTagFromSubjects(["Romans policiers"])).toBe("roman");
+    expect(inferTypeTagFromSubjects(["Essai"])).toBe("essai");
+    expect(inferTypeTagFromSubjects(["Science-fiction"])).toBeNull();
   });
 });

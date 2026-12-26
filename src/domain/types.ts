@@ -3,17 +3,6 @@
  * Règles et vocabulaire : docs/BUSINESS.md.
  */
 
-export const BOOK_TYPES = ["novel", "comic", "manga", "essay", "other"] as const;
-export type BookType = (typeof BOOK_TYPES)[number];
-
-export const BOOK_TYPE_LABELS: Record<BookType, string> = {
-  novel: "Roman",
-  comic: "BD",
-  manga: "Manga",
-  essay: "Essai",
-  other: "Autre",
-};
-
 export const READING_STATUSES = ["to-read", "reading", "read"] as const;
 export type ReadingStatus = (typeof READING_STATUSES)[number];
 
@@ -82,7 +71,6 @@ export interface NewBook {
   title: string;
   author?: string | undefined;
   isbn?: string | null | undefined;
-  type: BookType;
   status?: ReadingStatus | undefined;
   rating?: Rating | null | undefined;
   review?: string | null | undefined;
@@ -97,7 +85,6 @@ export interface BookPatch {
   title?: string | undefined;
   author?: string | undefined;
   isbn?: string | null | undefined;
-  type?: BookType | undefined;
   status?: ReadingStatus | undefined;
   rating?: Rating | null | undefined;
   review?: string | null | undefined;
@@ -117,7 +104,6 @@ export interface Book {
   author: string;
   /** ISBN-10 ou ISBN-13 ; non normalisé. */
   isbn: string | null;
-  type: BookType;
   status: ReadingStatus;
   rating: Rating | null;
   /** Avis personnel, sans mise en forme. */

@@ -175,13 +175,12 @@ const DUNE = createDomainBook(
     libraryId: "l1",
     title: "Dune",
     author: "Frank Herbert",
-    type: "novel",
     status: "read",
     rating: 5,
     review: "Relu avec plaisir.",
     isbn: "9782266307307",
     description: "Sur Arrakis, planète désertique et source de l’Épice.",
-    tags: ["science-fiction", "aventure"],
+    tags: ["roman", "science-fiction", "aventure"],
     cover: "https://exemple.test/dune.jpg",
   },
   "2024-02-14",
@@ -193,11 +192,10 @@ const PESTE = createDomainBook(
     libraryId: "l1",
     title: "La Peste",
     author: "Albert Camus",
-    type: "novel",
     status: "to-read",
     isbn: "9782070360420",
     description: "Une épidémie à Oran.",
-    tags: ["classique"],
+    tags: ["roman", "classique"],
   },
   "2025-01-08",
 );
@@ -208,10 +206,9 @@ const HOBBIT = createDomainBook(
     libraryId: "l1",
     title: "Le Hobbit",
     author: "J.R.R. Tolkien",
-    type: "novel",
     status: "reading",
     description: "Bilbo Sacquet part vers un trésor gardé par un dragon.",
-    tags: ["fantasy"],
+    tags: ["roman", "fantasy"],
   },
   "2025-11-02",
 );
@@ -224,10 +221,9 @@ const ASTERIX = createDomainBook(
     libraryId: "l1",
     title: "Astérix",
     author: "René Goscinny",
-    type: "comic",
     status: "to-read",
     rating: 4,
-    tags: ["aventure", "humour"],
+    tags: ["bd", "aventure", "humour"],
   },
   "2025-03-01",
 );
@@ -239,7 +235,6 @@ const METADATA_1984: BookMetadata = {
   title: "1984",
   author: "George Orwell",
   isbn: "9782070368228",
-  type: "novel",
   description: "Un monde surveillé par Big Brother.",
   tags: ["science-fiction", "dystopie"],
   cover: null,
@@ -541,7 +536,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       calls.creates.push({ libraryId, payload });
       const id = `new-${++bookIdCounter}`;
       const book = createDomainBook(
-        { ...payload, id, libraryId, type: payload.type ?? "novel" },
+        { ...payload, id, libraryId },
         TODAY,
       );
       books = [book, ...books];
@@ -1548,7 +1543,6 @@ describe("App — couvertures", () => {
       title: "Les Misérables",
       author: "Victor Hugo",
       isbn: "9782070409228",
-      type: "novel",
       description: "Un classique.",
       tags: ["classique"],
       cover: "https://covers.openlibrary.org/b/id/42-L.jpg",
@@ -1728,41 +1722,42 @@ describe("App — couvertures", () => {
 
 
 describe("App — liste Rayonnage", () => {
-  it("filtre par type, tag et note, affiche les puces et efface les filtres", async () => {
+  it("filtre par tag et note, affiche les puces et efface les filtres", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE, PESTE, HOBBIT, ASTERIX]);
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
     const rail = screen.getByRole("complementary", { name: "Filtres" });
 
-    await user.click(within(rail).getByRole("checkbox", { name: /^BD/ }));
+    await user.click(within(rail).getByRole("checkbox", { name: /#bd/ }));
     expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
 
-    await user.click(within(rail).getByRole("checkbox", { name: /#aventure/ }));
+    await user.click(within(rail).getByRole("checkbox", { name: /#humour/ }));
     await user.click(within(rail).getByRole("radio", { name: /4 étoiles et plus/ }));
     expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
     const chips = screen.getByRole("group", { name: "Filtres actifs" });
-    expect(within(chips).getByText("BD")).toBeInTheDocument();
-    expect(within(chips).getByText("#aventure")).toBeInTheDocument();
+    expect(within(chips).getByText("#bd")).toBeInTheDocument();
+    expect(within(chips).getByText("#humour")).toBeInTheDocument();
     expect(within(chips).getByText("4 étoiles et plus")).toBeInTheDocument();
     expect(screen.getByText("1 résultat sur 4 livres")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tous/ })).toHaveTextContent("1");
 
-    await user.click(within(rail).getByRole("checkbox", { name: /^Roman/ }));
+    await user.click(within(rail).getByRole("checkbox", { name: /#roman/ }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByText("2 résultats sur 4 livres")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Retirer le filtre BD" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre bd" }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Astérix" })).not.toBeInTheDocument();
-    expect(screen.getByText("1 résultat sur 4 livres")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
+    expect(screen.getByText("2 résultats sur 4 livres")).toBeInTheDocument();
 
     await user.click(within(rail).getByRole("button", { name: "Réinitialiser" }));
     expect(screen.queryByRole("group", { name: "Filtres actifs" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
 
-    await user.click(within(rail).getByRole("checkbox", { name: /^Manga/ }));
+    await user.click(within(rail).getByRole("checkbox", { name: /#bd/ }));
+    await user.click(within(rail).getByRole("radio", { name: /Non notés/ }));
     expect(
       await screen.findByRole("heading", { name: "Aucun livre ne correspond à ces filtres." }),
     ).toBeInTheDocument();
@@ -1779,7 +1774,7 @@ describe("App — liste Rayonnage", () => {
 
     await user.click(screen.getByRole("button", { name: "Filtres" }));
     const dialog = await screen.findByRole("dialog", { name: "Filtres" });
-    await user.click(within(dialog).getByRole("checkbox", { name: /^BD/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /#bd/ }));
     await user.click(within(dialog).getByRole("button", { name: /Voir/ }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Filtres" })).not.toBeInTheDocument(),

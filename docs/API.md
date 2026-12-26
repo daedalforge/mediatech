@@ -162,13 +162,13 @@ La liste des livres est calculée côté client : l'API livres n'ajoute aucun pa
 
 Un livre appartient à une seule bibliothèque. Toutes les routes livres sont préfixées par cette bibliothèque, accessible à l'utilisateur (propriétaire ou membre).
 
-Les informations bibliographiques (titre, auteur, ISBN, type, tags, description, couverture, emplacement, date d'ajout) sont communes à tous les membres. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
+Les informations bibliographiques (titre, auteur, ISBN, tags, description, couverture, emplacement, date d'ajout) sont communes à tous les membres. Les types de livres sont des tags normalisés (`roman`, `bd`, `manga`, `essai`, `autre`), sans champ `type` distinct. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
 | `GET` | `/api/libraries/:libraryId/books` | Liste les livres de la bibliothèque, du plus récent au plus ancien, avec le suivi du membre connecté. |
 | `GET` | `/api/libraries/:libraryId/books/:id` | Détail d'un livre de la bibliothèque. |
-| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `type` (défaut `novel`), `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover`, `locationId` facultatifs. Le créateur obtient son propre suivi ; les autres membres le voient en `to-read`. Réponse `201`. |
+| `POST` | `/api/libraries/:libraryId/books` | Crée un livre. `title` obligatoire ; `author`, `isbn`, `status` (défaut `to-read`), `rating`, `review`, `description`, `tags`, `cover`, `locationId` facultatifs. Le créateur obtient son propre suivi ; les autres membres le voient en `to-read`. Réponse `201`. |
 | `PATCH` | `/api/libraries/:libraryId/books/:id` | Modifie partiellement un livre. Au moins un champ attendu. Les changements de statut, note, avis et dates n'affectent que le suivi du membre connecté ; les champs bibliographiques, dont `locationId`, sont communs. Les changements de statut appliquent les règles de dates du domaine. |
 | `DELETE` | `/api/libraries/:libraryId/books/:id` | Supprime un livre, ses suivis et son accès pour tous les membres. Réponse `204`. |
 
@@ -179,12 +179,11 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
   "title": "Dune",
   "author": "Frank Herbert",
   "isbn": "9782266307307",
-  "type": "novel",
   "status": "read",
   "rating": 5,
   "review": "Relu avec plaisir.",
   "description": "Un désert.",
-  "tags": ["science-fiction", "classique"],
+  "tags": ["roman", "science-fiction", "classique"],
   "cover": "https://covers.openlibrary.org/b/id/123-L.jpg",
   "locationId": "uuid-emplacement",
   "addedOn": "2026-12-25",
@@ -193,7 +192,7 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
 }
 ```
 
-- `type` : `novel`, `comic`, `manga`, `essay`, `other`.
+- `tags` : étiquettes normalisées (NFC, minuscules, sans doublons) ; les types sont portés par les tags `roman`, `bd`, `manga`, `essai` et `autre`.
 - `status` : `to-read`, `reading`, `read`.
 - `rating` : entier 1 à 5 ou `null`.
 - `locationId` : identifiant d'un emplacement de la même bibliothèque, ou `null` si le livre est non rangé. Un emplacement d'une autre bibliothèque est refusé (`400`).
@@ -208,13 +207,13 @@ Les informations bibliographiques (titre, auteur, ISBN, type, tags, description,
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN sans résultat. Réponse : tableau de candidats `{ title, author, isbn, type, description, tags, cover }`. Exige une session. |
+| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN sans résultat. Réponse : tableau de candidats `{ title, author, isbn, description, tags, cover }`. Exige une session. |
 
 - fournisseur principal : Open Library (`https://openlibrary.org`), avec timeout de 5 s, User-Agent et cache mémoire de 5 minutes ;
 - repli : pour une requête ISBN-10/ISBN-13 (avec ou sans tirets) sans résultat Open Library, ou si Open Library échoue, l'API interroge la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), même timeout et même cache ;
 - la recherche accepte un titre, un auteur ou un ISBN ; les recherches titre/auteur ne sont pas envoyées à la BnF ;
-- les résultats Open Library proposent le type `novel` par défaut ; la BnF déduit le type des genres/sujets (`Manga`, `Bandes dessinées`, `Romans`, `Essais`, sinon `other`) et fournit une couverture nulle (l'interface peut ensuite récupérer une couverture par ISBN ou afficher la couverture de repli) ;
-- les tags viennent des sujets Open Library ou des genres/sujets BnF, limités à trois ;
+- les résultats Open Library ne proposent pas de type ; la BnF ajoute aux tags le type déduit des genres/sujets (`manga`, `bd`, `roman` ou `essai`) et fournit une couverture nulle (l'interface peut ensuite récupérer une couverture par ISBN ou afficher la couverture de repli) ;
+- les tags viennent des sujets Open Library ou des genres/sujets BnF, limités à trois ; le tag de type déduit par la BnF est inclus en priorité ;
 - si les fournisseurs nécessaires sont indisponibles, l'API renvoie `502` et l'interface permet la saisie manuelle.
 
 ## Persistance et migration
@@ -249,3 +248,9 @@ La migration `v6` ajoute `cover_uploads` pour les téléversements manuels :
 - `id` (clé primaire), `library_id` (référence à la bibliothèque, suppression en cascade), `content_type`, `data` (BLOB), `created_at`.
 
 Les images téléversées portent l'URL locale `/api/covers/uploads/<id>`. La migration est additive et ne modifie pas les livres existants.
+
+La migration `v7` recopie le type de chaque livre dans ses tags :
+
+- `novel` → `roman`, `comic` → `bd`, `manga` → `manga`, `essay` → `essai`, `other` → `autre` ;
+- le tag n'est ajouté que s'il n'est pas déjà présent (comparaison insensible à la casse et aux espaces), sans retirer les tags existants ;
+- la colonne historique `books.type` est conservée pour la compatibilité ; elle n'est plus lue par l'application et les nouveaux livres y reçoivent la valeur technique `other`.

@@ -35,7 +35,6 @@ function makeBook(id: string, title = "Dune", libraryId = "l1") {
       libraryId,
       title,
       author: "Frank Herbert",
-      type: "novel",
       status: "read",
       rating: 5,
       review: "Bien",

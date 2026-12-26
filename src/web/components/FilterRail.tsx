@@ -1,4 +1,3 @@
-import type { BookType } from "../../domain/types.js";
 import type {
   FacetSelection,
   RatingFilter,
@@ -7,12 +6,10 @@ import { FacetFilters } from "./FacetFilters.js";
 
 interface FilterRailProps {
   readonly facets: FacetSelection;
-  readonly typeCounts: Readonly<Record<BookType, number>>;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
   readonly canClearFilters: boolean;
-  readonly onTypeChange: (type: BookType, checked: boolean) => void;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
   readonly onClearFilters: () => void;
@@ -20,12 +17,10 @@ interface FilterRailProps {
 
 export function FilterRail({
   facets,
-  typeCounts,
   tagOptions,
   tagCounts,
   ratingCounts,
   canClearFilters,
-  onTypeChange,
   onTagChange,
   onRatingChange,
   onClearFilters,
@@ -48,11 +43,9 @@ export function FilterRail({
       </p>
       <FacetFilters
         facets={facets}
-        typeCounts={typeCounts}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
-        onTypeChange={onTypeChange}
         onTagChange={onTagChange}
         onRatingChange={onRatingChange}
       />
