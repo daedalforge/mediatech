@@ -62,6 +62,7 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 23. Couvertures : le serveur récupère une couverture uniquement par ISBN (Open Library Cover puis Google Books), avec timeout, User-Agent, limite de taille, validation du type image et cache SQLite positif/négatif. Aucune URL d'image fournie par l'utilisateur n'est téléchargée côté serveur ; il n'y a pas de téléversement manuel. Sans ISBN, on conserve la couverture existante ou la couverture de repli, sans recherche titre/auteur. Le cache négatif expire après 24 h ; une panne fournisseur renvoie `502` sans être mise en cache. Chaque changement de ce comportement met à jour `docs/BUSINESS.md` et `docs/API.md`.
 24. Liste : les filtres, compteurs, tris et vues sont des helpers front purs et testés (`src/web/list-query.ts`), sans changement d'API ni migration serveur. OU dans une facette, ET entre facettes ; les compteurs ignorent leur propre facette mais appliquent recherche, statut, emplacement et autres facettes. Les valeurs absentes passent en dernier. Tri et vue sont mémorisés dans `localStorage` ; filtres, recherche et emplacement sont réinitialisés au changement de bibliothèque. Toute nouvelle facette, tout nouveau tri ou toute nouvelle vue met à jour `docs/BUSINESS.md`, les tests UI/E2E et la documentation de la liste.
 25. Fiche et statut : la fiche d'un livre est un panneau latéral non modal (`src/web/components/Drawer.tsx`) ; un clic sur un autre livre la bascule directement, un clic en dehors, Échap ou le bouton de fermeture la referme. Les autres dialogues restent des `Modal` modaux. Le statut de lecture se change aussi depuis chaque carte et chaque ligne de la liste, sans ouvrir la fiche. Maintenir `docs/BUSINESS.md` et les tests UI/E2E à jour.
+26. Fusion et déploiement automatiques : lorsque tous les contrôles CI requis d'une PR sont verts (Node 22 et 24, couverture, E2E Chromium, image Docker et smoke test), fusionner la PR automatiquement (squash), sans attendre de validation humaine supplémentaire, puis suivre la CI de `main` et le workflow `Deploy production`. Ne jamais fusionner si un contrôle est rouge, en attente ou si la PR est en conflit ; ne jamais pousser directement sur `main` ni déployer à la main. Le déploiement reste déclenché par le workflow après CI verte sur `main` (`FLY_DEPLOY_ENABLED=true`) ; signaler tout échec de déploiement.
 
 ## Git workflow
 
@@ -71,6 +72,7 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 - Conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `ci:`, `docs:`). One logical change per commit.
 - Run `npm run typecheck && npm run build && npm run test:coverage` before pushing (plus `npm run test:e2e` for UI or server flow changes). CI must be green before merging; never bypass it.
 - Open the PR against `main`; put `Closes #N` in the body.
+- When all required CI checks on the PR are green, merge it automatically (squash) and watch the resulting CI on `main` then `Deploy production`; never merge with red, pending or conflicting checks (rule 26).
 
 ## Adding a feature (checklist)
 
@@ -79,4 +81,4 @@ CI runs `npm ci` → `npm run typecheck` → `npm run build` → `npm test` on N
 3. Add/extend pure domain functions in `src/domain/` with tests in `*.test.ts`.
 4. Wire the adapter (HTTP/storage/UI) once the stack is chosen, with tests for happy paths and errors.
 5. Run `npm run typecheck && npm run build && npm run test:coverage` (and `npm run test:e2e` for UI/server flows).
-6. Commit with a conventional message; open a PR with `Closes #N`.
+6. Commit with a conventional message; open a PR with `Closes #N`. Once the PR CI is green, merge it automatically and watch the production deployment (rule 26).
