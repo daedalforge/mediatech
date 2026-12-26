@@ -156,6 +156,35 @@ describe("API /api/libraries/:libraryId/books", () => {
     expect(missing.json()).toEqual({ error: "Livre introuvable : id-999." });
   });
 
+  it("accepte une couverture locale contrôlée et la retire", async () => {
+    const context = await setup();
+    const created = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Couverture locale", cover: "/api/covers/isbn/9782070368228" },
+    });
+    expect(created.statusCode).toBe(201);
+    expect((created.json() as Book).cover).toBe("/api/covers/isbn/9782070368228");
+
+    const removed = await context.server.app.inject({
+      method: "PATCH",
+      url: bookUrl(context, (created.json() as Book).id),
+      headers: { cookie: context.cookie },
+      payload: { cover: null },
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((removed.json() as Book).cover).toBeNull();
+
+    const invalid = await context.server.app.inject({
+      method: "POST",
+      url: bookUrl(context),
+      headers: { cookie: context.cookie },
+      payload: { title: "Couverture invalide", cover: "/api/covers/isbn/pas-un-isbn" },
+    });
+    expect(invalid.statusCode).toBe(400);
+  });
+
   it("refuse les créations invalides et les bibliothèques inconnues", async () => {
     const context = await setup();
     const invalidPayloads: ReadonlyArray<Record<string, unknown>> = [

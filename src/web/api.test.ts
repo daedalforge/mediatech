@@ -184,6 +184,24 @@ describe("createLibraryApi — partage", () => {
   });
 });
 
+describe("createLibraryApi — couvertures", () => {
+  it("résout une couverture par ISBN", async () => {
+    const calls: Call[] = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      calls.push({ path: String(input), method: init?.method ?? "GET" });
+      return responseJson({ cover: "/api/covers/isbn/9782070368228" });
+    };
+    const api = createLibraryApi(fetchMock);
+    expect(await api.retrieveCover("978-2-07-036822-8")).toEqual({
+      cover: "/api/covers/isbn/9782070368228",
+    });
+    expect(calls[0]).toMatchObject({
+      path: "/api/covers/isbn/978-2-07-036822-8/resolve",
+      method: "POST",
+    });
+  });
+});
+
 describe("createLibraryApi — emplacements", () => {
   it("liste, crée, renomme et supprime des emplacements", async () => {
     const { calls, fetchMock } = recordCalls((call) => {

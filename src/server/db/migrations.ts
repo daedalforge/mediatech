@@ -130,6 +130,21 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX books_location_id_idx ON books(location_id);
     `,
   },
+  {
+    version: 5,
+    name: "cover_cache",
+    sql: `
+      CREATE TABLE cover_cache (
+        isbn TEXT PRIMARY KEY NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('found', 'missing')),
+        content_type TEXT,
+        data BLOB,
+        source TEXT,
+        fetched_at TEXT NOT NULL
+      );
+      CREATE INDEX cover_cache_fetched_at_idx ON cover_cache(fetched_at);
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

@@ -90,7 +90,9 @@ La recherche porte sur tous les champs textuels d'un livre de la bibliothèque a
 
 ### 3.8 Couverture
 
-La couverture est optionnelle. Elle peut provenir d'une recherche de métadonnées ; lorsqu'elle est absente, l'interface affiche une couverture de repli sobre.
+La couverture est optionnelle et partagée comme les autres informations bibliographiques. Pour un livre avec ISBN, l'application peut récupérer une image par ISBN : Open Library Cover en premier, Google Books en repli. L'image est téléchargée par le serveur, contrôlée (type image, taille maximale), puis stockée dans le cache local SQLite ; une recherche sans résultat est mise en cache négativement pendant 24 heures. Le serveur ne télécharge jamais une URL d'image fournie par l'utilisateur : il ne connaît que l'ISBN.
+
+La couverture récupérée est servie par l'application sous `/api/covers/isbn/<isbn>`. En édition, on peut récupérer, remplacer ou retirer la couverture ; la fiche affiche un état « Couverture manquante » et une action « Récupérer la couverture ». Un livre sans ISBN utilise sa couverture existante ou la couverture de repli ; aucune recherche par titre ou auteur n'est faite. Le téléversement manuel de fichier n'est pas pris en charge.
 
 ### 3.9 Emplacement (Location)
 
@@ -117,7 +119,7 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 10. **Résumé** : le total et le nombre de livres par statut sont calculés depuis la liste de la bibliothèque active.
 11. **Tags** : les tags sont normalisés (NFC, minuscules, espaces réduits) et dédupliqués avant enregistrement.
 12. **Recherche** : la recherche globale parcourt titre, auteur, ISBN, type, description, tags et chemin d'emplacement de la bibliothèque active ; elle est insensible aux accents et à la casse.
-13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library. Pour une requête ISBN sans résultat (ou si Open Library est indisponible), la BnF Catalogue général est interrogée en repli ; les résultats préremplissent le formulaire (titre, auteur, ISBN, type, tags et description quand ils sont disponibles). Une couverture peut être générée par l'interface lorsqu'aucune image n'est fournie. Si les services sont indisponibles, la saisie manuelle reste possible.
+13. **Ajout par recherche** : le formulaire d'ajout propose une recherche par titre, auteur ou ISBN via l'API publique Open Library. Pour une requête ISBN sans résultat (ou si Open Library est indisponible), la BnF Catalogue général est interrogée en repli ; les résultats préremplissent le formulaire (titre, auteur, ISBN, type, tags et description quand ils sont disponibles). Une couverture récupérée par ISBN peut être liée au livre ; sinon la couverture de repli est affichée. Si les services sont indisponibles, la saisie manuelle reste possible.
 14. **Comptes locaux** : l'inscription demande un nom affiché, un email unique et un mot de passe d'au moins 8 caractères. L'email est normalisé en minuscules. Le mot de passe est haché avec scrypt et n'apparaît jamais en clair dans la base, les réponses ou les journaux. Une connexion échouée renvoie un message générique. Un utilisateur peut être propriétaire de ses bibliothèques et membre de celles partagées avec lui.
 15. **Cloisonnement** : une fois connecté, un utilisateur ne peut lister, consulter, créer, modifier ou supprimer que les bibliothèques auxquelles il a accès et les livres qu'elles contiennent. Toute route API protégée exige une session valide. Tenter d'atteindre une bibliothèque ou un livre sans en être propriétaire ou membre renvoie `404`, comme pour une ressource inexistante. Un membre qui tente une action réservée au propriétaire (renommer, supprimer, gérer les membres) reçoit `403`.
 16. **Bibliothèques** : un utilisateur peut créer, renommer et supprimer les bibliothèques dont il est propriétaire. Le nom est obligatoire, limité à 80 caractères et nettoyé (NFC, espaces réduits). Deux bibliothèques d'un même utilisateur ne peuvent pas porter le même nom, à la casse et aux espaces près. Supprimer une bibliothèque supprime définitivement ses livres, ses emplacements, ses invitations en attente et les suivis de lecture de ses membres.
@@ -135,6 +137,10 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 28. **Suppression d'un emplacement** : supprimer un bâtiment ou une salle retire aussi ses sous-emplacements. Les livres qui y étaient rangés ne sont jamais supprimés : ils deviennent « Non rangés ». La confirmation indique le nombre de livres concernés. Les livres de cet emplacement affichent « Non rangé ».
 29. **Filtre, recherche et tri par emplacement** : sélectionner un bâtiment inclut ses salles et ses étagères ; sélectionner une salle inclut ses étagères ; un filtre « Non rangés » isole les livres sans emplacement. La recherche inclut le chemin des emplacements. Le tri par emplacement ordonne les chemins et place les livres non rangés en dernier.
 30. **Migration des emplacements** : la migration additive crée la table des emplacements et une référence facultative `location_id` sur les livres. Les livres existants restent « Non rangés ».
+31. **Couvertures par ISBN** : pour un livre avec ISBN, le serveur cherche la couverture chez Open Library Cover par ISBN, puis chez Google Books si nécessaire. Les requêtes ont un délai maximal, un User-Agent et une limite de taille ; seuls les contenus `image/jpeg`, `image/png`, `image/webp` et `image/gif` sont acceptés. Une image trouvée est conservée en cache ; une absence ou une image invalide est mise en cache négativement pendant 24 heures. Une panne réseau des fournisseurs n'est pas mise en cache et renvoie une erreur de service.
+32. **Sécurité des couvertures** : l'application ne télécharge jamais une URL fournie par un utilisateur. Le serveur ne construit ses requêtes qu'à partir de l'ISBN et des fournisseurs autorisés ; la couverture locale est servie par `/api/covers/isbn/<isbn>`.
+33. **Actions sur la couverture** : le formulaire d'ajout et d'édition et la fiche d'un livre peuvent récupérer ou remplacer une couverture par ISBN ; le formulaire permet de la retirer. Une couverture manquante affiche un état explicite et l'action « Récupérer la couverture ». Un livre sans ISBN n'a pas de récupération automatique par titre/auteur ; le téléversement manuel n'est pas proposé.
+34. **Migration des couvertures** : la migration additive crée la table `cover_cache` (statut, type, données, source, date) ; elle ne modifie pas les livres existants.
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -149,47 +155,50 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 2. **Consulter** : voir les livres de la bibliothèque active en cartes, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs. Chaque carte montre son emplacement ou « Non rangé ».
 3. **Gérer ses bibliothèques** : choisir la bibliothèque active, en créer une nouvelle, la renommer ou la supprimer après confirmation. Le sélecteur distingue les bibliothèques possédées des bibliothèques partagées avec l'utilisateur.
 4. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, le type, les tags et le chemin d'un emplacement de la bibliothèque active.
-5. **Ajouter manuellement** : titre, auteur, ISBN, type, statut initial, tags et description dans la bibliothèque active.
+5. **Ajouter manuellement** : titre, auteur, ISBN, type, statut initial, tags, description et, si un ISBN est saisi, récupération optionnelle de la couverture, dans la bibliothèque active.
 6. **Ajouter par recherche** : chercher un livre par titre, auteur ou ISBN et préremplir le formulaire depuis le résultat choisi.
-7. **Ouvrir une fiche** : couverture, titre, auteur, type, ISBN, description, tags, statut, dates, note, avis et emplacement avec une action « Ranger le livre » ou « Déplacer ».
+7. **Ouvrir une fiche** : couverture (ou état « Couverture manquante » avec action de récupération si un ISBN est présent), titre, auteur, type, ISBN, description, tags, statut, dates, note, avis et emplacement avec une action « Ranger le livre » ou « Déplacer ».
 8. **Changer de statut** : passer un livre de À lire à En cours puis à Lu, ou revenir en arrière.
 9. **Noter et annoter** : attribuer une note de 1 à 5 et rédiger un avis.
-10. **Modifier** : corriger le titre, l'auteur, l'ISBN, le type, les tags ou la description.
+10. **Modifier** : corriger le titre, l'auteur, l'ISBN, le type, les tags ou la description, et récupérer, remplacer ou retirer la couverture.
 11. **Retirer** : supprimer un livre de sa bibliothèque après confirmation.
 12. **Partager** : un propriétaire ouvre « Partager », consulte les membres, invite un compte local existant, annule une invitation en attente ou retire un membre. La personne invitée voit l'invitation dans son carnet et peut l'accepter ou la refuser. Un membre peut consulter les membres et quitter la bibliothèque.
 13. **Ranger un livre** : depuis sa fiche, « Ranger le livre » ouvre le choix d'un bâtiment, d'une salle, d'une étagère ou « Non rangé ». Le nouvel emplacement est immédiatement partagé avec les membres.
 14. **Gérer les emplacements** : ouvrir « Gérer les emplacements », créer un bâtiment, une salle ou une étagère, renommer ou supprimer. La suppression d'un emplacement habité est confirmée avec le nombre de livres qui deviendront « Non rangés ».
 15. **Filtrer, rechercher et trier par emplacement** : choisir un emplacement ou « Non rangés » depuis la barre de la bibliothèque, rechercher un nom de lieu, trier par « Emplacement ».
-16. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
+16. **Récupérer une couverture** : depuis la fiche ou le formulaire, demander la couverture par ISBN ; l'image est téléchargée, validée et mise en cache par le serveur.
+17. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
 
 ## 6. Écrans attendus
 
 - **Connexion / inscription** : écran dédié, formulaire sobre et accessible. En création de compte, le nom affiché et la confirmation du mot de passe sont demandés.
 - **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale et grille de cartes. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut, l'emplacement (ou « Non rangé »), un aperçu des tags et le suivi personnel du membre connecté. Une barre d'emplacements propose le filtre, le raccourci « Non rangés » et le tri par emplacement.
 - **Dialogue de bibliothèque** : fenêtre modale sobre pour créer ou renommer une bibliothèque, avec validation et message d'erreur si le nom existe déjà.
+- **Formulaire de livre** : champs texte, couverture avec aperçu et actions « Récupérer la couverture » / « Retirer la couverture », état de couverture manquante.
 - **Invitations reçues** : bandeau listant les bibliothèques partagées en attente, avec « Accepter » et « Refuser ».
 - **Dialogue Partager / Membres** : liste des membres avec leur rôle, invitations en attente à annuler, formulaire d'invitation par e-mail pour le propriétaire ; pour un membre, liste des membres et action « Quitter la bibliothèque » après confirmation.
-- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : couverture, titre, auteur, type, ISBN, emplacement partagé avec l'action « Ranger le livre » ou « Déplacer », description, tags, statut, note, avis, dates et actions.
+- **Fiche d'un livre** : panneau latéral sur desktop, plein écran sur mobile : couverture (ou état « Couverture manquante » avec « Récupérer la couverture »), titre, auteur, type, ISBN, emplacement partagé avec l'action « Ranger le livre » ou « Déplacer », description, tags, statut, note, avis, dates et actions.
 - **Dialogue Ranger / Déplacer** : arbre à choix unique Bâtiment › Salle › Étagère avec un choix « Non rangé » et le nombre de livres par emplacement.
 - **Dialogue Gérer les emplacements** : arborescence avec compteurs, « Nouveau bâtiment », actions ajouter/renommer/supprimer par ligne, total des livres non rangés et accès « Voir les livres ».
 - **Dialogue Filtrer par emplacement** : « Tous les emplacements », « Non rangés », arbre avec compteurs et sous-niveaux inclus, bouton « Gérer les emplacements » et confirmation du nombre de résultats.
 - **Formulaire d'ajout / de modification** : fenêtre modale sobre et accessible ; en ajout, un bloc de recherche par titre, auteur ou ISBN précède les champs manuels.
 - **États vides** : aucune bibliothèque, bibliothèque vide, filtre sans résultat, recherche sans résultat, emplacement sans livre, aucun livre non rangé.
-- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des emplacements, chargement des membres, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
+- **Erreurs** : chargement des bibliothèques, chargement des livres, chargement des emplacements, chargement des membres, couverture introuvable ou fournisseur indisponible, invitation refusée ou introuvable, action réservée au propriétaire ; les messages sont affichés dans la langue de l'interface.
 
 ## 7. Hors périmètre actuel
 
-Prêts et emprunts, retards, achats, reventes, bénéfice, positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, codes-barres, films, jeux et musique, fonctionnalités sociales ouvertes.
+Prêts et emprunts, retards, achats, reventes, bénéfice, positionnement dans le stock, amendes, réservations, rôles administrateur ou lecture seule, gestion centralisée des comptes, partage par lien ou code, envoi d'e-mails, invitations envers des comptes inexistants, transfert de propriété, expiration automatique des invitations, vérification d'email, réinitialisation de mot de passe, authentification externe, import/export, codes-barres, films, jeux et musique, téléversement manuel de couvertures, recherche de couverture par titre/auteur sans ISBN, fonctionnalités sociales ouvertes.
 
 ## 8. Évolutions possibles
 
-Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèques nationales…), un repli BnF pour les recherches titre/auteur, ou un stockage local des couvertures, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, rôle lecture seule, transfert de propriété, plan visuel par étagère, notifications, gestion du profil et du mot de passe par l'utilisateur. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal ni le cloisonnement des bibliothèques.
+Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, autres bibliothèques nationales…), un repli BnF pour les recherches titre/auteur, un téléversement manuel de couverture, une recherche de couverture par titre/auteur sans ISBN, statut « abandonné », historique des relectures, tags hiérarchisés, objectifs de lecture, import/export, autres médias, rôle lecture seule, transfert de propriété, plan visuel par étagère, notifications, gestion du profil et du mot de passe par l'utilisateur. Ces ajouts ne doivent pas remettre en cause la simplicité du parcours principal ni le cloisonnement des bibliothèques.
 
 ## 9. Hypothèses à confirmer
 
 - v1 centrée sur les livres (romans, BD, mangas, essais) ;
 - trois statuts de lecture, sans « abandonné » ;
 - auteur, ISBN, tags, description et couverture facultatifs ;
+- couvertures récupérées par ISBN et mises en cache côté serveur ; sans ISBN, couverture existante ou couverture de repli, pas de recherche titre/auteur ni de téléversement manuel ;
 - tags libres, normalisés en minuscules et sans doublons ;
 - la recherche globale inclut la description, les tags et le chemin d'emplacement, dans la limite de la bibliothèque active ;
 - l'ajout par ISBN/recherche utilise Open Library, avec un repli BnF pour les ISBN ; en cas d'indisponibilité des deux, la saisie manuelle reste le repli ;
@@ -215,9 +224,10 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books, autres bibliothèq
 - Règles de comptes et de bibliothèques : `src/domain/accounts.ts`
 - Règles pures des livres : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
 - Règles des emplacements : `src/domain/locations.ts` (noms, niveaux, arborescence, chemins, sous-arbres, filtre, comptages)
+- Couvertures : `src/server/covers/` (cache SQLite, fournisseurs Open Library Cover et Google Books, routes `/api/covers/isbn/:isbn` et `/resolve`)
 - Tests : `src/domain/library.test.ts`, `src/domain/accounts.test.ts`
-- API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), emplacements (`locations/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
+- API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), emplacements (`locations/`), couvertures (`covers/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
 - Sécurité : hachage scrypt des mots de passe, sessions opaques stockées hachées, cookie `HttpOnly`/`SameSite=Lax`/`Secure` en production, contrôle d'accès par appartenance (propriétaire ou membre), ressources non accessibles en `404`
 - Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque, gestion des bibliothèques, invitations, filtre et gestion des emplacements
 - Maquette de référence : `design/carnet.html`
-- Tests d'intégration : Vitest (domaine, API, composants), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes et rangement physique) et tests du suivi de lecture par membre
+- Tests d'intégration : Vitest (domaine, API, composants), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes, rangement physique et récupération de couverture) et tests du suivi de lecture par membre

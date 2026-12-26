@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
 import type { Book, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
+import { coverUrlForIsbn } from "../shared/covers.js";
 import type {
   BookMetadata,
   CreateBookPayload,
@@ -261,6 +262,7 @@ interface Calls {
   invitationAccepts: string[];
   invitationDeclines: string[];
   bookLists: string[];
+  coverRetrievals: string[];
   creates: Array<{ libraryId: string; payload: CreateBookPayload }>;
   updates: Array<{ libraryId: string; id: string; payload: UpdateBookPayload }>;
   deletes: Array<{ libraryId: string; id: string }>;
@@ -307,6 +309,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     invitationAccepts: [],
     invitationDeclines: [],
     bookLists: [],
+    coverRetrievals: [],
     creates: [],
     updates: [],
     deletes: [],
@@ -500,6 +503,12 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       }
       calls.bookLists.push(libraryId);
       return books.filter((book) => book.libraryId === libraryId);
+    },
+    retrieveCover: async (isbn) => {
+      calls.coverRetrievals.push(isbn);
+      const cover = coverUrlForIsbn(isbn);
+      if (!cover) throw new Error("ISBN invalide.");
+      return { cover };
     },
     createBook: async (libraryId, payload) => {
       calls.creates.push({ libraryId, payload });
@@ -1378,6 +1387,100 @@ describe("App — emplacements physiques", () => {
     expect(fake.calls.updates).toEqual([
       { libraryId: "l1", id: "b1", payload: { locationId: "loc-bureau-pro" } },
       { libraryId: "l1", id: "b1", payload: { locationId: null } },
+    ]);
+  });
+});
+
+describe("App — couvertures", () => {
+  it("récupère, retire et enregistre une couverture par ISBN", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    const retrieve = within(dialog).getByRole("button", { name: "Récupérer la couverture" });
+    expect(retrieve).toBeDisabled();
+    expect(within(dialog).getByText("Couverture manquante")).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText("Titre"), "L’Étranger");
+    await user.type(within(dialog).getByLabelText("ISBN"), "9782070360024");
+    expect(retrieve).toBeEnabled();
+    await user.click(retrieve);
+    expect(await within(dialog).findByText("Couverture récupérée et mise en cache.")).toBeInTheDocument();
+    expect(dialog.querySelector("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070360024",
+    );
+    expect(fake.calls.coverRetrievals).toEqual(["9782070360024"]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Retirer la couverture" }));
+    expect(within(dialog).getByText("Couverture manquante")).toBeInTheDocument();
+    expect(within(dialog).getByText("Couverture retirée.")).toBeInTheDocument();
+    expect(dialog.querySelector("img.cover__img")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+    expect(fake.calls.creates[0]?.payload).toMatchObject({
+      title: "L’Étranger",
+      isbn: "9782070360024",
+      cover: null,
+    });
+  });
+
+  it("signale une couverture introuvable et prépare un résultat de métadonnées avec une couverture locale", async () => {
+    const user = userEvent.setup();
+    const metadata: BookMetadata = {
+      title: "Les Misérables",
+      author: "Victor Hugo",
+      isbn: "9782070409228",
+      type: "novel",
+      description: "Un classique.",
+      tags: ["classique"],
+      cover: "https://covers.openlibrary.org/b/id/42-L.jpg",
+    };
+    const fake = createFakeApi([], { searchResults: [metadata] });
+    fake.api.retrieveCover = async () => {
+      throw new Error("Aucune couverture trouvée pour cet ISBN.");
+    };
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    await user.type(within(dialog).getByLabelText("ISBN"), "9782070409228");
+    await user.click(within(dialog).getByRole("button", { name: "Récupérer la couverture" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Aucune couverture trouvée pour cet ISBN.",
+    );
+
+    await user.type(within(dialog).getByLabelText("Titre, auteur ou ISBN"), "Hugo");
+    await user.click(within(dialog).getByRole("button", { name: "Rechercher" }));
+    const result = await within(dialog).findByRole("button", { name: /Préremplir le formulaire avec Les Misérables/ });
+    await user.click(result);
+    expect(dialog.querySelector("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070409228",
+    );
+  });
+
+  it("récupère la couverture manquante depuis la fiche d’un livre existant", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([PESTE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "La Peste" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }));
+    const panel = await screen.findByRole("dialog", { name: "La Peste" });
+    expect(within(panel).getByText("Couverture manquante")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Récupérer la couverture" }));
+    await waitFor(() =>
+      expect(within(panel).queryByText("Couverture manquante")).not.toBeInTheDocument(),
+    );
+    expect(fake.calls.coverRetrievals).toEqual(["9782070360420"]);
+    expect(fake.calls.updates).toEqual([
+      {
+        libraryId: "l1",
+        id: "b2",
+        payload: { cover: "/api/covers/isbn/9782070360420" },
+      },
     ]);
   });
 });

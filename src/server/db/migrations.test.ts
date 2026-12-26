@@ -29,6 +29,7 @@ describe("migrate", () => {
     expect(tables.map((row) => row.name)).toContain("library_invitations");
     expect(tables.map((row) => row.name)).toContain("book_reads");
     expect(tables.map((row) => row.name)).toContain("locations");
+    expect(tables.map((row) => row.name)).toContain("cover_cache");
     expect(tables.map((row) => row.name)).toContain("schema_migrations");
     const versions = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));
