@@ -87,6 +87,14 @@ function personName(field: BnfField): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
+function collectionTitle(fields: readonly BnfField[]): string | null {
+  const value =
+    fieldValue(fields.find((field) => field.tag === "225"), "a") ??
+    fieldValue(fields.find((field) => field.tag === "461"), "t") ??
+    fieldValue(fields.find((field) => field.tag === "410"), "t");
+  return cleanOptionalText(value, 80);
+}
+
 function fold(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
@@ -133,8 +141,10 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
     .filter((field) => SUBJECT_TAGS.has(field.tag))
     .flatMap((field) => field.subfields.filter((subfield) => subfield.code === "a").map((subfield) => subfield.value));
   const typeTag = inferTypeTagFromSubjects(subjects);
+  const collection = collectionTitle(fields);
   const tags = normalizeTags([
     ...(typeTag === null ? [] : [typeTag]),
+    ...(collection === null ? [] : [collection]),
     ...subjects.filter((subject) => subject.length <= 80),
   ]).slice(0, 3);
 

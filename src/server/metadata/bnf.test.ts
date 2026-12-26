@@ -53,7 +53,7 @@ describe("createBnFMetadataProvider", () => {
       title: "Boruto : two blue vortex. 1",
       author: "Masashi Kishimoto, Mikio Ikemoto",
       isbn: "9782505123347",
-      tags: ["bd", "bandes dessinées"],
+      tags: ["bd", "boruto", "bandes dessinées"],
       cover: null,
     });
     expect(results[0]?.description).toContain("Boruto est considéré comme un traître");
@@ -90,6 +90,22 @@ describe("createBnFMetadataProvider", () => {
     const noRoleProvider = createBnFMetadataProvider({ fetch: async () => xmlResponse(oneSruRecord(noRoleFields)), now: () => 0 });
     const [noRoleResult] = await noRoleProvider.search("9780000000002");
     expect(noRoleResult?.author).toBe("Un Traducteur");
+  });
+
+  it("ajoute la collection de la notice aux tags", async () => {
+    const with225 = oneSruRecord(
+      `<mxc:datafield tag="225" ind1=" " ind2=" "><mxc:subfield code="a">Collection jeunesse</mxc:subfield></mxc:datafield>`,
+    );
+    const provider225 = createBnFMetadataProvider({ fetch: async () => xmlResponse(with225), now: () => 0 });
+    const [result225] = await provider225.search("9780000000002");
+    expect(result225?.tags).toEqual(["collection jeunesse"]);
+
+    const with410 = oneSruRecord(
+      `<mxc:datafield tag="410" ind1=" " ind2=" "><mxc:subfield code="t">Série BD</mxc:subfield></mxc:datafield>`,
+    );
+    const provider410 = createBnFMetadataProvider({ fetch: async () => xmlResponse(with410), now: () => 0 });
+    const [result410] = await provider410.search("9780000000002");
+    expect(result410?.tags).toEqual(["série bd"]);
   });
 
   it("respecte le cache", async () => {
