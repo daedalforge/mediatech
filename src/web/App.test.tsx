@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
 import type { Book, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
 import { coverUrlForIsbn } from "../shared/covers.js";
+import { LIST_PREFERENCES_KEY } from "./list-query.js";
 import type {
   BookMetadata,
   CreateBookPayload,
@@ -25,6 +26,7 @@ import type {
 import { App } from "./App.js";
 import type { LibraryApi } from "./api.js";
 
+beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 const TODAY = "2026-12-25";
@@ -215,6 +217,20 @@ const HOBBIT = createDomainBook(
 );
 
 const HOBBIT_BD: Book = { ...HOBBIT, id: "b4", libraryId: "l2" };
+
+const ASTERIX = createDomainBook(
+  {
+    id: "b5",
+    libraryId: "l1",
+    title: "Astérix",
+    author: "René Goscinny",
+    type: "comic",
+    status: "to-read",
+    rating: 4,
+    tags: ["aventure", "humour"],
+  },
+  "2025-03-01",
+);
 const DUNE_AT_A: Book = { ...DUNE, locationId: "loc-etagere-a" };
 const PESTE_AT_SALON: Book = { ...PESTE, locationId: "loc-salon" };
 const HOBBIT_AT_BUREAU: Book = { ...HOBBIT, locationId: "loc-bureau-pro" };
@@ -1250,6 +1266,7 @@ describe("App — emplacements physiques", () => {
 
     await user.selectOptions(screen.getByLabelText("Trier les livres"), "location");
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Filtres",
       "Le Hobbit",
       "La Peste",
       "Dune",
@@ -1482,5 +1499,116 @@ describe("App — couvertures", () => {
         payload: { cover: "/api/covers/isbn/9782070360420" },
       },
     ]);
+  });
+});
+
+
+describe("App — liste Rayonnage", () => {
+  it("filtre par type, tag et note, affiche les puces et efface les filtres", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE, HOBBIT, ASTERIX]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+
+    await user.click(within(rail).getByRole("checkbox", { name: /^BD/ }));
+    expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("checkbox", { name: /#aventure/ }));
+    await user.click(within(rail).getByRole("radio", { name: /4 étoiles et plus/ }));
+    expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: "Filtres actifs" });
+    expect(within(chips).getByText("BD")).toBeInTheDocument();
+    expect(within(chips).getByText("#aventure")).toBeInTheDocument();
+    expect(within(chips).getByText("4 étoiles et plus")).toBeInTheDocument();
+    expect(screen.getByText("1 résultat sur 4 livres")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Tous/ })).toHaveTextContent("1");
+
+    await user.click(within(rail).getByRole("checkbox", { name: /^Roman/ }));
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.getByText("2 résultats sur 4 livres")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre BD" }));
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Astérix" })).not.toBeInTheDocument();
+    expect(screen.getByText("1 résultat sur 4 livres")).toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("button", { name: "Réinitialiser" }));
+    expect(screen.queryByRole("group", { name: "Filtres actifs" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("checkbox", { name: /^Manga/ }));
+    expect(
+      await screen.findByRole("heading", { name: "Aucun livre ne correspond à ces filtres." }),
+    ).toBeInTheDocument();
+    const panel = screen.getByRole("tabpanel");
+    await user.click(within(panel).getByRole("button", { name: "Effacer les filtres" }));
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+  });
+
+  it("applique les facettes depuis le dialogue de filtres", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE, HOBBIT, ASTERIX]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("button", { name: "Filtres" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filtres" });
+    await user.click(within(dialog).getByRole("checkbox", { name: /^BD/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Voir/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Filtres" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+  });
+
+  it("passe en vue liste, trie par en-tête et mémorise tri et vue", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE, HOBBIT, ASTERIX]);
+    const first = render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("radio", { name: "Liste" }));
+    const list = screen.getByRole("region", { name: "Liste des livres" });
+    await user.selectOptions(screen.getByLabelText("Trier les livres"), "title-asc");
+    expect(
+      within(list)
+        .getAllByRole("button", { name: /Ouvrir la fiche de/ })
+        .map((button) => button.querySelector(".table-book__title")?.textContent),
+    ).toEqual(["Astérix", "Dune", "La Peste", "Le Hobbit"]);
+    expect(within(list).getByRole("columnheader", { name: /Livre/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    await user.click(within(list).getByRole("button", { name: /Livre — Trier par titre/ }));
+    expect(within(list).getByRole("columnheader", { name: /Livre/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(
+      within(list)
+        .getAllByRole("button", { name: /Ouvrir la fiche de/ })
+        .map((button) => button.querySelector(".table-book__title")?.textContent),
+    ).toEqual(["Le Hobbit", "La Peste", "Dune", "Astérix"]);
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem(LIST_PREFERENCES_KEY) ?? "{}")).toMatchObject({
+        sort: "title-desc",
+        view: "list",
+      }),
+    );
+    first.unmount();
+
+    const second = createFakeApi([DUNE, PESTE, HOBBIT, ASTERIX]);
+    render(<App api={second.api} />);
+    await screen.findByRole("region", { name: "Liste des livres" });
+    expect(screen.getByRole("radio", { name: "Liste" })).toBeChecked();
+    expect(screen.getByLabelText("Trier les livres")).toHaveValue("title-desc");
+    expect(
+      within(screen.getByRole("region", { name: "Liste des livres" }))
+        .getAllByRole("button", { name: /Ouvrir la fiche de/ })
+        .map((button) => button.querySelector(".table-book__title")?.textContent),
+    ).toEqual(["Le Hobbit", "La Peste", "Dune", "Astérix"]);
   });
 });

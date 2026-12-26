@@ -2,6 +2,7 @@ import { BOOK_TYPE_LABELS, READING_STATUS_LABELS, type Book } from "../../domain
 import { statusKey } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
+import { RatingStars } from "./RatingStars.js";
 import { TagList } from "./TagList.js";
 
 interface BookCardProps {
@@ -45,10 +46,15 @@ export function BookCard({ book, locationLabel, onOpen }: BookCardProps) {
           </div>
         ) : null}
       </div>
-      <span className={`status-tag status-tag--${statusKey(book.status)}`}>
-        <Icon name={statusIconName(book.status)} />
-        <span>{READING_STATUS_LABELS[book.status]}</span>
-      </span>
+      <div className="book-card__footer">
+        <span className={`status-tag status-tag--${statusKey(book.status)}`}>
+          <Icon name={statusIconName(book.status)} />
+          <span>{READING_STATUS_LABELS[book.status]}</span>
+        </span>
+        {book.rating !== null ? (
+          <RatingStars rating={book.rating} className="book-card__rating" />
+        ) : null}
+      </div>
       <button
         className="row-hit"
         type="button"

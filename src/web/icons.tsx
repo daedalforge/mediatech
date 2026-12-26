@@ -13,7 +13,13 @@ export type IconName =
   | "i-alert"
   | "i-book"
   | "i-users"
-  | "i-pin";
+  | "i-pin"
+  | "i-filter"
+  | "i-grid"
+  | "i-list"
+  | "i-arrow-up-down"
+  | "i-arrow-up"
+  | "i-arrow-down";
 
 export function Icon({ name, className = "icon" }: { name: IconName; className?: string }) {
   return (
@@ -39,6 +45,12 @@ export function IconSprite() {
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M5.5 6.2c0-1 .8-1.7 1.7-1.7h10.3v13.3H7.2c-.9 0-1.7.8-1.7 1.7z" /><path d="M5.5 19.5c0 1 .8 1.7 1.7 1.7h10.3v-3.2" /><path d="M8.8 8.5h5.4" /></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5" /><path d="M16 5.7a3 3 0 0 1 0 5.8M17.5 14.4c2 .4 3.2 2.1 3.5 4.6" /></symbol>
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.2-5.5 6.2-11a6.2 6.2 0 1 0-12.4 0C5.8 15.5 12 21 12 21z" /><circle cx="12" cy="10" r="2.2" /></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4.5 5h15l-5.7 6.6v5.7l-3.6 1.8v-7.5z" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11" /><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" /></symbol>
+      <symbol id="i-arrow-up-down" viewBox="0 0 24 24"><path d="M8 4v16m0 0-3-3m3 3 3-3M16 20V4m0 0-3 3m3-3 3 3" /></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-5 5m5-5 5 5" /></symbol>
+      <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m0 0-5-5m5 5 5-5" /></symbol>
     </svg>
   );
 }

@@ -105,6 +105,14 @@ Un emplacement est un lieu physique de rangement, propre à une bibliothèque et
 
 Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : sur une étagère, dans une salle, dans un bâtiment, ou aucun emplacement (« Non rangé »). L'emplacement est une information partagée : tous les membres le voient et peuvent le modifier. Un emplacement supprimé retire aussi ses sous-emplacements et laisse les livres concernés « Non rangés » ; il ne supprime jamais de livre.
 
+### 3.10 Liste, filtres, tri et vues
+
+La liste des livres peut être parcourue en **vue grille** (couvertures) ou en **vue liste dense**. Elle se filtre par **statut**, **type**, **tags**, **note** et **emplacement**. À l'intérieur d'une facette, les valeurs se cumulent (OU) ; entre facettes, elles se cumulent aussi (ET). La recherche globale et le filtre d'emplacement restent combinables avec ces facettes.
+
+Les compteurs des facettes et des onglets de statut tiennent compte des autres filtres actifs, sans tenir compte de la facette qu'ils décrivent. Les filtres actifs sont visibles sous forme de **puces retirables** ; « Effacer les filtres » remet le statut, les facettes et l'emplacement à zéro sans effacer la recherche. La vue liste propose des en-têtes triables sur le titre, le type, la note, l'emplacement et la date d'ajout ; le menu de tri ajoute l'auteur, le type, la note et les dates de lecture. Les valeurs absentes (note, date, auteur, emplacement) sont placées en dernier.
+
+Le tri et la vue sont mémorisés dans le stockage local du navigateur. Les filtres, la recherche et le filtre d'emplacement ne sont pas mémorisés et repartent à zéro au changement de bibliothèque. Aucun changement d'API ni migration serveur n'est nécessaire pour cette liste : filtres, tri et vues sont calculés côté client.
+
 ## 4. Règles métier
 
 1. **Création d'un livre** : la date d'ajout est la date du jour. Le livre est créé dans la bibliothèque demandée, qui doit être accessible à l'utilisateur connecté (propriétaire ou membre). Le créateur est le premier membre à disposer d'un suivi de lecture pour ce livre ; les autres membres le voient par défaut « À lire », sans note ni avis. Un livre créé sans emplacement est « Non rangé ». Si le statut initial est En cours, la date de début est la date du jour. Si le statut initial est Lu, la date de fin est la date du jour (sans date de début).
@@ -141,6 +149,10 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 32. **Sécurité des couvertures** : l'application ne télécharge jamais une URL fournie par un utilisateur. Le serveur ne construit ses requêtes qu'à partir de l'ISBN et des fournisseurs autorisés ; la couverture locale est servie par `/api/covers/isbn/<isbn>`.
 33. **Actions sur la couverture** : le formulaire d'ajout et d'édition et la fiche d'un livre peuvent récupérer ou remplacer une couverture par ISBN ; le formulaire permet de la retirer. Une couverture manquante affiche un état explicite et l'action « Récupérer la couverture ». Un livre sans ISBN n'a pas de récupération automatique par titre/auteur ; le téléversement manuel n'est pas proposé.
 34. **Migration des couvertures** : la migration additive crée la table `cover_cache` (statut, type, données, source, date) ; elle ne modifie pas les livres existants.
+35. **Facettes de la liste** : le statut, le type, les tags et la note sont des facettes combinables avec la recherche et l'emplacement. À l'intérieur d'une facette, les choix sont en OU ; entre facettes, ils sont en ET. Les compteurs d'une facette ignorent cette facette mais tiennent compte des autres filtres, de la recherche et de l'emplacement ; les compteurs de statut appliquent recherche, emplacement et facettes. Les filtres actifs sont visibles en puces retirables. « Effacer les filtres » remet statut, facettes et emplacement à zéro sans effacer la recherche.
+36. **Tri de la liste** : ajout récent/ancien, lecture la plus récente/ancienne, titre A–Z/Z–A, auteur A–Z/Z–A, type, note croissante/décroissante, emplacement A–Z/Z–A. Les notes, dates de lecture, auteurs vides et livres non rangés sont placés en dernier. Le type suit l'ordre Roman, BD, Manga, Essai, Autre.
+37. **Vues et préférences** : la grille et la liste dense sont disponibles ; la liste propose des en-têtes triables. Le tri et la vue sont mémorisés dans `localStorage` ; ils survivent à la fermeture du navigateur et ne sont pas synchronisés entre appareils. Les filtres et la recherche ne sont pas mémorisés et sont réinitialisés au changement de bibliothèque.
+38. **Liste côté client** : les filtres, compteurs, tris et vues sont calculés dans des helpers front purs et testés ; l'API et le schéma serveur ne changent pas. Aucune migration serveur n'est ajoutée pour cette évolution. Une recherche et des filtres sans résultat affichent un état vide et les actions pour les effacer.
 
 | Ancien statut → nouveau | Date de début | Date de fin |
 | --- | --- | --- |
@@ -152,7 +164,7 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 ## 5. Parcours principaux
 
 1. **Créer un compte ou se connecter** : nom affiché, email et mot de passe ; la session est conservée au rechargement de la page.
-2. **Consulter** : voir les livres de la bibliothèque active en cartes, filtrer par statut (Tous, À lire, En cours, Lus) et lire les compteurs. Chaque carte montre son emplacement ou « Non rangé ».
+2. **Consulter** : voir les livres de la bibliothèque active en grille ou en liste, filtrer par statut, type, tags, note et emplacement, trier et lire les compteurs. Chaque carte montre son statut, sa note quand elle existe et son emplacement ou « Non rangé ».
 3. **Gérer ses bibliothèques** : choisir la bibliothèque active, en créer une nouvelle, la renommer ou la supprimer après confirmation. Le sélecteur distingue les bibliothèques possédées des bibliothèques partagées avec l'utilisateur.
 4. **Chercher** : une recherche globale sur le titre, l'auteur, l'ISBN, la description, le type, les tags et le chemin d'un emplacement de la bibliothèque active.
 5. **Ajouter manuellement** : titre, auteur, ISBN, type, statut initial, tags, description et, si un ISBN est saisi, récupération optionnelle de la couverture, dans la bibliothèque active.
@@ -167,12 +179,15 @@ Un livre possède au plus un emplacement, à n'importe quel niveau de l'arbre : 
 14. **Gérer les emplacements** : ouvrir « Gérer les emplacements », créer un bâtiment, une salle ou une étagère, renommer ou supprimer. La suppression d'un emplacement habité est confirmée avec le nombre de livres qui deviendront « Non rangés ».
 15. **Filtrer, rechercher et trier par emplacement** : choisir un emplacement ou « Non rangés » depuis la barre de la bibliothèque, rechercher un nom de lieu, trier par « Emplacement ».
 16. **Récupérer une couverture** : depuis la fiche ou le formulaire, demander la couverture par ISBN ; l'image est téléchargée, validée et mise en cache par le serveur.
-17. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
+17. **Filtrer, trier et changer de vue** : depuis le rail de filtres, le bandeau de recherche et les contrôles de la liste, combiner type, tags, note, statut et emplacement ; retirer une puce ; trier par date, titre, auteur, type, note ou emplacement ; passer de la grille à la liste. Le tri et la vue restent mémorisés, les filtres repartent à zéro au changement de bibliothèque.
+18. **Se déconnecter** : fermer la session et revenir à l'écran de connexion.
 
 ## 6. Écrans attendus
 
 - **Connexion / inscription** : écran dédié, formulaire sobre et accessible. En création de compte, le nom affiché et la confirmation du mot de passe sont demandés.
-- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale et grille de cartes. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut, l'emplacement (ou « Non rangé »), un aperçu des tags et le suivi personnel du membre connecté. Une barre d'emplacements propose le filtre, le raccourci « Non rangés » et le tri par emplacement.
+- **Carnet — bibliothèque active** : en-tête avec la marque, le compte connecté et la déconnexion ; sélecteur groupé des bibliothèques possédées et partagées ; actions « Nouvelle bibliothèque », « Renommer », « Partager », « Supprimer » pour le propriétaire, ou « Membres » pour un membre ; titre de la bibliothèque active, mention « Partagée par … », synthèse, filtres de statut, recherche globale, rail de filtres et choix de vue. Chaque carte montre la couverture, le titre, l'auteur, le type, le statut, la note quand elle existe, l'emplacement (ou « Non rangé »), un aperçu des tags et le suivi personnel du membre connecté. Une barre d'emplacements propose le filtre, le raccourci « Non rangés », le tri et l'affichage en grille ou en liste.
+- **Rail de filtres et contrôles de liste** : sur desktop, rail sombre persistant avec facettes type, tags et note, réinitialisation, compteurs et puces de filtres actifs ; sur mobile, bouton « Filtres » ouvrant le même panneau dans un dialogue. La liste propose tri, vue et compteur de résultats.
+- **Vue liste dense** : tableau avec en-têtes triables, mini-couvertures, titre, auteur, tags, type, statut, note, emplacement et date d'ajout.
 - **Dialogue de bibliothèque** : fenêtre modale sobre pour créer ou renommer une bibliothèque, avec validation et message d'erreur si le nom existe déjà.
 - **Formulaire de livre** : champs texte, couverture avec aperçu et actions « Récupérer la couverture » / « Retirer la couverture », état de couverture manquante.
 - **Invitations reçues** : bandeau listant les bibliothèques partagées en attente, avec « Accepter » et « Refuser ».
@@ -208,6 +223,7 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 - le suivi de lecture (statut, dates, note, avis) est propre à chaque membre ;
 - les propriétaires gèrent leurs bibliothèques ; les membres complètent les livres des bibliothèques partagées ;
 - une arborescence d'emplacements propre à chaque bibliothèque, partagée avec ses membres ;
+- une liste filtrable et triable côté client, avec vues grille/liste et préférences de tri/vue locales au navigateur ;
 - un emplacement facultatif à n'importe quel niveau (bâtiment, salle ou étagère), avec le libellé « Salle » ;
 - tous les membres gèrent les emplacements ; un emplacement supprimé rend ses livres « Non rangés » ;
 - une bibliothèque par défaut « Mon carnet » est créée avec chaque compte ;
@@ -224,10 +240,11 @@ Ajouter d'autres fournisseurs de métadonnées (Google Books pour les notices, a
 - Règles de comptes et de bibliothèques : `src/domain/accounts.ts`
 - Règles pures des livres : `src/domain/library.ts` (création, modification, statuts, note, avis, tags, recherche globale, résumé)
 - Règles des emplacements : `src/domain/locations.ts` (noms, niveaux, arborescence, chemins, sous-arbres, filtre, comptages)
+- Liste : `src/web/list-query.ts` (facettes, compteurs, tri, préférences locales) et composants `FacetFilters`, `FilterRail`, `FilterDialog`, `ListControls`, `BookTable`
 - Couvertures : `src/server/covers/` (cache SQLite, fournisseurs Open Library Cover et Google Books, routes `/api/covers/isbn/:isbn` et `/resolve`)
 - Tests : `src/domain/library.test.ts`, `src/domain/accounts.test.ts`
 - API HTTP : `src/server/` — Fastify, validation Zod, persistance SQLite, comptes locaux (`accounts/`), bibliothèques (`libraries/`), emplacements (`locations/`), couvertures (`covers/`), livres (`books/`), fournisseurs Open Library et BnF (`metadata/`)
 - Sécurité : hachage scrypt des mots de passe, sessions opaques stockées hachées, cookie `HttpOnly`/`SameSite=Lax`/`Secure` en production, contrôle d'accès par appartenance (propriétaire ou membre), ressources non accessibles en `404`
 - Interface : `src/web/` (React + Vite), avec écran de connexion, sélecteur de bibliothèque, gestion des bibliothèques, invitations, filtre et gestion des emplacements
 - Maquette de référence : `design/carnet.html`
-- Tests d'intégration : Vitest (domaine, API, composants), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes, rangement physique et récupération de couverture) et tests du suivi de lecture par membre
+- Tests d'intégration : Vitest (domaine, API, composants, helpers de liste), Playwright (E2E, dont cloisonnement entre deux comptes, partage entre deux comptes, rangement physique, couverture, filtres, tri, vues et persistance locale) et tests du suivi de lecture par membre

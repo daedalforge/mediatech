@@ -265,6 +265,107 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
   });
 
+  test("filtre, trie et change la vue de la liste, en mémorisant tri et vue", async ({ page, request }) => {
+    await seedBook(request, {
+      title: "Dune",
+      author: "Frank Herbert",
+      type: "novel",
+      status: "read",
+      rating: 5,
+      tags: ["science-fiction", "aventure"],
+    });
+    await seedBook(request, {
+      title: "Astérix",
+      author: "René Goscinny",
+      type: "comic",
+      status: "to-read",
+      rating: 4,
+      tags: ["aventure", "humour"],
+    });
+    await seedBook(request, {
+      title: "La Peste",
+      author: "Albert Camus",
+      type: "novel",
+      status: "to-read",
+      tags: ["classique"],
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("checkbox", { name: /^BD/ }).check();
+    await rail.getByRole("checkbox", { name: /#aventure/ }).check();
+    await rail.getByRole("radio", { name: /4 étoiles et plus/ }).check();
+    await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
+    await expect(page.getByText("1 résultat sur 3 livres")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retirer le filtre BD" })).toBeVisible();
+
+    await rail.getByRole("button", { name: "Réinitialiser" }).click();
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Filtres actifs" })).toHaveCount(0);
+
+    await page.getByText("Liste", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Liste des livres" });
+    await expect(list).toBeVisible();
+    await page.getByLabel("Trier les livres").selectOption("title-asc");
+    await expect(list.locator(".table-book__title")).toHaveText(["Astérix", "Dune", "La Peste"]);
+    await list.getByRole("button", { name: "Livre — Trier par titre" }).click();
+    await expect(list.locator(".table-book__title")).toHaveText(["La Peste", "Dune", "Astérix"]);
+    await expect(list.getByRole("columnheader", { name: /Livre/ })).toHaveAttribute("aria-sort", "descending");
+
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Liste des livres" })).toBeVisible();
+    await expect(page.getByLabel("Trier les livres")).toHaveValue("title-desc");
+    await expect(page.getByRole("radio", { name: "Liste" })).toBeChecked();
+    await expect(page.locator(".book-table .table-book__title")).toHaveText(["La Peste", "Dune", "Astérix"]);
+    await expect(page.locator(".results-count")).toHaveText("3 livres");
+  });
+
+  test("le dialogue de filtres et la vue liste fonctionnent sur mobile", async ({ page, request }) => {
+    await seedBook(request, {
+      title: "Dune",
+      author: "Frank Herbert",
+      type: "novel",
+      status: "read",
+      rating: 5,
+      tags: ["science-fiction", "aventure"],
+    });
+    await seedBook(request, {
+      title: "Astérix",
+      author: "René Goscinny",
+      type: "comic",
+      status: "to-read",
+      rating: 4,
+      tags: ["aventure", "humour"],
+    });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Filtres" })).toBeHidden();
+    expect(
+      await page.evaluate(
+        "(() => [...document.querySelectorAll('.book-card__footer')].some((element) => element.scrollWidth > element.clientWidth))()",
+      ),
+    ).toBe(false);
+
+    await page.getByRole("button", { name: /^Filtres/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Filtres" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("checkbox", { name: /^BD/ }).check();
+    await dialog.getByRole("button", { name: /Voir/ }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
+
+    await page.getByText("Liste", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "Liste des livres" })).toBeVisible();
+    const overflow = await page.evaluate(
+      "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+    );
+    expect(overflow).toBe(0);
+  });
+
   test("le clavier pilote les onglets et Échap ferme la fiche", async ({ page, request }) => {
     await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
     await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });

@@ -6,11 +6,11 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 
 - **Page d'entrée** : [index.html](index.html)
 - **Maquette interactive** : [carnet.html](carnet.html)
-- **Proposition — liste des livres** : [liste-livres.html](liste-livres.html) — trois directions à départager avant implémentation
-- **Proposition — localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère
+- **Liste des livres** : [liste-livres.html](liste-livres.html) — trois directions comparées ; la direction **B — Rayonnage** est retenue et implémentée
+- **Localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère ; maquette implémentée
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
-`carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ».
+`carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les deux évolutions retenues pour la liste et la localisation sont, elles, implémentées dans l'application React (`src/web/`).
 
 ## Ce que couvre la maquette
 
@@ -27,9 +27,9 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 
 La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**. Les livres sans couverture ajoutés manuellement reçoivent une couverture de repli générée en CSS.
 
-## Proposition — la liste des livres (à valider)
+## La liste des livres — direction B retenue
 
-[liste-livres.html](liste-livres.html) compare trois directions pour la liste des livres à partir du même jeu de données : 13 livres dans une bibliothèque partagée avec Camille et 4 livres dans un carnet privé. La maquette couvre :
+[liste-livres.html](liste-livres.html) compare trois directions pour la liste des livres à partir du même jeu de données : 13 livres dans une bibliothèque partagée avec Camille et 4 livres dans un carnet privé. La direction **B — Rayonnage** a été retenue et implémentée dans `src/web/` (rail de filtres, facettes, tri, vues et préférences locales). La maquette reste la référence visuelle et couvre :
 
 - le sélecteur de bibliothèques (privée ou partagée) et l’entrée « Partager » avec membres, invitation par e-mail et retrait d’un membre ;
 - les filtres par statut, type, tags et note, avec compteurs, puces de filtres actifs et états vides ;
@@ -42,13 +42,13 @@ La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**. Les liv
 | **B — Rayonnage** | Les facettes s’installent dans un rail sombre et persistent à l’écran ; la collection prend le premier rôle. La direction la plus affirmée. |
 | **C — Index** | La liste dense et les en-têtes triables passent devant, avec une vue grille en complément. Pensée pour les bibliothèques qui grandissent. |
 
-Les trois directions sont des propositions : aucune n’est implémentée dans `src/web/`. Les décisions produit encore ouvertes — suivi personnel par membre, rôles, invitations, cache des couvertures — sont détaillées dans les issues #41, #42 et #44. La présente maquette ne modifie pas le code applicatif.
+Les décisions produit couvertes par la maquette — suivi personnel par membre, rôles, invitations et cache des couvertures — ont été traitées dans les issues #41, #42 et #44. La présente maquette reste un artefact de conception ; l’implémentation vit dans `src/web/`.
 
 Le fichier est autonome : polices, couvertures, styles et script sont intégrés, sans aucune requête réseau. Le tri et la vue choisis sont mémorisés dans `localStorage` ; les données de démonstration restent en mémoire. Vérifications effectuées : de 320 à 1440 px sans débordement horizontal, captures desktop et mobile, audit axe sans violation, et parcours rejoués (filtres, combinaisons, effacement, recherche, tri d'en-tête, vues, changement de bibliothèque, invitation, retrait d'un membre, fiche, notes).
 
-## Proposition — la localisation des livres (à valider)
+## La localisation des livres
 
-[emplacements.html](emplacements.html) montre comment ranger physiquement un livre et le retrouver : une arborescence **Bâtiment › Salle › Étagère**, partagée avec les membres de la bibliothèque. Un livre peut être placé sur une étagère, dans une salle, dans un bâtiment, ou rester « Non rangé ». La maquette couvre :
+[emplacements.html](emplacements.html) montre comment ranger physiquement un livre et le retrouver : une arborescence **Bâtiment › Salle › Étagère**, partagée avec les membres de la bibliothèque. La maquette a été implémentée dans `src/web/` et reste la référence visuelle. Un livre peut être placé sur une étagère, dans une salle, dans un bâtiment, ou rester « Non rangé ». La maquette couvre :
 
 - l’affichage de l’emplacement sur les cartes et la fiche d’un livre, avec un état « Non rangé » ;
 - le filtre par emplacement (un bâtiment inclut ses salles et étagères, une salle inclut ses étagères), le raccourci « Non rangés », la recherche par lieu et le tri par emplacement ;
@@ -57,11 +57,11 @@ Le fichier est autonome : polices, couvertures, styles et script sont intégrés
 
 Le fichier est autonome : polices, couvertures, styles et script sont intégrés, sans requête réseau. Vérifications effectuées : 320–1440 px sans débordement, contexte tactile, audit axe sans violation, et parcours rejoués (filtre par niveau, recherche par lieu, tri, déplacement vers une étagère ou « Non rangé », création/renommage/suppression, validation des doublons, fermeture de dialogues empilés).
 
-Les questions ouvertes — plan par bibliothèque ou partagé entre les bibliothèques d’un même foyer, affectation à un bâtiment ou à une salle, vocabulaire « Salle » ou « Pièce », droits des membres, suppression et recherche par lieu — sont détaillées dans les issues #46 et #47. Comme la proposition de liste, cette maquette ne modifie pas le code applicatif.
+Les décisions de localisation — plan par bibliothèque, affectation à un bâtiment ou à une salle, vocabulaire « Salle », droits des membres, suppression et recherche par lieu — ont été traitées dans les issues #46 et #47. La maquette reste un artefact de conception ; l’implémentation vit dans `src/web/`.
 
 ## Direction visuelle
 
-- **Calme et éditoriale** : fond papier clair `#F6F5F1`, surface blanche, encre `#1D1F1B`, une seule couleur d'accent bleu encre `#2F4A63` ; les statuts sont des touches discrètes (neutre pour À lire, ambre pour En cours, vert pour Lu), toujours accompagnées d'une icône et d'un libellé.
+- **Calme et éditoriale** : fond papier clair, surfaces blanches, encre profonde et une seule couleur d'accent. La direction B — Rayonnage, retenue pour la liste, déploie un rail sombre vert forêt, un accent vert et des touches de laiton dans l'espace de travail ; les statuts restent des touches discrètes (neutre pour À lire, ambre pour En cours, vert pour Lu), toujours accompagnées d'une icône et d'un libellé.
 - **Typographie** : Instrument Serif pour le titre de page, les titres de livres et les grands nombres ; Instrument Sans pour l'interface et les formulaires. Deux familles seulement.
 - **Couvertures** : vraies couvertures pour les livres de démonstration et le catalogue de recherche ; repli procédural (palette sourde, initiale en serif) pour les livres sans couverture. Aucune requête réseau.
 - **Mise en page** : colonne centrale d'environ 1000 px, beaucoup de blanc, hairlines discrètes, aucune ombre lourde, aucun verre, aucun dégradé, aucune forme décorative.
