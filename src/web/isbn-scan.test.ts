@@ -12,14 +12,16 @@ type ScanCallback = (
 
 const zxing = vi.hoisted(() => ({
   decodeFromConstraints: vi.fn(),
-  readers: [] as Array<{ possibleFormats: string[] }>,
+  readers: [] as Array<{ possibleFormats: string[]; hints: Map<number, unknown> | undefined }>,
 }));
 
 vi.mock("@zxing/browser", () => {
   class BrowserMultiFormatReader {
     possibleFormats: string[] = [];
+    readonly hints: Map<number, unknown> | undefined;
 
-    constructor() {
+    constructor(hints?: Map<number, unknown>) {
+      this.hints = hints;
       zxing.readers.push(this);
     }
 
@@ -32,13 +34,37 @@ vi.mock("@zxing/browser", () => {
     }
   }
 
+  class HTMLCanvasElementLuminanceSource {
+    width = 640;
+    height = 480;
+    tempCanvasElement: unknown = undefined;
+
+    rotate(_angle: number): this {
+      if (this.tempCanvasElement !== null) {
+        throw new Error("Could not create a Canvas element.");
+      }
+      return this;
+    }
+  }
+
   return {
     BrowserMultiFormatReader,
     BarcodeFormat: { EAN_13: "EAN_13" },
+    HTMLCanvasElementLuminanceSource,
   };
 });
 
+vi.mock("@zxing/library", () => ({
+  DecodeHintType: { TRY_HARDER: 3 },
+}));
+
 type StopMock = Mock<() => void>;
+
+interface RotatableSourceForTest {
+  width: number;
+  height: number;
+  rotate(angle: number): unknown;
+}
 
 function controls(): { stop: StopMock } {
   return { stop: vi.fn<() => void>() };
@@ -70,8 +96,13 @@ describe("startIsbnScanner", () => {
     const session = await startIsbnScanner({ video, onDetected });
 
     expect(zxing.readers[0]?.possibleFormats).toEqual(["EAN_13"]);
+    expect(zxing.readers[0]?.hints?.get(3)).toBe(true);
     const constraints = zxing.decodeFromConstraints.mock.calls[0]?.[0] as MediaStreamConstraints;
-    expect(constraints.video).toMatchObject({ facingMode: { ideal: "environment" } });
+    expect(constraints.video).toMatchObject({
+      facingMode: { ideal: "environment" },
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+    });
     expect(zxing.decodeFromConstraints.mock.calls[0]?.[1]).toBe(video);
 
     const callback = lastCallback();
@@ -80,6 +111,17 @@ describe("startIsbnScanner", () => {
     expect(onDetected).toHaveBeenCalledTimes(1);
     expect(onDetected).toHaveBeenCalledWith("9782070368228");
     expect(sessionControls.stop).toHaveBeenCalledTimes(1);
+
+    const { HTMLCanvasElementLuminanceSource } = await import("@zxing/browser");
+    const LuminanceSourceForTest = HTMLCanvasElementLuminanceSource as unknown as new () => RotatableSourceForTest;
+    const vertical = new LuminanceSourceForTest();
+    vertical.rotate(90);
+    expect([vertical.width, vertical.height]).toEqual([480, 640]);
+    vertical.rotate(45);
+    expect([vertical.width, vertical.height]).toEqual([480, 640]);
+    const diagonal = new LuminanceSourceForTest();
+    diagonal.rotate(45);
+    expect([diagonal.width, diagonal.height]).toEqual([640, 480]);
 
     session.stop();
     expect(sessionControls.stop).toHaveBeenCalledTimes(1);

@@ -385,6 +385,41 @@ test.describe("carnet authentifié", () => {
     await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
   });
 
+  test("lit un code-barres ISBN pivoté de 90 degrés", async ({ page }) => {
+    const metadata = {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070368228",
+      description: "Une épidémie à Oran.",
+      tags: ["roman"],
+      cover: null,
+    };
+    await page.route("**/api/metadata/search**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+    await page.addInitScript(
+      fakeIsbnCameraScript("9782070368228", {
+        rotate: 90,
+        moduleWidth: 3,
+        barHeight: 300,
+      }),
+    );
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByRole("button", { name: "Scanner l’ISBN avec la caméra" }).click();
+    const scanner = page.getByRole("dialog", { name: "Scanner l’ISBN" });
+    await expect(scanner).toBeVisible();
+    await expect(scanner).toBeHidden({ timeout: 15_000 });
+
+    await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
+    await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
+  });
+
   test("filtres et recherche affichent leurs états vides", async ({ page, request }) => {
     await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
     await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });
