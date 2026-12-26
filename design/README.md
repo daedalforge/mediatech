@@ -6,6 +6,8 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 
 - **Page d'entrée** : [index.html](index.html)
 - **Maquette interactive** : [carnet.html](carnet.html)
+- **Proposition — liste des livres** : [liste-livres.html](liste-livres.html) — trois directions à départager avant implémentation
+- **Proposition — localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
 `carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ».
@@ -24,6 +26,38 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 - **Règles de statut** : le passage à « En cours » date le début, « Lu » date la fin, « À lire » efface les dates, et une relecture depuis « Lu » redémarre la date de début. La note et l'avis sont conservés.
 
 La démonstration contient 12 livres : **4 à lire, 2 en cours, 6 lus**. Les livres sans couverture ajoutés manuellement reçoivent une couverture de repli générée en CSS.
+
+## Proposition — la liste des livres (à valider)
+
+[liste-livres.html](liste-livres.html) compare trois directions pour la liste des livres à partir du même jeu de données : 13 livres dans une bibliothèque partagée avec Camille et 4 livres dans un carnet privé. La maquette couvre :
+
+- le sélecteur de bibliothèques (privée ou partagée) et l’entrée « Partager » avec membres, invitation par e-mail et retrait d’un membre ;
+- les filtres par statut, type, tags et note, avec compteurs, puces de filtres actifs et états vides ;
+- le tri (ajout, titre, auteur, type, note, lecture récente) et le choix entre grille et liste à en-têtes triables ;
+- la recherche globale, la fiche d’un livre et le repli de couverture lorsqu’elle manque.
+
+| Direction | Parti pris |
+| --- | --- |
+| **A — Carnet** | L’évolution la plus fidèle : même typographie et même papier, hiérarchie plus calme, filtres plus lisibles et couvertures plus grandes. |
+| **B — Rayonnage** | Les facettes s’installent dans un rail sombre et persistent à l’écran ; la collection prend le premier rôle. La direction la plus affirmée. |
+| **C — Index** | La liste dense et les en-têtes triables passent devant, avec une vue grille en complément. Pensée pour les bibliothèques qui grandissent. |
+
+Les trois directions sont des propositions : aucune n’est implémentée dans `src/web/`. Les décisions produit encore ouvertes — suivi personnel par membre, rôles, invitations, cache des couvertures — sont détaillées dans les issues #41, #42 et #44. La présente maquette ne modifie pas le code applicatif.
+
+Le fichier est autonome : polices, couvertures, styles et script sont intégrés, sans aucune requête réseau. Le tri et la vue choisis sont mémorisés dans `localStorage` ; les données de démonstration restent en mémoire. Vérifications effectuées : de 320 à 1440 px sans débordement horizontal, captures desktop et mobile, audit axe sans violation, et parcours rejoués (filtres, combinaisons, effacement, recherche, tri d'en-tête, vues, changement de bibliothèque, invitation, retrait d'un membre, fiche, notes).
+
+## Proposition — la localisation des livres (à valider)
+
+[emplacements.html](emplacements.html) montre comment ranger physiquement un livre et le retrouver : une arborescence **Bâtiment › Salle › Étagère**, partagée avec les membres de la bibliothèque. Un livre peut être placé sur une étagère, dans une salle, dans un bâtiment, ou rester « Non rangé ». La maquette couvre :
+
+- l’affichage de l’emplacement sur les cartes et la fiche d’un livre, avec un état « Non rangé » ;
+- le filtre par emplacement (un bâtiment inclut ses salles et étagères, une salle inclut ses étagères), le raccourci « Non rangés », la recherche par lieu et le tri par emplacement ;
+- le dialogue « Déplacer » qui permet de choisir n’importe quel niveau ou « Non rangé » ;
+- la gestion de l’arbre : créer, renommer et supprimer bâtiments, salles et étagères ; supprimer un emplacement détache les livres sans les supprimer.
+
+Le fichier est autonome : polices, couvertures, styles et script sont intégrés, sans requête réseau. Vérifications effectuées : 320–1440 px sans débordement, contexte tactile, audit axe sans violation, et parcours rejoués (filtre par niveau, recherche par lieu, tri, déplacement vers une étagère ou « Non rangé », création/renommage/suppression, validation des doublons, fermeture de dialogues empilés).
+
+Les questions ouvertes — plan par bibliothèque ou partagé entre les bibliothèques d’un même foyer, affectation à un bâtiment ou à une salle, vocabulaire « Salle » ou « Pièce », droits des membres, suppression et recherche par lieu — sont détaillées dans les issues #46 et #47. Comme la proposition de liste, cette maquette ne modifie pas le code applicatif.
 
 ## Direction visuelle
 
