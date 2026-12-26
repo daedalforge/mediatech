@@ -20,11 +20,12 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Statut de lecture** : À lire, En cours, Lu ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
-- **Recherche globale** : titre, auteur, ISBN, type, description et tags, avec filtres par statut ;
+- **Recherche globale** : titre, auteur, ISBN, type, description, tags et emplacement, avec filtres par statut ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
+- **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes, emplacements et rôles administrateur ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les prêts, achats, reventes et rôles administrateur ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
@@ -40,6 +41,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
 - [x] Comptes locaux, bibliothèques personnelles et isolation des données entre utilisateurs
 - [x] Partage de bibliothèques : membres, invitations par e-mail et suivi de lecture personnel par membre
+- [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
 - [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique
 

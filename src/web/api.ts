@@ -1,9 +1,10 @@
-import type { Book, User } from "../domain/types.js";
+import type { Book, Location, User } from "../domain/types.js";
 import type {
   AuthResponse,
   BookMetadata,
   CreateBookPayload,
   CreateLibraryPayload,
+  CreateLocationPayload,
   InvitationForUser,
   InviteMemberPayload,
   LibraryInvitation,
@@ -13,6 +14,7 @@ import type {
   RegisterPayload,
   UpdateBookPayload,
   UpdateLibraryPayload,
+  UpdateLocationPayload,
 } from "../shared/api.js";
 
 export type FetchLike = typeof fetch;
@@ -45,6 +47,10 @@ export interface LibraryApi {
   acceptInvitation(invitationId: string): Promise<void>;
   declineInvitation(invitationId: string): Promise<void>;
   listBooks(libraryId: string): Promise<Book[]>;
+  listLocations(libraryId: string): Promise<Location[]>;
+  createLocation(libraryId: string, payload: CreateLocationPayload): Promise<Location>;
+  updateLocation(libraryId: string, id: string, payload: UpdateLocationPayload): Promise<Location>;
+  deleteLocation(libraryId: string, id: string): Promise<void>;
   createBook(libraryId: string, payload: CreateBookPayload): Promise<Book>;
   updateBook(libraryId: string, id: string, payload: UpdateBookPayload): Promise<Book>;
   deleteBook(libraryId: string, id: string): Promise<void>;
@@ -147,6 +153,18 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     declineInvitation: (invitationId) =>
       requestVoid(`/api/invitations/${encodeURIComponent(invitationId)}/decline`, { method: "POST" }),
     listBooks: (libraryId) => request<Book[]>(libraryPath(libraryId, "/books")),
+    listLocations: (libraryId) => request<Location[]>(libraryPath(libraryId, "/locations")),
+    createLocation: (libraryId, payload) =>
+      request<Location>(libraryPath(libraryId, "/locations"), jsonRequest("POST", payload)),
+    updateLocation: (libraryId, id, payload) =>
+      request<Location>(
+        libraryPath(libraryId, `/locations/${encodeURIComponent(id)}`),
+        jsonRequest("PATCH", payload),
+      ),
+    deleteLocation: (libraryId, id) =>
+      requestVoid(libraryPath(libraryId, `/locations/${encodeURIComponent(id)}`), {
+        method: "DELETE",
+      }),
     createBook: (libraryId, payload) =>
       request<Book>(libraryPath(libraryId, "/books"), jsonRequest("POST", payload)),
     updateBook: (libraryId, id, payload) =>

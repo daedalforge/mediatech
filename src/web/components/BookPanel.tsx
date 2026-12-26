@@ -17,9 +17,11 @@ const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
 
 interface BookPanelProps {
   readonly book: Book | null;
+  readonly locationLabel: string | null;
   readonly onClose: () => void;
   readonly onEdit: (book: Book) => void;
   readonly onRemove: (book: Book) => void;
+  readonly onMove: (book: Book) => void;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
   readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
   readonly onUpdateReview: (id: string, review: string) => Promise<Book>;
@@ -32,9 +34,11 @@ interface ReviewState {
 
 export function BookPanel({
   book,
+  locationLabel,
   onClose,
   onEdit,
   onRemove,
+  onMove,
   onUpdateStatus,
   onUpdateRating,
   onUpdateReview,
@@ -161,6 +165,33 @@ export function BookPanel({
                 </div>
               ) : null}
             </dl>
+
+            <section className="panel__section" aria-labelledby="panel-location-label">
+              <div className="panel__section-head">
+                <h3 className="panel__label" id="panel-location-label">Emplacement</h3>
+                <button
+                  className="btn btn--secondary btn--small"
+                  type="button"
+                  onClick={() => onMove(book)}
+                >
+                  <Icon name="i-pin" />
+                  <span>{locationLabel === null ? "Ranger le livre" : "Déplacer"}</span>
+                </button>
+              </div>
+              <div className="location-panel">
+                <Icon name="i-pin" />
+                <div className="location-panel__text">
+                  {locationLabel === null ? (
+                    <p className="location-panel__empty">Non rangé</p>
+                  ) : (
+                    <>
+                      <p className="location-panel__path">{locationLabel}</p>
+                      <p className="location-panel__note">Partagé avec les membres de la bibliothèque.</p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
 
             {book.tags.length > 0 ? (
               <section className="panel__section" aria-labelledby="panel-tags-label">

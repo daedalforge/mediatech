@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
-import type { Book, User } from "../domain/types.js";
+import type { Book, Location, User } from "../domain/types.js";
+import { locationSubtreeIds } from "../domain/locations.js";
 import type {
   BookMetadata,
   CreateBookPayload,
   CreateLibraryPayload,
+  CreateLocationPayload,
   InvitationForUser,
   LibraryInvitation,
   LibraryMember,
@@ -17,6 +19,7 @@ import type {
   RegisterPayload,
   UpdateBookPayload,
   UpdateLibraryPayload,
+  UpdateLocationPayload,
 } from "../shared/api.js";
 import { App } from "./App.js";
 import type { LibraryApi } from "./api.js";
@@ -72,6 +75,73 @@ const CAMILLE_MEMBER: LibraryMember = {
   role: "member",
   joinedAt: TODAY,
 };
+
+const LOCATIONS: readonly Location[] = [
+  {
+    id: "loc-maison",
+    libraryId: "l1",
+    parentId: null,
+    level: "building",
+    name: "Maison",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-salon",
+    libraryId: "l1",
+    parentId: "loc-maison",
+    level: "room",
+    name: "Salon",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-etagere-a",
+    libraryId: "l1",
+    parentId: "loc-salon",
+    level: "shelf",
+    name: "Étagère A",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-etagere-b",
+    libraryId: "l1",
+    parentId: "loc-salon",
+    level: "shelf",
+    name: "Étagère B",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-bureau",
+    libraryId: "l1",
+    parentId: "loc-maison",
+    level: "room",
+    name: "Bureau",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-bureau-pro",
+    libraryId: "l1",
+    parentId: null,
+    level: "building",
+    name: "Bureau pro",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-open-space",
+    libraryId: "l1",
+    parentId: "loc-bureau-pro",
+    level: "room",
+    name: "Open space",
+    createdAt: TODAY,
+  },
+  {
+    id: "loc-etagere-1",
+    libraryId: "l1",
+    parentId: "loc-open-space",
+    level: "shelf",
+    name: "Étagère 1",
+    createdAt: TODAY,
+  },
+];
 
 const PENDING_INVITATION: LibraryInvitation = {
   id: "inv-1",
@@ -144,6 +214,9 @@ const HOBBIT = createDomainBook(
 );
 
 const HOBBIT_BD: Book = { ...HOBBIT, id: "b4", libraryId: "l2" };
+const DUNE_AT_A: Book = { ...DUNE, locationId: "loc-etagere-a" };
+const PESTE_AT_SALON: Book = { ...PESTE, locationId: "loc-salon" };
+const HOBBIT_AT_BUREAU: Book = { ...HOBBIT, locationId: "loc-bureau-pro" };
 
 const METADATA_1984: BookMetadata = {
   title: "1984",
@@ -166,6 +239,7 @@ interface FakeOptions {
   readonly members?: Readonly<Record<string, readonly LibraryMember[]>>;
   readonly pendingInvitations?: Readonly<Record<string, readonly LibraryInvitation[]>>;
   readonly invitations?: readonly InvitationForUser[];
+  readonly locations?: Readonly<Record<string, readonly Location[]>>;
 }
 
 interface Calls {
@@ -175,6 +249,10 @@ interface Calls {
   libraryCreates: CreateLibraryPayload[];
   libraryUpdates: Array<{ id: string; payload: UpdateLibraryPayload }>;
   libraryDeletes: string[];
+  locationLists: string[];
+  locationCreates: Array<{ libraryId: string; payload: CreateLocationPayload }>;
+  locationUpdates: Array<{ libraryId: string; id: string; payload: UpdateLocationPayload }>;
+  locationDeletes: Array<{ libraryId: string; id: string }>;
   memberLists: string[];
   memberInvites: Array<{ libraryId: string; email: string }>;
   invitationCancels: Array<{ libraryId: string; invitationId: string }>;
@@ -200,9 +278,13 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     Object.entries(options.pendingInvitations ?? {}).map(([libraryId, invitations]) => [libraryId, [...invitations]]),
   );
   let incomingInvitations = [...(options.invitations ?? [])];
+  let locationsByLibrary: Record<string, Location[]> = Object.fromEntries(
+    Object.entries(options.locations ?? {}).map(([libraryId, entries]) => [libraryId, [...entries]]),
+  );
   let bookIdCounter = 0;
   let libraryIdCounter = 0;
   let invitationCounter = 0;
+  let locationIdCounter = 0;
   let bookListAttempts = 0;
   let libraryListAttempts = 0;
   let sessionAttempts = 0;
@@ -213,6 +295,10 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     libraryCreates: [],
     libraryUpdates: [],
     libraryDeletes: [],
+    locationLists: [],
+    locationCreates: [],
+    locationUpdates: [],
+    locationDeletes: [],
     memberLists: [],
     memberInvites: [],
     invitationCancels: [],
@@ -279,6 +365,46 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       calls.libraryDeletes.push(id);
       libraries = libraries.filter((library) => library.id !== id);
       books = books.filter((book) => book.libraryId !== id);
+    },
+    listLocations: async (libraryId) => {
+      calls.locationLists.push(libraryId);
+      return [...(locationsByLibrary[libraryId] ?? [])];
+    },
+    createLocation: async (libraryId, payload) => {
+      calls.locationCreates.push({ libraryId, payload });
+      const parent = payload.parentId
+        ? (locationsByLibrary[libraryId] ?? []).find((location) => location.id === payload.parentId)
+        : null;
+      const level = parent ? (parent.level === "building" ? "room" : "shelf") : "building";
+      const location: Location = {
+        id: `loc-${++locationIdCounter}`,
+        libraryId,
+        parentId: payload.parentId ?? null,
+        level,
+        name: payload.name.trim().replace(/\s+/g, " "),
+        createdAt: TODAY,
+      };
+      locationsByLibrary[libraryId] = [...(locationsByLibrary[libraryId] ?? []), location];
+      return location;
+    },
+    updateLocation: async (libraryId, id, payload) => {
+      calls.locationUpdates.push({ libraryId, id, payload });
+      const current = (locationsByLibrary[libraryId] ?? []).find((location) => location.id === id);
+      if (!current) throw new Error("Emplacement introuvable.");
+      const updated = { ...current, name: payload.name.trim().replace(/\s+/g, " ") };
+      locationsByLibrary[libraryId] = (locationsByLibrary[libraryId] ?? []).map((location) =>
+        location.id === id ? updated : location,
+      );
+      return updated;
+    },
+    deleteLocation: async (libraryId, id) => {
+      calls.locationDeletes.push({ libraryId, id });
+      const entries = locationsByLibrary[libraryId] ?? [];
+      const ids = locationSubtreeIds(entries, id);
+      locationsByLibrary[libraryId] = entries.filter((location) => !ids.has(location.id));
+      books = books.map((book) =>
+        book.locationId !== null && ids.has(book.locationId) ? { ...book, locationId: null } : book,
+      );
     },
     listLibraryMembers: async (libraryId) => {
       calls.memberLists.push(libraryId);
@@ -1052,5 +1178,207 @@ describe("App — partage de bibliothèque", () => {
     await waitFor(() => expect(screen.queryByText("Invitations en attente")).not.toBeInTheDocument());
     expect(fake.calls.invitationDeclines).toEqual(["inv-b"]);
     expect(screen.queryByRole("option", { name: /Poésie/ })).not.toBeInTheDocument();
+  });
+});
+
+const UNLOCATED_1984: Book = {
+  ...HOBBIT,
+  id: "b5",
+  title: "1984",
+  author: "George Orwell",
+  locationId: null,
+};
+
+function bookCard(title: string): HTMLElement {
+  const card = screen.getByRole("heading", { name: title }).closest(".book-item");
+  if (!(card instanceof HTMLElement)) throw new Error("Carte introuvable.");
+  return card;
+}
+
+describe("App — emplacements physiques", () => {
+  it("affiche, filtre, recherche et trie par emplacement", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE_AT_A, PESTE_AT_SALON, HOBBIT_AT_BUREAU, UNLOCATED_1984], {
+      locations: { l1: LOCATIONS },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    expect(within(bookCard("Dune")).getByText("Maison › Salon › Étagère A")).toBeInTheDocument();
+    expect(within(bookCard("La Peste")).getByText("Maison › Salon")).toBeInTheDocument();
+    expect(within(bookCard("Le Hobbit")).getByText("Bureau pro")).toBeInTheDocument();
+    expect(within(bookCard("1984")).getByText("Non rangé")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Non rangés 1" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Tous les emplacements" }));
+    const filterDialog = await screen.findByRole("dialog", { name: "Filtrer par emplacement" });
+    expect(within(filterDialog).getByRole("radio", { name: "Maison, 2 livres" })).toBeInTheDocument();
+    expect(within(filterDialog).getByRole("radio", { name: "Maison › Salon, 2 livres" })).toBeInTheDocument();
+    expect(within(filterDialog).getByRole("radio", { name: "Maison › Salon › Étagère A, 1 livre" })).toBeInTheDocument();
+    await user.click(within(filterDialog).getByRole("radio", { name: "Maison, 2 livres" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Voir 2 livres" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Filtrer par emplacement" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "1984" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Effacer le filtre d’emplacement" }));
+    expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Non rangés 1" }));
+    expect(await screen.findByRole("heading", { name: "1984" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Effacer le filtre d’emplacement" }));
+
+    const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    await user.type(search, "salon");
+    expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "1984" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+
+    await user.selectOptions(screen.getByLabelText("Trier les livres"), "location");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Le Hobbit",
+      "La Peste",
+      "Dune",
+      "1984",
+    ]);
+  });
+
+  it("gère l’arborescence : création, renommage, suppression et accès depuis le filtre", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([UNLOCATED_1984], { locations: { l1: [] } });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "1984" });
+
+    await user.click(screen.getByRole("button", { name: "Tous les emplacements" }));
+    const filterDialog = await screen.findByRole("dialog", { name: "Filtrer par emplacement" });
+    await user.click(within(filterDialog).getByRole("button", { name: "Gérer les emplacements" }));
+    const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
+    expect(screen.queryByRole("dialog", { name: "Filtrer par emplacement" })).not.toBeInTheDocument();
+
+    await user.click(within(manager).getByRole("button", { name: "Nouveau bâtiment" }));
+    let form = await screen.findByRole("dialog", { name: "Nouveau bâtiment" });
+    await user.click(within(form).getByRole("button", { name: "Créer" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Donnez un nom à cet emplacement.");
+    await user.type(within(form).getByLabelText("Nom"), "Grenier");
+    await user.click(within(form).getByRole("button", { name: "Créer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nouveau bâtiment" })).not.toBeInTheDocument());
+    expect(within(manager).getByText("Grenier")).toBeInTheDocument();
+
+    await user.click(within(manager).getByRole("button", { name: "Ajouter une salle dans Grenier" }));
+    form = await screen.findByRole("dialog", { name: /Nouvelle salle dans/ });
+    await user.type(within(form).getByLabelText("Nom"), "Étage");
+    await user.click(within(form).getByRole("button", { name: "Créer" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Nouvelle salle dans/ })).not.toBeInTheDocument(),
+    );
+    expect(within(manager).getByRole("button", { name: "Ajouter une étagère dans Grenier › Étage" })).toBeInTheDocument();
+
+    await user.click(
+      within(manager).getByRole("button", { name: "Ajouter une étagère dans Grenier › Étage" }),
+    );
+    form = await screen.findByRole("dialog", { name: /Nouvelle étagère dans/ });
+    await user.type(within(form).getByLabelText("Nom"), "Étagère haute");
+    await user.click(within(form).getByRole("button", { name: "Créer" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Nouvelle étagère dans/ })).not.toBeInTheDocument(),
+    );
+
+    await user.click(within(manager).getByRole("button", { name: "Renommer Grenier › Étage" }));
+    form = await screen.findByRole("dialog", { name: /Renommer/ });
+    const nameInput = within(form).getByLabelText("Nom");
+    expect(nameInput).toHaveValue("Étage");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Combles");
+    await user.click(within(form).getByRole("button", { name: "Renommer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Renommer/ })).not.toBeInTheDocument());
+    expect(
+      within(manager).getByRole("button", { name: "Supprimer Grenier › Combles › Étagère haute" }),
+    ).toBeInTheDocument();
+
+    await user.click(within(manager).getByRole("button", { name: "Supprimer Grenier" }));
+    const confirm = await screen.findByRole("dialog", { name: /Supprimer.*Grenier/ });
+    expect(confirm).toHaveTextContent("Aucun livre n’est rangé ici.");
+    await user.click(within(confirm).getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Supprimer.*Grenier/ })).not.toBeInTheDocument());
+    expect(within(manager).queryByText("Grenier")).not.toBeInTheDocument();
+    expect(fake.calls.locationCreates).toHaveLength(3);
+    expect(fake.calls.locationUpdates).toHaveLength(1);
+    expect(fake.calls.locationDeletes).toEqual([{ libraryId: "l1", id: "loc-1" }]);
+  });
+
+  it("supprime un emplacement habité et laisse les livres non rangés", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE_AT_A, PESTE_AT_SALON, HOBBIT_AT_BUREAU, UNLOCATED_1984], {
+      locations: { l1: LOCATIONS },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
+    const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
+    await user.click(within(manager).getByRole("button", { name: "Supprimer Maison" }));
+    const confirm = await screen.findByRole("dialog", { name: /Supprimer.*Maison/ });
+    expect(confirm).toHaveTextContent("2 livres seront marqués « Non rangés ».");
+    await user.click(within(confirm).getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Supprimer.*Maison/ })).not.toBeInTheDocument());
+    await user.click(within(manager).getAllByRole("button", { name: "Fermer" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Gérer les emplacements" })).not.toBeInTheDocument());
+
+    expect(within(bookCard("Dune")).getByText("Non rangé")).toBeInTheDocument();
+    expect(within(bookCard("La Peste")).getByText("Non rangé")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Non rangés 3" })).toBeInTheDocument();
+  });
+
+  it("affiche les livres non rangés depuis la gestion des emplacements", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE_AT_A, UNLOCATED_1984], {
+      locations: { l1: LOCATIONS },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
+    const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
+    await user.click(within(manager).getByRole("button", { name: "Voir les livres" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Gérer les emplacements" })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole("heading", { name: "1984" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Non rangés" })).toBeInTheDocument();
+  });
+
+  it("déplace un livre depuis sa fiche, puis le range dans un emplacement", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE_AT_A], { locations: { l1: LOCATIONS } });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }));
+    const panel = await screen.findByRole("dialog", { name: "Dune" });
+    expect(within(panel).getByText("Maison › Salon › Étagère A")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Déplacer" }));
+    let moveDialog = await screen.findByRole("dialog", { name: /Déplacer.*Dune/ });
+    await user.click(within(moveDialog).getByRole("radio", { name: /^Bureau pro,/ }));
+    await user.click(within(moveDialog).getByRole("button", { name: "Déplacer" }));
+    await waitFor(() => expect(moveDialog).not.toBeInTheDocument());
+    expect(within(panel).getByText("Bureau pro")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Déplacer" }));
+    moveDialog = await screen.findByRole("dialog", { name: /Déplacer.*Dune/ });
+    await user.click(within(moveDialog).getByRole("radio", { name: /^Non rangé,/ }));
+    await user.click(within(moveDialog).getByRole("button", { name: "Déplacer" }));
+    await waitFor(() => expect(moveDialog).not.toBeInTheDocument());
+    expect(within(panel).getByText("Non rangé")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Ranger le livre" })).toBeInTheDocument();
+    expect(fake.calls.updates).toEqual([
+      { libraryId: "l1", id: "b1", payload: { locationId: "loc-bureau-pro" } },
+      { libraryId: "l1", id: "b1", payload: { locationId: null } },
+    ]);
   });
 });

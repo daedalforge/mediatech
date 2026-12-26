@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Book, User } from "../domain/types.js";
+import type { Book, Location, User } from "../domain/types.js";
 import type { InvitationForUser, LibraryInvitation, LibrarySummary } from "../shared/api.js";
 import { createLibraryApi, LibraryApiError, type FetchLike } from "./api.js";
 
@@ -33,6 +33,15 @@ const invitation: LibraryInvitation = {
   createdAt: "2026-12-26T10:10:00.000Z",
 };
 
+const location: Location = {
+  id: "loc-1",
+  libraryId: "l1",
+  parentId: null,
+  level: "building",
+  name: "Maison",
+  createdAt: "2026-12-26T10:20:00.000Z",
+};
+
 const incomingInvitation: InvitationForUser = {
   id: "inv-2",
   libraryId: "l1",
@@ -54,6 +63,7 @@ const book: Book = {
   description: null,
   tags: [],
   cover: null,
+  locationId: null,
   addedOn: "2026-12-25",
   startedOn: null,
   finishedOn: null,
@@ -171,6 +181,28 @@ describe("createLibraryApi — partage", () => {
     expect(calls[5]).toMatchObject({ path: "/api/invitations", method: "GET" });
     expect(calls[6]).toMatchObject({ path: "/api/invitations/inv-2/accept", method: "POST" });
     expect(calls[7]).toMatchObject({ path: "/api/invitations/inv-2/decline", method: "POST" });
+  });
+});
+
+describe("createLibraryApi — emplacements", () => {
+  it("liste, crée, renomme et supprime des emplacements", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "GET") return responseJson([location]);
+      return responseJson(location, call.method === "POST" ? 201 : 200);
+    });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.listLocations("l1")).toEqual([location]);
+    expect(await api.createLocation("l1", { name: "Maison" })).toEqual(location);
+    expect(await api.updateLocation("l1", "loc-1", { name: "Salon" })).toEqual(location);
+    await api.deleteLocation("l1", "loc-1");
+
+    expect(calls[0]).toMatchObject({ path: "/api/libraries/l1/locations", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/libraries/l1/locations", method: "POST" });
+    expect(calls[1]?.body).toBe(JSON.stringify({ name: "Maison" }));
+    expect(calls[2]).toMatchObject({ path: "/api/libraries/l1/locations/loc-1", method: "PATCH" });
+    expect(calls[2]?.body).toBe(JSON.stringify({ name: "Salon" }));
+    expect(calls[3]).toMatchObject({ path: "/api/libraries/l1/locations/loc-1", method: "DELETE" });
   });
 });
 

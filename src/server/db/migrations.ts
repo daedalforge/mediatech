@@ -105,6 +105,31 @@ export const MIGRATIONS: readonly Migration[] = [
         FROM books b JOIN libraries l ON l.id = b.library_id;
     `,
   },
+  {
+    version: 4,
+    name: "book_locations",
+    sql: `
+      CREATE TABLE locations (
+        id TEXT PRIMARY KEY NOT NULL,
+        library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES locations(id) ON DELETE CASCADE,
+        level TEXT NOT NULL CHECK (level IN ('building', 'room', 'shelf')),
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX locations_library_id_idx ON locations(library_id);
+      CREATE INDEX locations_parent_id_idx ON locations(parent_id);
+      CREATE UNIQUE INDEX locations_root_name_idx
+        ON locations(library_id, name COLLATE NOCASE)
+        WHERE parent_id IS NULL;
+      CREATE UNIQUE INDEX locations_child_name_idx
+        ON locations(library_id, parent_id, name COLLATE NOCASE)
+        WHERE parent_id IS NOT NULL;
+
+      ALTER TABLE books ADD COLUMN location_id TEXT REFERENCES locations(id) ON DELETE SET NULL;
+      CREATE INDEX books_location_id_idx ON books(location_id);
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */

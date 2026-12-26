@@ -10,6 +10,7 @@ import { migrate } from "./db/migrations.js";
 import { createBnFMetadataProvider } from "./metadata/bnf.js";
 import { createIsbnFallbackMetadataProvider } from "./metadata/fallback.js";
 import { SqliteLibrariesRepository } from "./libraries/repository.js";
+import { SqliteLocationsRepository } from "./locations/repository.js";
 import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
 
 async function main(): Promise<void> {
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
   const app = buildApp({
     books: new SqliteBooksRepository(db),
     libraries: new SqliteLibrariesRepository(db),
+    locations: new SqliteLocationsRepository(db),
     accounts,
     metadata: createIsbnFallbackMetadataProvider({
       primary: createOpenLibraryMetadataProvider(),

@@ -10,6 +10,7 @@ Quick reminders (details in PLAYBOOK.md):
 - Build components once, globally — reuse shared components across all views, never redevelop per view
 - Domain rules stay pure in `src/domain/`; keep `docs/BUSINESS.md` in sync
 - Every book belongs to a library; its owner manages the library and its members, while the owner and invited members can access its books. Non-members get 404; member attempts at owner-only actions get 403
+- Physical locations (building › room › shelf) belong to a library and are shared; all members can manage them, and deleting one only unassigns its books
 - Keep the product simple: no loans, purchases, resales or stock management; reading tracking stays personal per member
 - Conventional commits; never commit secrets
 - After any code change: `npm run typecheck` and `npm run build`; never weaken compiler flags

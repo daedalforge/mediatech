@@ -10,6 +10,8 @@ import { registerBookRoutes } from "./books/routes.js";
 import type { BooksStore } from "./books/repository.js";
 import type { LibrariesStore } from "./libraries/repository.js";
 import { registerLibraryRoutes } from "./libraries/routes.js";
+import { registerLocationRoutes } from "./locations/routes.js";
+import type { LocationsStore } from "./locations/repository.js";
 import { registerMetadataRoutes } from "./metadata/routes.js";
 import type { MetadataProvider } from "./metadata/provider.js";
 
@@ -22,6 +24,7 @@ function clientErrorStatus(error: unknown): number | null {
 export interface BuildAppOptions {
   readonly books: BooksStore;
   readonly libraries: LibrariesStore;
+  readonly locations: LocationsStore;
   readonly accounts: AccountsService;
   readonly metadata: MetadataProvider;
   readonly today: () => string;
@@ -72,9 +75,16 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     now: options.now,
     newId: options.newId,
   });
+  registerLocationRoutes(app, {
+    libraries: options.libraries,
+    locations: options.locations,
+    now: options.now,
+    newId: options.newId,
+  });
   registerBookRoutes(app, {
     books: options.books,
     libraries: options.libraries,
+    locations: options.locations,
     today: options.today,
     newId: options.newId,
   });

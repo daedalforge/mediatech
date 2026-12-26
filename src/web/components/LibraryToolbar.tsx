@@ -74,7 +74,7 @@ export function LibraryToolbar({
         onSubmit={(event) => event.preventDefault()}
       >
         <label className="sr-only" htmlFor="search-input">
-          Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description ou type
+          Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type ou emplacement
         </label>
         <Icon name="i-search" className="icon search__icon" />
         <input

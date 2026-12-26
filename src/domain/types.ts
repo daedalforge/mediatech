@@ -50,6 +50,28 @@ export interface Library {
   createdAt: string;
 }
 
+/** Niveau d'un emplacement physique. */
+export const LOCATION_LEVELS = ["building", "room", "shelf"] as const;
+export type LocationLevel = (typeof LOCATION_LEVELS)[number];
+
+export const LOCATION_LEVEL_LABELS: Record<LocationLevel, string> = {
+  building: "Bâtiment",
+  room: "Salle",
+  shelf: "Étagère",
+};
+
+/** Emplacement physique d'une bibliothèque. */
+export interface Location {
+  id: string;
+  libraryId: string;
+  /** Emplacement parent, ou `null` pour un bâtiment. */
+  parentId: string | null;
+  level: LocationLevel;
+  name: string;
+  /** Date de création (horodatage ISO 8601). */
+  createdAt: string;
+}
+
 /** Note de 1 à 5 étoiles. */
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
@@ -67,6 +89,7 @@ export interface NewBook {
   description?: string | null | undefined;
   tags?: readonly string[] | undefined;
   cover?: string | null | undefined;
+  locationId?: string | null | undefined;
 }
 
 /** Modification partielle d'un livre existant. */
@@ -81,6 +104,7 @@ export interface BookPatch {
   description?: string | null | undefined;
   tags?: readonly string[] | undefined;
   cover?: string | null | undefined;
+  locationId?: string | null | undefined;
 }
 
 /** Entrée du carnet de lecture. */
@@ -104,6 +128,8 @@ export interface Book {
   tags: readonly string[];
   /** Référence de la couverture (URL, chemin ou data URI). */
   cover: string | null;
+  /** Emplacement physique du livre, ou `null` s'il est non rangé. */
+  locationId: string | null;
   /** Date d'ajout au carnet (AAAA-MM-JJ). */
   addedOn: string;
   /** Date de début de la lecture en cours (AAAA-MM-JJ). */

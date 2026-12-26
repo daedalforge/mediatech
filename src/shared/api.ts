@@ -24,6 +24,7 @@ export interface CreateBookPayload {
   description?: string | null;
   tags?: readonly string[];
   cover?: string | null;
+  locationId?: string | null;
 }
 
 /** Corps accepté par `PATCH /api/libraries/:libraryId/books/:id`. */
@@ -45,6 +46,17 @@ export interface LoginPayload {
 /** Réponse des routes d'authentification et de session. */
 export interface AuthResponse {
   readonly user: User;
+}
+
+/** Corps accepté par `POST /api/libraries/:libraryId/locations`. */
+export interface CreateLocationPayload {
+  name: string;
+  parentId?: string | null;
+}
+
+/** Corps accepté par `PATCH /api/libraries/:libraryId/locations/:locationId`. */
+export interface UpdateLocationPayload {
+  name: string;
 }
 
 /** Corps accepté par `POST /api/libraries`. */

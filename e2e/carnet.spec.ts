@@ -284,6 +284,63 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("dialog", { name: "La Peste" })).toBeHidden();
   });
 
+  test("crée des emplacements, range un livre, filtre, recherche et trie par lieu", async ({ page, request }) => {
+    await seedBook(request, { title: "Dune", author: "Frank Herbert" });
+    await seedBook(request, { title: "Le Hobbit", author: "J.R.R. Tolkien" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Gérer les emplacements" }).click();
+    const manager = page.getByRole("dialog", { name: "Gérer les emplacements" });
+    await manager.getByRole("button", { name: "Nouveau bâtiment" }).click();
+    let form = page.getByRole("dialog", { name: "Nouveau bâtiment" });
+    await form.getByLabel("Nom").fill("Maison");
+    await form.getByRole("button", { name: "Créer" }).click();
+    await expect(form).toBeHidden();
+    await expect(manager.getByRole("button", { name: "Ajouter une salle dans Maison" })).toBeVisible();
+
+    await manager.getByRole("button", { name: "Ajouter une salle dans Maison" }).click();
+    form = page.getByRole("dialog", { name: /Nouvelle salle dans/ });
+    await form.getByLabel("Nom").fill("Salon");
+    await form.getByRole("button", { name: "Créer" }).click();
+    await expect(form).toBeHidden();
+    await manager.getByRole("button", { name: "Ajouter une étagère dans Maison › Salon" }).click();
+    form = page.getByRole("dialog", { name: /Nouvelle étagère dans/ });
+    await form.getByLabel("Nom").fill("Étagère A");
+    await form.getByRole("button", { name: "Créer" }).click();
+    await expect(form).toBeHidden();
+    await manager.getByRole("button", { name: "Fermer" }).last().click();
+    await expect(manager).toBeHidden();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    const panel = page.getByRole("dialog", { name: "Dune" });
+    await panel.getByRole("button", { name: "Ranger le livre" }).click();
+    const move = page.getByRole("dialog", { name: /Ranger.*Dune/ });
+    await move.getByRole("radio", { name: /Maison › Salon › Étagère A/ }).check();
+    await move.getByRole("button", { name: "Ranger le livre" }).click();
+    await expect(move).toBeHidden();
+    await expect(panel.getByText("Maison › Salon › Étagère A")).toBeVisible();
+    await panel.getByRole("button", { name: "Fermer la fiche" }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByText("Maison › Salon › Étagère A", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Tous les emplacements" }).click();
+    const filter = page.getByRole("dialog", { name: "Filtrer par emplacement" });
+    await filter.getByRole("radio", { name: /^Maison,/ }).check();
+    await filter.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filter).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Effacer le filtre d’emplacement" }).click();
+    await page.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ }).fill("salon");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Effacer la recherche" }).first().click();
+    await page.getByLabel("Trier les livres").selectOption("location");
+    await expect(page.locator(".book-title")).toHaveText(["Dune", "Le Hobbit"]);
+  });
+
   test("accessibilité automatisée de l'accueil et du formulaire d'ajout", async ({ page, request }) => {
     await seedBook(request, {
       title: "Dune",

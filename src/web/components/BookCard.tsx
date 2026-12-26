@@ -6,10 +6,23 @@ import { TagList } from "./TagList.js";
 
 interface BookCardProps {
   readonly book: Book;
+  readonly locationLabel: string | null;
   readonly onOpen: (id: string) => void;
 }
 
-export function BookCard({ book, onOpen }: BookCardProps) {
+function BookLocation({ label }: { readonly label: string | null }) {
+  return (
+    <p
+      className={label === null ? "book-location book-location--empty" : "book-location"}
+      title={label ?? undefined}
+    >
+      <Icon name="i-pin" />
+      <span>{label ?? "Non rangé"}</span>
+    </p>
+  );
+}
+
+export function BookCard({ book, locationLabel, onOpen }: BookCardProps) {
   const label = `Ouvrir la fiche de ${book.title}${book.author ? `, de ${book.author}` : ""}`;
   return (
     <li className="book-item">
@@ -25,6 +38,7 @@ export function BookCard({ book, onOpen }: BookCardProps) {
           ) : null}
           <span className="meta__type">{BOOK_TYPE_LABELS[book.type]}</span>
         </p>
+        <BookLocation label={locationLabel} />
         {book.tags.length > 0 ? (
           <div className="book-tags">
             <TagList tags={book.tags} />

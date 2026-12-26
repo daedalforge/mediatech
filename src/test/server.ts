@@ -7,6 +7,7 @@ import { SqliteBooksRepository } from "../server/books/repository.js";
 import { openDatabase, type SqliteDatabase } from "../server/db/database.js";
 import { migrate } from "../server/db/migrations.js";
 import { SqliteLibrariesRepository } from "../server/libraries/repository.js";
+import { SqliteLocationsRepository } from "../server/locations/repository.js";
 import type { MetadataProvider } from "../server/metadata/provider.js";
 import type { User } from "../domain/types.js";
 
@@ -24,6 +25,7 @@ export interface TestServer {
   readonly db: SqliteDatabase;
   readonly accounts: AccountsService;
   readonly libraries: SqliteLibrariesRepository;
+  readonly locations: SqliteLocationsRepository;
   readonly books: SqliteBooksRepository;
   readonly close: () => Promise<void>;
 }
@@ -48,10 +50,12 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
   const today = options.today ?? (() => "2026-12-26");
   const accounts = new AccountsService(new SqliteAuthRepository(db), { now, newId });
   const libraries = new SqliteLibrariesRepository(db);
+  const locations = new SqliteLocationsRepository(db);
   const books = new SqliteBooksRepository(db);
   const app = buildApp({
     books,
     libraries,
+    locations,
     accounts,
     metadata: options.metadata ?? { search: async () => [] },
     today,
@@ -66,6 +70,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     db,
     accounts,
     libraries,
+    locations,
     books,
     close: async () => {
       await app.close();
