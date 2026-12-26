@@ -17,11 +17,12 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Bibliothèques** : plusieurs bibliothèques par utilisateur, avec création, renommage et suppression ; le propriétaire peut y inviter d'autres comptes locaux. Les membres voient et complètent les livres ; chacun conserve son statut, ses dates, sa note et son avis ;
 - **Livres** : titre, auteur, ISBN, type (Roman, BD, Manga, Essai, Autre), description et couverture optionnelles ;
 - **Tags** : étiquettes libres (catégorie, genre, envie…), normalisées et incluses dans la recherche ;
-- **Statut de lecture** : À lire, En cours, Lu ;
+- **Statut de lecture** : À lire, En cours, Lu, modifiable directement depuis la carte, la liste ou la fiche ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
 - **Recherche globale** : titre, auteur, ISBN, type, description, tags et emplacement, combinable avec les filtres ;
 - **Liste façon Rayonnage** : rail de filtres persistant (statut, type, tags, note), tri (ajout, lecture récente, titre, auteur, type, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
+- **Fiche non bloquante** : sur desktop, cliquer sur un autre livre bascule la fiche sans la fermer ; un clic en dehors, Échap ou le bouton « Fermer la fiche » la referme ; plein écran sur mobile ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
 - **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books ; téléchargement, validation et cache serveur dans SQLite ; action « Récupérer la couverture » dans le formulaire et la fiche ; couverture de repli si aucune image n’est disponible ;
 - **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.

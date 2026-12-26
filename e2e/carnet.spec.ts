@@ -385,6 +385,32 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("dialog", { name: "La Peste" })).toBeHidden();
   });
 
+  test("la fiche non bloquante bascule entre les livres et le statut se change depuis la carte ou la liste", async ({ page, request }) => {
+    await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
+    await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    const dunePanel = page.getByRole("dialog", { name: "Dune" });
+    await expect(dunePanel).toBeVisible();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    await expect(page.getByRole("dialog", { name: "La Peste" })).toBeVisible();
+    await expect(dunePanel).toHaveCount(0);
+    await page.getByRole("heading", { level: 1, name: "Mon carnet" }).click();
+    await expect(page.getByRole("dialog", { name: "La Peste" })).toBeHidden();
+
+    await page.getByRole("combobox", { name: "Statut de Dune" }).selectOption("reading");
+    await expect(page.getByRole("combobox", { name: "Statut de Dune" })).toHaveValue("reading");
+    await expect(page.getByText("2 livres · 1 en cours · 0 lu")).toBeVisible();
+
+    await page.getByText("Liste", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Liste des livres" });
+    await list.getByRole("combobox", { name: "Statut de La Peste" }).selectOption("read");
+    await expect(list.getByRole("combobox", { name: "Statut de La Peste" })).toHaveValue("read");
+    await expect(page.getByText("2 livres · 1 en cours · 1 lu")).toBeVisible();
+  });
+
   test("crée des emplacements, range un livre, filtre, recherche et trie par lieu", async ({ page, request }) => {
     await seedBook(request, { title: "Dune", author: "Frank Herbert" });
     await seedBook(request, { title: "Le Hobbit", author: "J.R.R. Tolkien" });
@@ -504,6 +530,12 @@ test.describe("carnet authentifié", () => {
     expect(dialogResults.violations).toEqual([]);
     await dialog.getByRole("button", { name: "Fermer" }).click();
     await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    const panel = page.getByRole("dialog", { name: "Dune" });
+    await expect(panel).toBeVisible();
+    const panelResults = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(panelResults.violations).toEqual([]);
   });
 
   test("le carnet reste utilisable sur mobile sans débordement horizontal", async ({ page, request }) => {

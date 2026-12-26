@@ -997,6 +997,93 @@ describe("App — carnet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "La Peste" })).not.toBeInTheDocument());
   });
 
+  it("bascule directement la fiche sur un autre livre puis la ferme au clic extérieur", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await openPanel(user, "Dune", "Frank Herbert");
+    await user.click(
+      screen.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }),
+    );
+    const panel = await screen.findByRole("dialog", { name: "La Peste" });
+    expect(within(panel).getByText("Albert Camus", { selector: "p.panel__author" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Dune" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("heading", { level: 1, name: "Mon carnet" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "La Peste" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("ferme la fiche avec Échap et change le statut depuis une carte sans l’ouvrir", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Statut de Dune" }),
+      "reading",
+    );
+    await waitFor(() =>
+      expect(fake.calls.updates).toEqual([
+        { libraryId: "l1", id: "b1", payload: { status: "reading" } },
+      ]),
+    );
+    expect(screen.getByRole("combobox", { name: "Statut de Dune" })).toHaveValue("reading");
+    expect(screen.getByText("3 livres · 2 en cours · 0 lu")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Dune" })).not.toBeInTheDocument();
+
+    await openPanel(user, "La Peste", "Albert Camus");
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "La Peste" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("signale l’échec d’un changement de statut depuis la carte et rétablit l’ancien statut", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    fake.api.updateBook = async () => {
+      throw new Error("Panne statut.");
+    };
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Statut de Dune" }),
+      "reading",
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".toast--error")).toHaveTextContent("Panne statut."),
+    );
+    expect(screen.getByRole("combobox", { name: "Statut de Dune" })).toHaveValue("read");
+  });
+
+  it("change le statut depuis la vue liste", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("radio", { name: "Liste" }));
+    const list = screen.getByRole("region", { name: "Liste des livres" });
+    await user.selectOptions(
+      within(list).getByRole("combobox", { name: "Statut de La Peste" }),
+      "reading",
+    );
+    await waitFor(() =>
+      expect(fake.calls.updates).toEqual([
+        { libraryId: "l1", id: "b2", payload: { status: "reading" } },
+      ]),
+    );
+    expect(
+      within(list).getByRole("combobox", { name: "Statut de La Peste" }),
+    ).toHaveValue("reading");
+  });
+
   it("affiche les erreurs de mise à jour dans la fiche", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([HOBBIT, PESTE, DUNE]);

@@ -1,14 +1,15 @@
-import { BOOK_TYPE_LABELS, READING_STATUS_LABELS, type Book } from "../../domain/types.js";
-import { statusKey } from "../format.js";
-import { Icon, statusIconName } from "../icons.js";
+import { BOOK_TYPE_LABELS, type Book, type ReadingStatus } from "../../domain/types.js";
+import { Icon } from "../icons.js";
 import { Cover } from "./Cover.js";
 import { RatingStars } from "./RatingStars.js";
+import { StatusSelect } from "./StatusSelect.js";
 import { TagList } from "./TagList.js";
 
 interface BookCardProps {
   readonly book: Book;
   readonly locationLabel: string | null;
-  readonly onOpen: (id: string) => void;
+  readonly onOpen: (id: string, trigger: HTMLElement) => void;
+  readonly onStatusChange: (id: string, status: ReadingStatus) => Promise<void>;
 }
 
 function BookLocation({ label }: { readonly label: string | null }) {
@@ -23,7 +24,7 @@ function BookLocation({ label }: { readonly label: string | null }) {
   );
 }
 
-export function BookCard({ book, locationLabel, onOpen }: BookCardProps) {
+export function BookCard({ book, locationLabel, onOpen, onStatusChange }: BookCardProps) {
   const label = `Ouvrir la fiche de ${book.title}${book.author ? `, de ${book.author}` : ""}`;
   return (
     <li className="book-item">
@@ -47,10 +48,11 @@ export function BookCard({ book, locationLabel, onOpen }: BookCardProps) {
         ) : null}
       </div>
       <div className="book-card__footer">
-        <span className={`status-tag status-tag--${statusKey(book.status)}`}>
-          <Icon name={statusIconName(book.status)} />
-          <span>{READING_STATUS_LABELS[book.status]}</span>
-        </span>
+        <StatusSelect
+          title={book.title}
+          status={book.status}
+          onChange={(status) => onStatusChange(book.id, status)}
+        />
         {book.rating !== null ? (
           <RatingStars rating={book.rating} className="book-card__rating" />
         ) : null}
@@ -58,9 +60,10 @@ export function BookCard({ book, locationLabel, onOpen }: BookCardProps) {
       <button
         className="row-hit"
         type="button"
-        onClick={() => onOpen(book.id)}
+        onClick={(event) => onOpen(book.id, event.currentTarget)}
         aria-haspopup="dialog"
         aria-label={label}
+        data-drawer-trigger=""
       />
     </li>
   );
