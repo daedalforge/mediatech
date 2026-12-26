@@ -410,6 +410,8 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .library-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .library-bar__actions{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-left:auto}
 .library-bar__actions .btn{padding-inline:10px}
+.library-default-badge{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px;font-size:13px;font-weight:500;color:var(--accent)}
+.library-default-badge .icon{width:15px;height:15px;fill:currentColor}
 .library-bar__danger{color:var(--danger)}
 .library-bar__danger:hover{background:var(--danger-light);color:var(--danger-hover)}
 .masthead__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 28px;margin-top:clamp(32px,4.8vw,52px)}

@@ -201,4 +201,55 @@ describe("migrate", () => {
         .run(),
     ).toThrow();
   });
+
+  it("attribue une bibliothèque par défaut aux comptes existants sans modifier les bibliothèques", () => {
+    const database = freshDb();
+    const upToSeven = MIGRATIONS.filter((migration) => migration.version <= 7);
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    const recordMigration = database.prepare(
+      "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+    );
+    for (const migration of upToSeven) {
+      database.exec(migration.sql);
+      recordMigration.run(migration.version, migration.name, "2026-12-25T10:00:00.000Z");
+    }
+    const insertUser = database.prepare(
+      "INSERT INTO users (id, email, display_name, password_hash, created_at) VALUES (?, ?, ?, 'hash', '2026-12-25T10:00:00.000Z')",
+    );
+    insertUser.run("u1", "albert@exemple.fr", "Albert Camus");
+    insertUser.run("u2", "camille@exemple.fr", "Camille Claudel");
+    const insertLibrary = database.prepare(
+      "INSERT INTO libraries (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)",
+    );
+    insertLibrary.run("shared", "u2", "Partagée", "2026-12-20T10:00:00.000Z");
+    insertLibrary.run("l1", "u1", "Mon carnet", "2026-12-25T10:00:00.000Z");
+    insertLibrary.run("l2", "u1", "Romans", "2026-12-26T10:00:00.000Z");
+    const insertMember = database.prepare(
+      "INSERT INTO library_members (library_id, user_id, role, joined_at) VALUES (?, ?, ?, '2026-12-25T10:00:00.000Z')",
+    );
+    insertMember.run("l1", "u1", "owner");
+    insertMember.run("l2", "u1", "owner");
+    insertMember.run("shared", "u1", "member");
+    insertMember.run("shared", "u2", "owner");
+
+    migrate(database);
+
+    const defaults = database
+      .prepare("SELECT id, default_library_id FROM users ORDER BY id")
+      .all() as Array<{ id: string; default_library_id: string | null }>;
+    expect(defaults).toEqual([
+      { id: "u1", default_library_id: "l1" },
+      { id: "u2", default_library_id: "shared" },
+    ]);
+    const count = database
+      .prepare("SELECT COUNT(*) AS count FROM libraries")
+      .get() as { count: number };
+    expect(count.count).toBe(3);
+    const columns = database
+      .prepare("SELECT name FROM pragma_table_info('users')")
+      .all() as Array<{ name: string }>;
+    expect(columns.map((column) => column.name)).toContain("default_library_id");
+  });
 });

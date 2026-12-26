@@ -58,11 +58,12 @@ Une bibliothèque a un propriétaire et des membres invités. Chaque réponse co
   "name": "Mes classiques",
   "createdAt": "2026-12-26T10:05:00.000Z",
   "role": "owner",
-  "ownerName": "Albert Camus"
+  "ownerName": "Albert Camus",
+  "isDefault": true
 }
 ```
 
-`role` vaut `owner` ou `member`. La liste renvoie d'abord les bibliothèques dont l'utilisateur est propriétaire, puis celles partagées avec lui, par date de création.
+`role` vaut `owner` ou `member`. `isDefault` indique la bibliothèque par défaut de l'utilisateur connecté. La liste renvoie d'abord les bibliothèques dont l'utilisateur est propriétaire, puis celles partagées avec lui, par date de création.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
@@ -71,6 +72,7 @@ Une bibliothèque a un propriétaire et des membres invités. Chaque réponse co
 | `POST` | `/api/libraries` | Crée une bibliothèque dont l'utilisateur est propriétaire. Corps : `{ "name": "..." }`. Réponse `201`. `409` si le nom existe déjà pour cet utilisateur (casse et espaces ignorés). |
 | `PATCH` | `/api/libraries/:libraryId` | Renomme une bibliothèque. Réservé au propriétaire. Corps : `{ "name": "..." }`. Réponse `200` ; `403` pour un membre. |
 | `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque, ses emplacements, ses livres, ses invitations et les suivis de ses membres. Réservé au propriétaire. Réponse `204`. |
+| `PUT` | `/api/libraries/:libraryId/default` | Désigne cette bibliothèque comme bibliothèque par défaut de l'utilisateur connecté. Accessible à tout membre, propriétaire ou invité. Réponse `204` ; `404` si la bibliothèque n'est pas accessible. |
 | `GET` | `/api/libraries/:libraryId/members` | Liste les membres. Le propriétaire reçoit aussi les invitations en attente ; un membre reçoit une liste d'invitations vide. |
 | `DELETE` | `/api/libraries/:libraryId/members/:userId` | Retire un membre (jamais le propriétaire) et supprime son suivi de lecture dans cette bibliothèque. Réservé au propriétaire. Réponse `204`. |
 | `POST` | `/api/libraries/:libraryId/leave` | Permet à un membre de quitter la bibliothèque ; supprime son suivi. `403` pour le propriétaire, `404` hors de la bibliothèque. Réponse `204`. |
@@ -255,3 +257,10 @@ La migration `v7` recopie le type de chaque livre dans ses tags :
 - `novel` → `roman`, `comic` → `bd`, `manga` → `manga`, `essay` → `essai`, `other` → `autre` ;
 - le tag n'est ajouté que s'il n'est pas déjà présent (comparaison insensible à la casse et aux espaces), sans retirer les tags existants ;
 - la colonne historique `books.type` est conservée pour la compatibilité ; elle n'est plus lue par l'application et les nouveaux livres y reçoivent la valeur technique `other`.
+
+La migration `v8` ajoute la préférence de bibliothèque par défaut :
+
+- `users.default_library_id` : référence facultative vers une bibliothèque, avec `ON DELETE SET NULL` ;
+- chaque compte existant reçoit la première bibliothèque à laquelle il a accès (possédées puis partagées, de la plus ancienne à la plus récente), ou aucune s'il n'en a pas.
+
+Quand une bibliothèque par défaut est supprimée ou qu'un membre perd l'accès à une bibliothèque partagée, la préférence est réaffectée à la première bibliothèque accessible restante, ou vidée s'il n'en reste aucune. La migration est additive et ne modifie ni les bibliothèques ni les autres données.

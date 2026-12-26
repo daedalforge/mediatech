@@ -24,6 +24,8 @@ export interface LibrariesStore {
   insert(library: Library): void;
   rename(id: string, ownerId: string, name: string): boolean;
   delete(id: string, ownerId: string): boolean;
+  /** Désigne la bibliothèque par défaut de l'utilisateur ; false si elle ne lui est pas accessible. */
+  setDefaultLibrary(userId: string, libraryId: string): boolean;
   listMembers(libraryId: string): LibraryMember[];
   listInvitations(libraryId: string): LibraryInvitation[];
   listInvitationsForEmail(email: string): InvitationForUser[];
@@ -46,6 +48,7 @@ interface LibraryRow {
 interface LibrarySummaryRow extends LibraryRow {
   role: LibraryRole;
   owner_name: string;
+  is_default: number;
 }
 
 interface MemberRow {
@@ -72,7 +75,8 @@ interface InvitationForUserRow {
 
 const SUMMARY_COLUMNS = `
   l.id, l.owner_id, l.name, l.created_at,
-  lm.role AS role, u.display_name AS owner_name
+  lm.role AS role, u.display_name AS owner_name,
+  CASE WHEN l.id = viewer.default_library_id THEN 1 ELSE 0 END AS is_default
 `;
 
 function rowToLibrary(row: LibraryRow): Library {
@@ -85,7 +89,12 @@ function rowToLibrary(row: LibraryRow): Library {
 }
 
 function rowToSummary(row: LibrarySummaryRow): LibrarySummary {
-  return { ...rowToLibrary(row), role: row.role, ownerName: row.owner_name };
+  return {
+    ...rowToLibrary(row),
+    role: row.role,
+    ownerName: row.owner_name,
+    isDefault: row.is_default === 1,
+  };
 }
 
 function rowToInvitation(row: InvitationRow): LibraryInvitation {
@@ -111,6 +120,7 @@ export class SqliteLibrariesRepository implements LibrariesStore {
          FROM libraries l
          JOIN library_members lm ON lm.library_id = l.id AND lm.user_id = ?
          JOIN users u ON u.id = l.owner_id
+         JOIN users viewer ON viewer.id = lm.user_id
          ORDER BY CASE lm.role WHEN 'owner' THEN 0 ELSE 1 END, l.created_at ASC, l.rowid ASC`,
       )
       .all(userId) as LibrarySummaryRow[];
@@ -131,6 +141,7 @@ export class SqliteLibrariesRepository implements LibrariesStore {
          FROM libraries l
          JOIN library_members lm ON lm.library_id = l.id AND lm.user_id = ?
          JOIN users u ON u.id = l.owner_id
+         JOIN users viewer ON viewer.id = lm.user_id
          WHERE l.id = ?`,
       )
       .get(userId, id) as LibrarySummaryRow | undefined;
@@ -147,6 +158,11 @@ export class SqliteLibrariesRepository implements LibrariesStore {
           "INSERT INTO library_members (library_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
         )
         .run(value.id, value.ownerId, value.createdAt);
+      this.db
+        .prepare(
+          "UPDATE users SET default_library_id = ? WHERE id = ? AND default_library_id IS NULL",
+        )
+        .run(value.id, value.ownerId);
     });
     run(library);
   }
@@ -159,9 +175,35 @@ export class SqliteLibrariesRepository implements LibrariesStore {
   }
 
   delete(id: string, ownerId: string): boolean {
+    const run = this.db.transaction((libraryId: string, owner: string): boolean => {
+      const affected = this.db
+        .prepare("SELECT id FROM users WHERE default_library_id = ?")
+        .all(libraryId) as Array<{ id: string }>;
+      const result = this.db
+        .prepare("DELETE FROM libraries WHERE id = ? AND owner_id = ?")
+        .run(libraryId, owner);
+      if (result.changes !== 1) return false;
+      const updateDefault = this.db.prepare(
+        "UPDATE users SET default_library_id = ? WHERE id = ?",
+      );
+      for (const user of affected) {
+        updateDefault.run(this.nextDefaultLibraryIdFor(user.id), user.id);
+      }
+      return true;
+    });
+    return run(id, ownerId);
+  }
+
+  setDefaultLibrary(userId: string, libraryId: string): boolean {
     const result = this.db
-      .prepare("DELETE FROM libraries WHERE id = ? AND owner_id = ?")
-      .run(id, ownerId);
+      .prepare(
+        `UPDATE users SET default_library_id = ?
+         WHERE id = ?
+           AND EXISTS (
+             SELECT 1 FROM library_members WHERE library_id = ? AND user_id = ?
+           )`,
+      )
+      .run(libraryId, userId, libraryId, userId);
     return result.changes === 1;
   }
 
@@ -249,6 +291,11 @@ export class SqliteLibrariesRepository implements LibrariesStore {
         )
         .run(invitation.libraryId, userId, joinedAt);
       this.db
+        .prepare(
+          "UPDATE users SET default_library_id = ? WHERE id = ? AND default_library_id IS NULL",
+        )
+        .run(invitation.libraryId, userId);
+      this.db
         .prepare("DELETE FROM library_invitations WHERE id = ?")
         .run(invitation.id);
     });
@@ -257,6 +304,9 @@ export class SqliteLibrariesRepository implements LibrariesStore {
 
   removeMember(libraryId: string, userId: string): boolean {
     const run = this.db.transaction((): boolean => {
+      const previous = this.db
+        .prepare("SELECT default_library_id FROM users WHERE id = ?")
+        .get(userId) as { default_library_id: string | null } | undefined;
       const deleted = this.db
         .prepare("DELETE FROM library_members WHERE library_id = ? AND user_id = ? AND role = 'member'")
         .run(libraryId, userId);
@@ -266,8 +316,27 @@ export class SqliteLibrariesRepository implements LibrariesStore {
           "DELETE FROM book_reads WHERE user_id = ? AND book_id IN (SELECT id FROM books WHERE library_id = ?)",
         )
         .run(userId, libraryId);
+      if (previous?.default_library_id === libraryId) {
+        this.db
+          .prepare("UPDATE users SET default_library_id = ? WHERE id = ?")
+          .run(this.nextDefaultLibraryIdFor(userId), userId);
+      }
       return true;
     });
     return run();
+  }
+
+  /** Première bibliothèque accessible à l'utilisateur, dans l'ordre de la liste. */
+  private nextDefaultLibraryIdFor(userId: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT l.id
+         FROM libraries l
+         JOIN library_members lm ON lm.library_id = l.id AND lm.user_id = ?
+         ORDER BY CASE lm.role WHEN 'owner' THEN 0 ELSE 1 END, l.created_at ASC, l.rowid ASC
+         LIMIT 1`,
+      )
+      .get(userId) as { id: string } | undefined;
+    return row?.id ?? null;
   }
 }

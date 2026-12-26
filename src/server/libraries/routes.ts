@@ -119,6 +119,16 @@ export function registerLibraryRoutes(app: FastifyInstance, options: LibraryRout
     return reply.code(204).send();
   });
 
+  app.put("/api/libraries/:libraryId/default", async (request, reply) => {
+    const params = libraryIdParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });
+    const user = currentAccount(request);
+    const library = options.libraries.findByIdForUser(params.data.libraryId, user.id);
+    if (!library) return reply.code(404).send(libraryNotFound(params.data.libraryId));
+    options.libraries.setDefaultLibrary(user.id, library.id);
+    return reply.code(204).send();
+  });
+
   app.get("/api/libraries/:libraryId/members", async (request, reply) => {
     const params = libraryIdParamsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: validationErrorMessage(params.error) });

@@ -14,7 +14,7 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 ## Périmètre de la v1
 
 - **Comptes locaux** : inscription, connexion, déconnexion et session persistante (email + mot de passe haché, aucun fournisseur externe) ;
-- **Bibliothèques** : plusieurs bibliothèques par utilisateur, avec création, renommage et suppression ; le propriétaire peut y inviter d'autres comptes locaux. Les membres voient et complètent les livres ; chacun conserve son statut, ses dates, sa note et son avis ;
+- **Bibliothèques** : plusieurs bibliothèques par utilisateur, avec création, renommage et suppression ; le propriétaire peut y inviter d'autres comptes locaux. Les membres voient et complètent les livres ; chacun conserve son statut, ses dates, sa note et son avis. Chaque compte choisit sa bibliothèque par défaut, y compris une bibliothèque partagée, ouverte à la connexion et au rechargement ;
 - **Livres** : titre, auteur, ISBN, description et couverture optionnelles ;
 - **Tags** : étiquettes libres (type, catégorie, genre, envie…), normalisées et incluses dans la recherche ; les types de livres (roman, bd, manga, essai, autre) sont des tags comme les autres ;
 - **Statut de lecture** : À lire, En cours, Lu, modifiable directement depuis la carte, la liste ou la fiche ;
@@ -44,6 +44,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] API livres, interface React, recherche de métadonnées et tests E2E
 - [x] Comptes locaux, bibliothèques personnelles et isolation des données entre utilisateurs
 - [x] Partage de bibliothèques : membres, invitations par e-mail et suivi de lecture personnel par membre
+- [x] Bibliothèque par défaut propre au compte, y compris vers une bibliothèque partagée
 - [x] Types de livres unifiés dans les tags (migration additive des données existantes)
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
 - [x] Couvertures fiables : récupération par ISBN, cache serveur, action de rattrapage et téléversement manuel de secours
@@ -108,7 +109,7 @@ La production et l'automatisation sont déjà configurées pour ce dépôt. Pour
 
 Les comptes locaux sont créés depuis l'écran d'inscription. Sur une base existante, le premier compte créé reprend les livres de l'ancien carnet unique dans sa bibliothèque « Mon carnet ». Garder `APP_PASSWORD` actif pendant cette transition empêche qu'un visiteur crée le premier compte à votre place. Le cookie de session est `Secure` en production ; `SESSION_COOKIE_SECURE=false` ne doit servir qu'aux tests HTTP locaux.
 
-Pour partager une bibliothèque, son propriétaire ouvre « Partager » et invite l'adresse e-mail d'un compte local existant. L'invitation apparaît dans le carnet de la personne invitée, qui peut l'accepter ou la refuser. Chaque membre a son propre suivi de lecture ; le propriétaire gère les membres, le nom et la suppression de la bibliothèque.
+Pour partager une bibliothèque, son propriétaire ouvre « Partager » et invite l'adresse e-mail d'un compte local existant. L'invitation apparaît dans le carnet de la personne invitée, qui peut l'accepter ou la refuser. Chaque membre a son propre suivi de lecture ; le propriétaire gère les membres, le nom et la suppression de la bibliothèque. Chaque compte peut désigner n'importe quelle bibliothèque accessible, y compris partagée, comme bibliothèque par défaut : c'est elle qui s'ouvre à la connexion et au rechargement.
 
 ## Contribuer
 

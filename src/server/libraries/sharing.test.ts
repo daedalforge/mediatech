@@ -473,4 +473,104 @@ describe("partage de bibliothèque", () => {
       .get(library.id) as { count: number };
     expect(rows.count).toBe(0);
   });
+
+  it("laisse un membre choisir une bibliothèque partagée par défaut et la réassigne si elle disparaît", async () => {
+    const { server, owner, member, library } = await setup();
+    const invitation = await invite(server, owner.cookie, library.id, member.user.email);
+    await accept(server, member.cookie, invitation.id);
+    const listFor = async (cookie: string): Promise<LibrarySummary[]> =>
+      (await server.app.inject({
+        method: "GET",
+        url: "/api/libraries",
+        headers: { cookie },
+      })).json() as LibrarySummary[];
+    const ownLibraryId = (await listFor(member.cookie)).find(
+      (item) => item.role === "owner",
+    )?.id;
+    if (!ownLibraryId) throw new Error("Bibliothèque personnelle du membre attendue.");
+
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [ownLibraryId, true],
+      [library.id, false],
+    ]);
+
+    expect((await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${library.id}/default`,
+      headers: { cookie: member.cookie },
+    })).statusCode).toBe(204);
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [ownLibraryId, false],
+      [library.id, true],
+    ]);
+    expect((await listFor(owner.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [library.id, true],
+    ]);
+
+    expect((await server.app.inject({
+      method: "DELETE",
+      url: `/api/libraries/${library.id}/members/${member.user.id}`,
+      headers: { cookie: owner.cookie },
+    })).statusCode).toBe(204);
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [ownLibraryId, true],
+    ]);
+
+    const second = await invite(server, owner.cookie, library.id, member.user.email);
+    await accept(server, member.cookie, second.id);
+    expect((await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${library.id}/default`,
+      headers: { cookie: member.cookie },
+    })).statusCode).toBe(204);
+    expect((await server.app.inject({
+      method: "POST",
+      url: `/api/libraries/${library.id}/leave`,
+      headers: { cookie: member.cookie },
+    })).statusCode).toBe(204);
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [ownLibraryId, true],
+    ]);
+
+    const third = await invite(server, owner.cookie, library.id, member.user.email);
+    await accept(server, member.cookie, third.id);
+    expect((await server.app.inject({
+      method: "PUT",
+      url: `/api/libraries/${library.id}/default`,
+      headers: { cookie: member.cookie },
+    })).statusCode).toBe(204);
+    expect((await server.app.inject({
+      method: "DELETE",
+      url: `/api/libraries/${library.id}`,
+      headers: { cookie: owner.cookie },
+    })).statusCode).toBe(204);
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.isDefault])).toEqual([
+      [ownLibraryId, true],
+    ]);
+    expect(await listFor(owner.cookie)).toEqual([]);
+  });
+
+  it("donne la bibliothèque partagée acceptée comme défaut quand le compte n'en a plus", async () => {
+    const { server, owner, member, library } = await setup();
+    const listFor = async (cookie: string): Promise<LibrarySummary[]> =>
+      (await server.app.inject({
+        method: "GET",
+        url: "/api/libraries",
+        headers: { cookie },
+      })).json() as LibrarySummary[];
+    const ownLibrary = (await listFor(member.cookie)).find((item) => item.role === "owner");
+    if (!ownLibrary) throw new Error("Bibliothèque personnelle du membre attendue.");
+    expect((await server.app.inject({
+      method: "DELETE",
+      url: `/api/libraries/${ownLibrary.id}`,
+      headers: { cookie: member.cookie },
+    })).statusCode).toBe(204);
+    expect(await listFor(member.cookie)).toEqual([]);
+
+    const invitation = await invite(server, owner.cookie, library.id, member.user.email);
+    await accept(server, member.cookie, invitation.id);
+    expect((await listFor(member.cookie)).map((item) => [item.id, item.role, item.isDefault])).toEqual([
+      [library.id, "member", true],
+    ]);
+  });
 });

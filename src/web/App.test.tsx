@@ -45,6 +45,7 @@ const LIBRARY: LibrarySummary = {
   createdAt: "2026-12-26T10:00:00.000Z",
   role: "owner",
   ownerName: "Albert Camus",
+  isDefault: true,
 };
 
 const BD_LIBRARY: LibrarySummary = {
@@ -54,6 +55,7 @@ const BD_LIBRARY: LibrarySummary = {
   createdAt: "2026-12-26T10:01:00.000Z",
   role: "owner",
   ownerName: "Albert Camus",
+  isDefault: false,
 };
 
 const SHARED_LIBRARY: LibrarySummary = {
@@ -63,6 +65,7 @@ const SHARED_LIBRARY: LibrarySummary = {
   createdAt: "2026-12-26T10:02:00.000Z",
   role: "member",
   ownerName: "Camille Claudel",
+  isDefault: false,
 };
 
 const OWNER_MEMBER: LibraryMember = {
@@ -261,6 +264,7 @@ interface Calls {
   libraryCreates: CreateLibraryPayload[];
   libraryUpdates: Array<{ id: string; payload: UpdateLibraryPayload }>;
   libraryDeletes: string[];
+  defaultSets: string[];
   locationLists: string[];
   locationCreates: Array<{ libraryId: string; payload: CreateLocationPayload }>;
   locationUpdates: Array<{ libraryId: string; id: string; payload: UpdateLocationPayload }>;
@@ -310,6 +314,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     libraryCreates: [],
     libraryUpdates: [],
     libraryDeletes: [],
+    defaultSets: [],
     locationLists: [],
     locationCreates: [],
     locationUpdates: [],
@@ -367,9 +372,17 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
         createdAt: TODAY,
         role: "owner",
         ownerName: sessionUser?.displayName ?? USER.displayName,
+        isDefault: libraries.length === 0,
       };
       libraries = [...libraries, library];
       return library;
+    },
+    setDefaultLibrary: async (id) => {
+      calls.defaultSets.push(id);
+      if (!libraries.some((library) => library.id === id)) {
+        throw new Error("Bibliothèque introuvable.");
+      }
+      libraries = libraries.map((library) => ({ ...library, isDefault: library.id === id }));
     },
     updateLibrary: async (id, payload) => {
       calls.libraryUpdates.push({ id, payload });
@@ -504,6 +517,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
           createdAt: TODAY,
           role: "member",
           ownerName: invitation.ownerName,
+          isDefault: false,
         },
       ];
     },
@@ -697,6 +711,63 @@ describe("App — session et bibliothèques", () => {
     expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
   });
 
+  it("ouvre la bibliothèque choisie par défaut plutôt que la première", async () => {
+    const fake = createFakeApi([DUNE, HOBBIT_BD], {
+      libraries: [
+        { ...LIBRARY, isDefault: false },
+        { ...BD_LIBRARY, isDefault: true },
+      ],
+    });
+    render(<App api={fake.api} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l2");
+    expect(fake.calls.bookLists).toEqual(["l2"]);
+    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
+    expect(screen.getByText("Par défaut")).toBeInTheDocument();
+  });
+
+  it("définit la bibliothèque active comme bibliothèque par défaut", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, HOBBIT_BD], { libraries: [LIBRARY, BD_LIBRARY] });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    expect(screen.getByText("Par défaut")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
+    await screen.findByRole("heading", { name: "Le Hobbit" });
+    await user.click(screen.getByRole("button", { name: "Définir par défaut" }));
+    await waitFor(() =>
+      expect(document.querySelector(".toast")).toHaveTextContent("s’ouvrira par défaut"),
+    );
+    expect(fake.calls.defaultSets).toEqual(["l2"]);
+    expect(screen.getByText("Par défaut")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Mon carnet" })).toBeInTheDocument();
+  });
+
+  it("signale un échec quand la bibliothèque par défaut n'est pas enregistrée", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, HOBBIT_BD], { libraries: [LIBRARY, BD_LIBRARY] });
+    fake.api.setDefaultLibrary = async () => {
+      throw new Error("Enregistrement impossible.");
+    };
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
+    await screen.findByRole("heading", { name: "Le Hobbit" });
+    await user.click(screen.getByRole("button", { name: "Définir par défaut" }));
+    await waitFor(() =>
+      expect(document.querySelector(".toast--error")).toHaveTextContent(
+        "Enregistrement impossible.",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Définir par défaut" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Mon carnet (par défaut)" })).toBeInTheDocument();
+  });
+
   it("crée, renomme et supprime une bibliothèque", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE]);
@@ -781,6 +852,9 @@ describe("App — session et bibliothèques", () => {
     await user.click(within(confirm).getByRole("button", { name: "Supprimer la bibliothèque" }));
     expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    expect(screen.getByText("Par défaut")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
   });
 });
 

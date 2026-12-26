@@ -72,3 +72,18 @@ export function renameLibrary(library: Library, name: string): Library {
   const normalized = normalizeLibraryName(name);
   return library.name === normalized ? library : { ...library, name: normalized };
 }
+
+export interface DefaultLibraryCandidate {
+  readonly id: string;
+  readonly isDefault: boolean;
+}
+
+/**
+ * Choisit la bibliothèque à ouvrir : celle désignée par défaut, sinon la première
+ * accessible. La préférence déjà résolue par le serveur prime sur l'ordre de la liste.
+ */
+export function pickDefaultLibraryId(
+  libraries: readonly DefaultLibraryCandidate[],
+): string | null {
+  return libraries.find((library) => library.isDefault)?.id ?? libraries[0]?.id ?? null;
+}

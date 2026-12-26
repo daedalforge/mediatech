@@ -24,6 +24,7 @@ const library: LibrarySummary = {
   createdAt: "2026-12-26T10:00:00.000Z",
   role: "owner",
   ownerName: "Albert Camus",
+  isDefault: true,
 };
 
 const invitation: LibraryInvitation = {
@@ -126,7 +127,9 @@ describe("createLibraryApi — session", () => {
 describe("createLibraryApi — bibliothèques", () => {
   it("liste, crée, renomme et supprime des bibliothèques", async () => {
     const { calls, fetchMock } = recordCalls((call) => {
-      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "DELETE" || call.method === "PUT") {
+        return new Response(null, { status: 204 });
+      }
       if (call.method === "GET") return responseJson([library]);
       return responseJson(library, call.method === "POST" ? 201 : 200);
     });
@@ -135,12 +138,14 @@ describe("createLibraryApi — bibliothèques", () => {
     expect(await api.createLibrary({ name: "Romans" })).toEqual(library);
     expect(await api.updateLibrary("l1", { name: "Classiques" })).toEqual(library);
     await api.deleteLibrary("l1");
+    await api.setDefaultLibrary("l1");
     expect(calls[0]).toMatchObject({ path: "/api/libraries", method: "GET" });
     expect(calls[1]).toMatchObject({ path: "/api/libraries", method: "POST" });
     expect(calls[1]?.body).toBe(JSON.stringify({ name: "Romans" }));
     expect(calls[2]).toMatchObject({ path: "/api/libraries/l1", method: "PATCH" });
     expect(calls[2]?.body).toBe(JSON.stringify({ name: "Classiques" }));
     expect(calls[3]).toMatchObject({ path: "/api/libraries/l1", method: "DELETE" });
+    expect(calls[4]).toMatchObject({ path: "/api/libraries/l1/default", method: "PUT" });
   });
 });
 

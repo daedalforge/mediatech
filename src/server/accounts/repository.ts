@@ -110,6 +110,9 @@ export class SqliteAuthRepository implements AuthRepository {
     const insertOwnerMembership = this.db.prepare(
       "INSERT INTO library_members (library_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
     );
+    const setDefaultLibrary = this.db.prepare(
+      "UPDATE users SET default_library_id = ? WHERE id = ?",
+    );
     const claimOrphanBooks = this.db.prepare(
       "UPDATE books SET library_id = ? WHERE library_id IS NULL",
     );
@@ -138,6 +141,7 @@ export class SqliteAuthRepository implements AuthRepository {
         account.user.id,
         account.library.createdAt,
       );
+      setDefaultLibrary.run(account.library.id, account.user.id);
       if (userCount > 0) return 0;
       const claimed = claimOrphanBooks.run(account.library.id).changes;
       insertOwnerReads.run(account.user.id, account.library.id);

@@ -6,6 +6,7 @@ import {
   normalizeDisplayName,
   normalizeEmail,
   normalizeLibraryName,
+  pickDefaultLibraryId,
   renameLibrary,
   sameLibraryName,
 } from "./accounts.js";
@@ -68,5 +69,17 @@ describe("bibliothèques", () => {
   it("réserve la gestion au propriétaire", () => {
     expect(canManageLibrary("owner")).toBe(true);
     expect(canManageLibrary("member")).toBe(false);
+  });
+
+  it("choisit la bibliothèque par défaut, sinon la première accessible", () => {
+    expect(
+      pickDefaultLibraryId([
+        { id: "l1", isDefault: false },
+        { id: "l2", isDefault: true },
+        { id: "l3", isDefault: false },
+      ]),
+    ).toBe("l2");
+    expect(pickDefaultLibraryId([{ id: "l1", isDefault: false }])).toBe("l1");
+    expect(pickDefaultLibraryId([])).toBeNull();
   });
 });
