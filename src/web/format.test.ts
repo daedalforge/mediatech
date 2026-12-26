@@ -4,6 +4,7 @@ import {
   coverPalette,
   fold,
   formatFrDate,
+  formatFrShortDate,
   monogram,
   plural,
   quote,
@@ -28,8 +29,9 @@ describe("format", () => {
     expect(plural(2, "livre", "livres")).toBe("2 livres");
     expect(quote("Dune")).toBe("«\u00A0Dune\u00A0»");
     expect(formatFrDate("2024-02-14")).toBe("14 février 2024");
+    expect(formatFrShortDate("2024-02-14")).toBe("14 févr. 2024");
     expect(formatFrDate(null)).toBe("");
-    expect(formatFrDate("pas-une-date")).toBe("");
+    expect(formatFrShortDate("pas-une-date")).toBe("");
   });
 
   it("extrait un monogramme en ignorant les mots vides", () => {

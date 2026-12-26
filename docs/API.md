@@ -152,6 +152,10 @@ Les couvertures sont récupérées par le serveur à partir de l'ISBN, jamais à
 
 Les deux routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL locale utilise l'ISBN compact. Il n'existe pas de route acceptant une URL d'image arbitraire ni de téléversement manuel.
 
+## Liste, filtres et vues
+
+La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres, la recherche et le filtre d'emplacement ne sont pas persistés et sont réinitialisés au changement de bibliothèque. Cette évolution n'ajoute ni route ni migration serveur.
+
 ## Livres
 
 Un livre appartient à une seule bibliothèque. Toutes les routes livres sont préfixées par cette bibliothèque, accessible à l'utilisateur (propriétaire ou membre).

@@ -54,6 +54,19 @@ export function formatFrDate(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "" : DATE_FORMATTER.format(date);
 }
 
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function formatFrShortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? "" : SHORT_DATE_FORMATTER.format(date);
+}
+
 export function monogram(title: string): string {
   const words = title.replace(/[’']/g, " ").split(/\s+/);
   for (const word of words) {

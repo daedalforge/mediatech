@@ -20,7 +20,8 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Statut de lecture** : À lire, En cours, Lu ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
-- **Recherche globale** : titre, auteur, ISBN, type, description, tags et emplacement, avec filtres par statut ;
+- **Recherche globale** : titre, auteur, ISBN, type, description, tags et emplacement, combinable avec les filtres ;
+- **Liste façon Rayonnage** : rail de filtres persistant (statut, type, tags, note), tri (ajout, lecture récente, titre, auteur, type, note, emplacement), vues grille et liste dense à en-têtes triables ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN introuvables ; préremplissage du formulaire, saisie manuelle possible si les services sont indisponibles ;
 - **Couvertures** : récupération par ISBN via Open Library Cover, avec repli Google Books ; téléchargement, validation et cache serveur dans SQLite ; action « Récupérer la couverture » dans le formulaire et la fiche ; couverture de repli si aucune image n’est disponible ;
 - **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.
@@ -30,7 +31,7 @@ Les prêts, achats, reventes, téléversement manuel de couverture et rôles adm
 
 ## Design
 
-La direction retenue est un carnet de lecture calme et sobre. Elle est désormais implémentée dans l'application React (`src/web/`) : cartes, vraies couvertures, tags, recherche globale, fiche et ajout par recherche. La maquette autonome [design/carnet.html](design/carnet.html) reste la référence visuelle ; sa recherche de métadonnées est simulée localement. L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
+La direction retenue est un carnet de lecture calme et sobre. Elle est désormais implémentée dans l'application React (`src/web/`) : cartes, vraies couvertures, tags, recherche globale, fiche et ajout par recherche. La liste des livres adopte la direction **B — Rayonnage** : rail de filtres sombre et persistant, palettes sobres et collection au premier plan ; cette évolution reste fidèle à l'esprit du carnet. La maquette autonome [design/carnet.html](design/carnet.html) reste la référence pour le carnet ; [design/liste-livres.html](design/liste-livres.html) a guidé la direction B de la liste. La recherche de métadonnées de ces maquettes est simulée localement. L'index, le mode d'emploi et les partis pris sont dans [design/index.html](design/index.html) et [design/README.md](design/README.md). Les explorations précédentes sont archivées dans `design/archive/`.
 
 ## État du projet
 
@@ -44,6 +45,7 @@ La direction retenue est un carnet de lecture calme et sobre. Elle est désormai
 - [x] Partage de bibliothèques : membres, invitations par e-mail et suivi de lecture personnel par membre
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
 - [x] Couvertures fiables : récupération par ISBN, cache serveur et action de rattrapage
+- [x] Liste façon Rayonnage : filtres par facettes, tri, vues grille/liste et préférences locales
 - [x] CI complète, image Docker, workflow de déploiement Fly.io et accès protégé optionnel
 - [x] Production Fly.io active sur [`mediatech.daedalforge.fr`](https://mediatech.daedalforge.fr), avec CI de déploiement automatique
 
