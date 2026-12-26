@@ -46,7 +46,7 @@ Mediatech n'a pas besoin d'être publiée dans l'App Store ou le Play Store : el
 
 L'application installée se lance en mode autonome et se comporte comme une application. Le lancement hors ligne est possible pour la coquille ; les bibliothèques, les livres et les couvertures nécessitent toujours le réseau et la session. La caméra et le service worker demandent HTTPS : la production et `localhost` sont conformes.
 
-Le scan d'ISBN se trouve dans **Ajouter un livre** : le bouton « Scanner l'ISBN avec la caméra » ouvre la caméra arrière, lit le code-barres EAN-13 et lance la recherche de métadonnées. Aucune image n'est envoyée au serveur ; si la caméra est indisponible, l'ISBN se saisit dans le même dialogue. Safari et les autres navigateurs iOS ne fournissant pas l'API `BarcodeDetector`, le décodage est assuré par `@zxing/browser`, chargé uniquement à l'ouverture du scanner.
+Le scan d'ISBN se trouve dans **Ajouter un livre** : le bouton « Scanner l'ISBN avec la caméra » ouvre la caméra arrière, lit le code-barres EAN-13 dans n'importe quel sens (horizontal, vertical ou à l'envers) et lance la recherche de métadonnées. Aucune image n'est envoyée au serveur ; si la caméra est indisponible, l'ISBN se saisit dans le même dialogue. Safari et les autres navigateurs iOS ne fournissant pas l'API `BarcodeDetector`, le décodage est assuré par le décodeur ZXing (`@zxing/browser` et `@zxing/library`), chargé uniquement à l'ouverture du scanner.
 
 ## État du projet
 
@@ -74,7 +74,7 @@ Le scan d'ISBN se trouve dans **Ajouter un livre** : le bouton « Scanner l'ISBN
 - **Back** : Fastify 5 + TypeScript. En production, le même serveur sert le front compilé et l'API JSON.
 - **Base** : SQLite locale (`better-sqlite3`), fichier persistant.
 - **Tests** : Vitest + Testing Library (domaine, API, composants), Playwright (E2E) et axe-core ; l'image Docker est construite et testée en CI.
-- **Application installable et scan** : manifeste, icônes et service worker dans `public/` ; `@zxing/browser` chargé à la demande côté navigateur pour le scan, sans dépendance serveur supplémentaire.
+- **Application installable et scan** : manifeste, icônes et service worker dans `public/` ; le décodeur ZXing (`@zxing/browser` et `@zxing/library`) est chargé à la demande côté navigateur pour le scan, sans dépendance serveur supplémentaire.
 - **Accès** : comptes locaux (email + mot de passe, session par cookie) ; Basic Auth optionnel en production via `APP_PASSWORD` comme protection externe.
 
 ```

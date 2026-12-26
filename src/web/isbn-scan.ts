@@ -26,6 +26,45 @@ const CAMERA_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AbortError: "La caméra n’a pas pu démarrer. Réessayez.",
 };
 
+interface RotatableLuminanceSource {
+  width: number;
+  height: number;
+  tempCanvasElement?: unknown;
+  rotate(angle: number): RotatableLuminanceSource;
+}
+
+const patchedLuminanceSources = new WeakSet<object>();
+
+/**
+ * Contourne deux défauts de @zxing/browser 0.2.1 (à retirer après correction
+ * amont) : sa source de luminance ne réinitialise pas son canvas temporaire et
+ * met à jour les pixels pivotés sans ses dimensions. Sans ce correctif,
+ * TRY_HARDER ne peut pas lire un code-barres vertical.
+ */
+function patchZxingRotation(prototype: object): void {
+  const source = prototype as unknown as RotatableLuminanceSource;
+  if (patchedLuminanceSources.has(source)) return;
+  const rotate = source.rotate;
+  source.rotate = function rotateWithDimensions(angle: number): RotatableLuminanceSource {
+    // En 0.2.1, tempCanvasElement reste indéfini : le test « null === … » de
+    // getTempCanvasElement() échoue et la rotation ne crée pas de canvas.
+    if (this.tempCanvasElement === undefined) this.tempCanvasElement = null;
+    const previousWidth = this.width;
+    const previousHeight = this.height;
+    const rotated = rotate.call(this, angle);
+    if (
+      Math.abs(angle) % 180 === 90 &&
+      rotated.width === previousWidth &&
+      rotated.height === previousHeight
+    ) {
+      rotated.width = previousHeight;
+      rotated.height = previousWidth;
+    }
+    return rotated;
+  };
+  patchedLuminanceSources.add(source);
+}
+
 function errorName(error: unknown): string | null {
   if (typeof error !== "object" || error === null || !("name" in error)) return null;
   const name = (error as { name?: unknown }).name;
@@ -50,8 +89,16 @@ export async function startIsbnScanner({
   video,
   onDetected,
 }: IsbnScanOptions): Promise<IsbnScanSession> {
-  const { BrowserMultiFormatReader, BarcodeFormat } = await import("@zxing/browser");
-  const reader = new BrowserMultiFormatReader();
+  const [
+    { BrowserMultiFormatReader, BarcodeFormat, HTMLCanvasElementLuminanceSource },
+    { DecodeHintType },
+  ] =
+    await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
+  patchZxingRotation(HTMLCanvasElementLuminanceSource.prototype);
+  // TRY_HARDER explore toute l'image et tente une rotation à 90° : un code-barres
+  // présenté verticalement (ou à l'envers) reste lisible.
+  const hints = new Map([[DecodeHintType.TRY_HARDER, true]]);
+  const reader = new BrowserMultiFormatReader(hints);
   reader.possibleFormats = [BarcodeFormat.EAN_13];
 
   let stopped = false;
@@ -64,7 +111,13 @@ export async function startIsbnScanner({
   };
 
   controls = await reader.decodeFromConstraints(
-    { video: { facingMode: { ideal: "environment" } } },
+    {
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      },
+    },
     video,
     (result, _error, scanControls) => {
       if (stopped || !result) return;

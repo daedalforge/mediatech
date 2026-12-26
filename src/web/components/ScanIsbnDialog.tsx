@@ -116,7 +116,7 @@ export function ScanIsbnDialog({
     status === "starting"
       ? "Ouverture de la caméra…"
       : status === "scanning"
-        ? "Placez le code-barres au dos du livre dans le cadre. La caméra s’arrête dès que l’ISBN est reconnu."
+        ? "Placez le code-barres au dos du livre dans le cadre, horizontal ou vertical. La caméra s’arrête dès que l’ISBN est reconnu."
         : status === "detected"
           ? "ISBN reconnu."
           : "";
@@ -142,6 +142,11 @@ export function ScanIsbnDialog({
         <p className="scanner__status" role="status" aria-live="polite">
           {statusText}
         </p>
+        {status === "scanning" ? (
+          <p className="field__hint">
+            Si le code-barres est flou, éloignez légèrement le téléphone pour permettre la mise au point.
+          </p>
+        ) : null}
       </div>
 
       {status === "error" ? (

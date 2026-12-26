@@ -66,14 +66,29 @@ function ean13Modules(isbn: string): string {
   return `${modules}101`;
 }
 
+interface FakeIsbnCameraOptions {
+  readonly rotate?: number | undefined;
+  readonly moduleWidth?: number | undefined;
+  readonly barHeight?: number | undefined;
+}
+
 /**
  * Script injecté avant le chargement de la page : il remplace la caméra par un
  * canvas contenant le code-barres, sans dépendre d'un périphérique réel.
  */
-export function fakeIsbnCameraScript(isbn: string): string {
+export function fakeIsbnCameraScript(
+  isbn: string,
+  options: FakeIsbnCameraOptions = {},
+): string {
   const modules = ean13Modules(isbn);
+  const rotation = `${options.rotate ?? 0} * Math.PI / 180`;
+  const moduleWidth = options.moduleWidth ?? 5;
+  const barHeight = options.barHeight ?? 260;
   return `(() => {
     const modules = ${JSON.stringify(modules)};
+    const rotation = ${rotation};
+    const moduleWidth = ${moduleWidth};
+    const barHeight = ${barHeight};
     const canvas = document.createElement("canvas");
     canvas.width = 640;
     canvas.height = 480;
@@ -82,16 +97,22 @@ export function fakeIsbnCameraScript(isbn: string): string {
       if (!context) return;
       context.fillStyle = "#fff";
       context.fillRect(0, 0, canvas.width, canvas.height);
+      context.save();
+      context.translate(canvas.width / 2, canvas.height / 2);
+      context.rotate(rotation);
       context.fillStyle = "#111";
-      const width = 5;
-      const x0 = 82;
-      const y0 = 90;
-      const height = 260;
+      const totalWidth = modules.length * moduleWidth;
       for (let index = 0; index < modules.length; index += 1) {
         if (modules.charAt(index) === "1") {
-          context.fillRect(x0 + index * width, y0, width, height);
+          context.fillRect(
+            -totalWidth / 2 + index * moduleWidth,
+            -barHeight / 2,
+            moduleWidth,
+            barHeight,
+          );
         }
       }
+      context.restore();
     };
     draw();
     setInterval(draw, 100);
