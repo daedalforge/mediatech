@@ -139,15 +139,16 @@ export class CoverService {
     }
     if (cached?.status === "missing" && this.missingCacheIsFresh(cached)) return null;
 
-    const errors: unknown[] = [];
+    let answered = false;
     const providers = [
+      () => this.bnfCover(isbn),
       () => this.openLibrary(isbn),
       () => this.googleBooks(isbn),
-      () => this.bnfCover(isbn),
     ];
     for (const provider of providers) {
       try {
         const image = await provider();
+        answered = true;
         if (image) {
           this.repository.save({
             isbn,
@@ -159,11 +160,11 @@ export class CoverService {
           });
           return image;
         }
-      } catch (error) {
-        errors.push(error);
+      } catch {
+        // Une source indisponible ne bloque pas les suivantes.
       }
     }
-    if (errors.length > 0) throw new CoverServiceError();
+    if (!answered) throw new CoverServiceError();
     this.repository.save({
       isbn,
       status: "missing",

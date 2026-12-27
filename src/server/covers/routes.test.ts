@@ -58,6 +58,7 @@ describe("API couvertures", () => {
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(Buffer.from(response.rawPayload)).toEqual(Buffer.from(imageBytes));
     expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("openapi.bnf.fr/couverture/image/image/recupererImage");
 
     const resolved = await server.app.inject({
       method: "POST",
@@ -110,6 +111,7 @@ describe("API couvertures", () => {
     const fetchMock: CoverFetch = async (input) => {
       const url = String(input);
       calls.push(url);
+      if (url.includes("openapi.bnf.fr")) return bnfMissingResponse();
       if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
       if (url.includes("books.google.com/books?")) {
         return new Response(
@@ -137,22 +139,17 @@ describe("API couvertures", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("image/png");
     expect(Buffer.from(response.rawPayload)).toEqual(Buffer.from(imageBytes));
-    expect(calls[1]).toContain("books.google.com/books?jscmd=viewapi");
+    expect(calls[2]).toContain("books.google.com/books?jscmd=viewapi");
   });
 
-  it("sert une couverture BnF si Open Library et Google Books n’en ont pas", async () => {
+  it("sert une couverture Open Library quand la BnF n’en a pas", async () => {
     const calls: string[] = [];
     const fetchMock: CoverFetch = async (input) => {
       const url = String(input);
       calls.push(url);
-      if (url.includes("covers.openlibrary.org")) return new Response(null, { status: 404 });
-      if (url.includes("books.google.com/books?")) {
-        return new Response("var _GBSBookInfo = {};", {
-          status: 200,
-          headers: { "content-type": "application/javascript" },
-        });
-      }
-      return imageResponse();
+      if (url.includes("openapi.bnf.fr")) return bnfMissingResponse();
+      if (url.includes("covers.openlibrary.org")) return imageResponse();
+      throw new Error("Google Books ne doit pas être interrogé");
     };
     server = createTestServer({ coverFetch: fetchMock });
     const account = await registerAccount(server);
@@ -164,8 +161,9 @@ describe("API couvertures", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("image/jpeg");
-    expect(calls).toHaveLength(3);
-    expect(calls[2]).toContain("openapi.bnf.fr/couverture/image/image/recupererImage");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain("openapi.bnf.fr/couverture/image/image/recupererImage");
+    expect(calls[1]).toContain("covers.openlibrary.org/b/isbn/9782505123347-L.jpg");
   });
 
   it("expose la provenance et la date de récupération d’une couverture", async () => {
@@ -187,7 +185,7 @@ describe("API couvertures", () => {
     });
     expect(meta.statusCode).toBe(200);
     expect(meta.json()).toEqual({
-      source: "openlibrary",
+      source: "bnf",
       fetchedAt: "2026-12-26T10:00:00.000Z",
     });
 
