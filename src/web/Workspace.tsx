@@ -63,9 +63,11 @@ import type { InstallPromptEvent } from "./pwa.js";
 import {
   activeFacetCount,
   hasActiveFacets,
+  infoFacetCounts,
   loadListPreferences,
   loadMobileView,
   loanFacetCounts,
+  matchesInfoFilter,
   matchesLoanFilter,
   matchesFacetFilters,
   ratingFacetCounts,
@@ -77,6 +79,7 @@ import {
   type BookSort,
   type BookView,
   type FacetSelection,
+  type InfoFilter,
   type LoanFilter,
   type RatingFilter,
 } from "./list-query.js";
@@ -129,6 +132,7 @@ export function Workspace({
   const [locationFilter, setLocationFilter] = useState<LocationFilter>({ kind: "all" });
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
+  const [infoFilter, setInfoFilter] = useState<InfoFilter>("all");
   const [loanFilter, setLoanFilter] = useState<LoanFilter>("all");
   const [sort, setSort] = useState<BookSort>(() => loadListPreferences().sort);
   const [view, setView] = useState<BookView>(() => loadListPreferences().view);
@@ -237,6 +241,7 @@ export function Workspace({
     setLocationFilter({ kind: "all" });
     setTagFilters(new Set());
     setRatingFilter("all");
+    setInfoFilter("all");
     setLoanFilter("all");
     setFilterDialogOpen(false);
     setLocationFilterOpen(false);
@@ -417,36 +422,50 @@ export function Workspace({
         (book) =>
           matchesLocationFilter(book, locations, locationFilter) &&
           matchesFacetFilters(book, facets) &&
+          matchesInfoFilter(book, infoFilter) &&
           matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
       ),
-    [activeLoans, facets, loanFilter, locationFilter, locations, searchedBooks],
+    [activeLoans, facets, infoFilter, loanFilter, locationFilter, locations, searchedBooks],
   );
   const facetScopeBooks = useMemo(
     () =>
       statusSearchedBooks.filter(
         (book) =>
           matchesLocationFilter(book, locations, locationFilter) &&
+          matchesInfoFilter(book, infoFilter) &&
           matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
       ),
-    [activeLoans, loanFilter, locationFilter, locations, statusSearchedBooks],
+    [activeLoans, infoFilter, loanFilter, locationFilter, locations, statusSearchedBooks],
   );
   const loanScopeBooks = useMemo(
     () =>
       statusSearchedBooks.filter(
         (book) =>
           matchesLocationFilter(book, locations, locationFilter) &&
-          matchesFacetFilters(book, facets),
+          matchesFacetFilters(book, facets) &&
+          matchesInfoFilter(book, infoFilter),
       ),
-    [facets, locationFilter, locations, statusSearchedBooks],
+    [facets, infoFilter, locationFilter, locations, statusSearchedBooks],
+  );
+  const infoScopeBooks = useMemo(
+    () =>
+      statusSearchedBooks.filter(
+        (book) =>
+          matchesLocationFilter(book, locations, locationFilter) &&
+          matchesFacetFilters(book, facets) &&
+          matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
+      ),
+    [activeLoans, facets, loanFilter, locationFilter, locations, statusSearchedBooks],
   );
   const locationScopeBooks = useMemo(
     () =>
       statusSearchedBooks.filter(
         (book) =>
           matchesFacetFilters(book, facets) &&
+          matchesInfoFilter(book, infoFilter) &&
           matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
       ),
-    [activeLoans, facets, loanFilter, statusSearchedBooks],
+    [activeLoans, facets, infoFilter, loanFilter, statusSearchedBooks],
   );
   const visibleBooks = useMemo(
     () =>
@@ -469,6 +488,7 @@ export function Workspace({
     () => ratingFacetCounts(facetScopeBooks, facets),
     [facets, facetScopeBooks],
   );
+  const infoCounts = useMemo(() => infoFacetCounts(infoScopeBooks), [infoScopeBooks]);
   const loanCounts = useMemo(
     () => loanFacetCounts(loanScopeBooks, (bookId) => activeLoans.get(bookId) ?? null),
     [activeLoans, loanScopeBooks],
@@ -490,6 +510,7 @@ export function Workspace({
               book.status !== activeFilter &&
               matchesLocationFilter(book, locations, locationFilter) &&
               matchesFacetFilters(book, facets) &&
+              matchesInfoFilter(book, infoFilter) &&
               matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
           ).length
         : 0,
@@ -497,6 +518,7 @@ export function Workspace({
       activeFilter,
       activeLoans,
       facets,
+      infoFilter,
       loanFilter,
       locationFilter,
       locations,
@@ -515,10 +537,14 @@ export function Workspace({
     return locationLabels.get(locationFilter.locationId) ?? "Emplacement introuvable";
   }, [locationFilter, locationLabels]);
 
-  const hasFacetFilters = hasActiveFacets(facets) || loanFilter !== "all";
+  const hasFacetFilters =
+    hasActiveFacets(facets) || infoFilter !== "all" || loanFilter !== "all";
   const hasActiveFilters =
     activeFilter !== "all" || hasFacetFilters || locationFilter.kind !== "all";
-  const activeFacetFilterCount = activeFacetCount(facets) + (loanFilter !== "all" ? 1 : 0);
+  const activeFacetFilterCount =
+    activeFacetCount(facets) +
+    (infoFilter !== "all" ? 1 : 0) +
+    (loanFilter !== "all" ? 1 : 0);
   const resultsText =
     !searchActive && !hasActiveFilters
       ? plural(visibleBooks.length, "livre", "livres")
@@ -534,6 +560,7 @@ export function Workspace({
       setQuery("");
       setTagFilters(new Set());
       setRatingFilter("all");
+      setInfoFilter("all");
       setLoanFilter("all");
       setLocationFilter({ kind: "all" });
       setFilterDialogOpen(false);
@@ -587,11 +614,14 @@ export function Workspace({
         setTagFilters(new Set());
         setRatingFilter("all");
       }
+      if (!matchesInfoFilter(book, infoFilter)) {
+        setInfoFilter("all");
+      }
       if (!matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter)) {
         setLoanFilter("all");
       }
     },
-    [activeLoans, facets, loanFilter],
+    [activeLoans, facets, infoFilter, loanFilter],
   );
 
   function handleTagFilterChange(tag: string, checked: boolean): void {
@@ -607,6 +637,7 @@ export function Workspace({
     setActiveFilter("all");
     setTagFilters(new Set());
     setRatingFilter("all");
+    setInfoFilter("all");
     setLoanFilter("all");
     setLocationFilter({ kind: "all" });
   }
@@ -783,6 +814,8 @@ export function Workspace({
     setActiveFilter("all");
     setTagFilters(new Set());
     setRatingFilter("all");
+    setInfoFilter("all");
+    setLoanFilter("all");
     setLocationFilter({ kind: "unlocated" });
     setQuery("");
   }
@@ -1020,11 +1053,14 @@ export function Workspace({
                 tagOptions={tagOptions}
                 tagCounts={tagCounts}
                 ratingCounts={ratingCounts}
+                infoFilter={infoFilter}
+                infoCounts={infoCounts}
                 loanFilter={loanFilter}
                 loanCounts={loanCounts}
                 canClearFilters={hasActiveFilters}
                 onTagChange={handleTagFilterChange}
                 onRatingChange={setRatingFilter}
+                onInfoChange={setInfoFilter}
                 onLoanChange={setLoanFilter}
                 onClearFilters={clearFilters}
               />
@@ -1217,9 +1253,11 @@ export function Workspace({
                         <ActiveFilters
                           facets={facets}
                           tagOrder={tagOptions}
+                          infoFilter={infoFilter}
                           loanFilter={loanFilter}
                           onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                           onRemoveRating={() => setRatingFilter("all")}
+                          onRemoveInfo={() => setInfoFilter("all")}
                           onRemoveLoan={() => setLoanFilter("all")}
                         />
                         <div className="results-bar">
@@ -1244,6 +1282,7 @@ export function Workspace({
                         facets={facets}
                         tagOrder={tagOptions}
                         locationLabel={mobileSummaryLocationLabel}
+                        infoFilter={infoFilter}
                         loanFilter={loanFilter}
                         visibleCount={visibleBooks.length}
                         canClearFilters={hasActiveFilters}
@@ -1251,6 +1290,7 @@ export function Workspace({
                         onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                         onRemoveRating={() => setRatingFilter("all")}
                         onRemoveLocation={() => setLocationFilter({ kind: "all" })}
+                        onRemoveInfo={() => setInfoFilter("all")}
                         onRemoveLoan={() => setLoanFilter("all")}
                         onClearFilters={clearFilters}
                       />
@@ -1579,12 +1619,15 @@ export function Workspace({
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
+        infoFilter={infoFilter}
+        infoCounts={infoCounts}
         loanFilter={loanFilter}
         loanCounts={loanCounts}
         visibleCount={visibleBooks.length}
         canClearFilters={hasActiveFilters}
         onTagChange={handleTagFilterChange}
         onRatingChange={setRatingFilter}
+        onInfoChange={setInfoFilter}
         onLoanChange={setLoanFilter}
         onClearFilters={clearFilters}
         onClose={() => setFilterDialogOpen(false)}
@@ -1702,6 +1745,8 @@ export function Workspace({
             tagOptions={tagOptions}
             tagCounts={tagCounts}
             ratingCounts={ratingCounts}
+            infoFilter={infoFilter}
+            infoCounts={infoCounts}
             loanFilter={loanFilter}
             loanCounts={loanCounts}
             locations={locations}
@@ -1716,6 +1761,7 @@ export function Workspace({
             canClearFilters={hasActiveFilters}
             onTagChange={handleTagFilterChange}
             onRatingChange={setRatingFilter}
+            onInfoChange={setInfoFilter}
             onLoanChange={setLoanFilter}
             onClearFilters={clearFilters}
             onClose={() => setMobileControlsOpen(false)}

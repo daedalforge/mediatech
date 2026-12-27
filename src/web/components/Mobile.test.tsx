@@ -196,6 +196,7 @@ describe("MobileListSummary", () => {
     const onRemoveTag = vi.fn();
     const onRemoveRating = vi.fn();
     const onRemoveLocation = vi.fn();
+    const onRemoveInfo = vi.fn();
     const onRemoveLoan = vi.fn();
     const onClearFilters = vi.fn();
     render(
@@ -204,6 +205,7 @@ describe("MobileListSummary", () => {
         facets={FACETS}
         tagOrder={["classique", "science-fiction"]}
         locationLabel="Maison › Salon › Étagère A"
+        infoFilter="missing"
         loanFilter="lent"
         visibleCount={1}
         canClearFilters
@@ -211,6 +213,7 @@ describe("MobileListSummary", () => {
         onRemoveTag={onRemoveTag}
         onRemoveRating={onRemoveRating}
         onRemoveLocation={onRemoveLocation}
+        onRemoveInfo={onRemoveInfo}
         onRemoveLoan={onRemoveLoan}
         onClearFilters={onClearFilters}
       />,
@@ -220,12 +223,16 @@ describe("MobileListSummary", () => {
     await user.click(screen.getByRole("button", { name: "Retirer le filtre classique" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre 4 étoiles et plus" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
+    await user.click(
+      screen.getByRole("button", { name: "Retirer le filtre Informations manquantes" }),
+    );
     await user.click(screen.getByRole("button", { name: "Retirer le filtre Prêtés" }));
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(onRemoveQuery).toHaveBeenCalledTimes(1);
     expect(onRemoveTag).toHaveBeenCalledWith("classique");
     expect(onRemoveRating).toHaveBeenCalledTimes(1);
     expect(onRemoveLocation).toHaveBeenCalledTimes(1);
+    expect(onRemoveInfo).toHaveBeenCalledTimes(1);
     expect(onRemoveLoan).toHaveBeenCalledTimes(1);
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
@@ -237,6 +244,7 @@ describe("MobileListSummary", () => {
         facets={{ tags: new Set(), rating: "all" }}
         tagOrder={[]}
         locationLabel={null}
+        infoFilter="all"
         loanFilter="all"
         visibleCount={13}
         canClearFilters={false}
@@ -244,6 +252,7 @@ describe("MobileListSummary", () => {
         onRemoveTag={() => undefined}
         onRemoveRating={() => undefined}
         onRemoveLocation={() => undefined}
+        onRemoveInfo={() => undefined}
         onRemoveLoan={() => undefined}
         onClearFilters={() => undefined}
       />,
@@ -304,6 +313,7 @@ describe("MobileControlsDialog", () => {
       onQueryChange: vi.fn(),
       onTagChange: vi.fn(),
       onRatingChange: vi.fn(),
+      onInfoChange: vi.fn(),
       onLoanChange: vi.fn(),
       onLocationChange: vi.fn(),
       onSortChange: vi.fn(),
@@ -319,6 +329,8 @@ describe("MobileControlsDialog", () => {
       tagOptions: ["classique", "science-fiction"],
       tagCounts: { classique: 1, "science-fiction": 1 },
       ratingCounts: { all: 2, "four-plus": 1, unrated: 1 },
+      infoFilter: "all" as const,
+      infoCounts: { all: 2, missing: 1 },
       loanFilter: "all" as const,
       loanCounts: { all: 2, lent: 1, borrowed: 0, overdue: 0, none: 1 },
       locations: LOCATIONS,
@@ -333,6 +345,7 @@ describe("MobileControlsDialog", () => {
       canClearFilters: true,
       onTagChange: callbacks.onTagChange,
       onRatingChange: callbacks.onRatingChange,
+      onInfoChange: callbacks.onInfoChange,
       onLoanChange: callbacks.onLoanChange,
       onClearFilters: callbacks.onClearFilters,
       onClose: callbacks.onClose,
@@ -354,6 +367,9 @@ describe("MobileControlsDialog", () => {
 
     await user.click(within(dialog).getByRole("radio", { name: /Non notés/ }));
     expect(callbacks.onRatingChange).toHaveBeenCalledWith("unrated");
+
+    await user.click(within(dialog).getByRole("radio", { name: /Informations manquantes/ }));
+    expect(callbacks.onInfoChange).toHaveBeenCalledWith("missing");
 
     await user.click(within(dialog).getByRole("radio", { name: /Prêtés/ }));
     expect(callbacks.onLoanChange).toHaveBeenCalledWith("lent");

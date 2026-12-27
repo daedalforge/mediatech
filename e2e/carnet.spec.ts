@@ -642,6 +642,46 @@ test.describe("carnet authentifié", () => {
     await expect(page.locator(".results-count")).toHaveText("3 livres");
   });
 
+  test("filtre les livres aux informations manquantes", async ({ page, request }) => {
+    const locationResponse = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
+      data: { name: "Maison" },
+    });
+    expect(locationResponse.status()).toBe(201);
+    const location = (await locationResponse.json()) as { id: string };
+
+    await seedBook(request, {
+      title: "Livre complet",
+      author: "Autrice",
+      isbn: "9782070368228",
+      tags: ["roman"],
+      description: "Un résumé.",
+      cover: "https://exemple.test/complet.jpg",
+      locationId: location.id,
+    });
+    await seedBook(request, {
+      title: "Livre incomplet",
+      author: "Auteur",
+      isbn: "9782070360420",
+      tags: ["roman"],
+      description: "Un résumé.",
+      locationId: location.id,
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Livre complet" })).toBeVisible();
+
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /Informations manquantes/ }).check();
+    await expect(page.getByRole("heading", { name: "Livre incomplet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Livre complet" })).toHaveCount(0);
+    await expect(page.getByText("1 résultat sur 2 livres")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Retirer le filtre Informations manquantes" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Retirer le filtre Informations manquantes" }).click();
+    await expect(page.getByRole("heading", { name: "Livre complet" })).toBeVisible();
+  });
+
   test("la feuille de recherche et le choix de vue fonctionnent sur mobile", async ({ page, request }) => {
     await seedBook(request, {
       title: "Dune",

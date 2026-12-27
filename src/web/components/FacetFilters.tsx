@@ -1,7 +1,9 @@
 import { useId } from "react";
 import {
+  INFO_FILTERS,
   LOAN_FILTERS,
   RATING_FILTERS,
+  type InfoFilter,
   type LoanFilter,
   type FacetSelection,
   type RatingFilter,
@@ -12,10 +14,13 @@ interface FacetFiltersProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly infoFilter: InfoFilter;
+  readonly infoCounts: Readonly<Record<InfoFilter, number>>;
   readonly loanFilter: LoanFilter;
   readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onInfoChange: (filter: InfoFilter) => void;
   readonly onLoanChange: (filter: LoanFilter) => void;
 }
 
@@ -24,14 +29,18 @@ export function FacetFilters({
   tagOptions,
   tagCounts,
   ratingCounts,
+  infoFilter,
+  infoCounts,
   loanFilter,
   loanCounts,
   onTagChange,
   onRatingChange,
+  onInfoChange,
   onLoanChange,
 }: FacetFiltersProps) {
   const uid = useId();
   const ratingName = `rating-${uid}`;
+  const infoName = `info-${uid}`;
   const loanName = `loan-${uid}`;
 
   return (
@@ -73,6 +82,29 @@ export function FacetFilters({
               />
               <span className="check-row__label">{option.label}</span>
               <span className="check-row__count">{ratingCounts[option.key]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="facet">
+        <legend className="facet__legend">
+          <span>Informations</span>
+          <span className="facet__hint">
+            Auteur, ISBN, tags, description, couverture ou emplacement
+          </span>
+        </legend>
+        <div className="facet__options">
+          {INFO_FILTERS.map((option) => (
+            <label className="check-row" key={option.key}>
+              <input
+                type="radio"
+                name={infoName}
+                checked={infoFilter === option.key}
+                onChange={() => onInfoChange(option.key)}
+              />
+              <span className="check-row__label">{option.label}</span>
+              <span className="check-row__count">{infoCounts[option.key]}</span>
             </label>
           ))}
         </div>

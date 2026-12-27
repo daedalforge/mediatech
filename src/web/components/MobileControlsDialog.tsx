@@ -5,6 +5,7 @@ import type {
   BookSort,
   BookView,
   FacetSelection,
+  InfoFilter,
   LoanFilter,
   RatingFilter,
 } from "../list-query.js";
@@ -24,6 +25,8 @@ interface MobileControlsDialogProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly infoFilter: InfoFilter;
+  readonly infoCounts: Readonly<Record<InfoFilter, number>>;
   readonly loanFilter: LoanFilter;
   readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly locations: readonly Location[];
@@ -38,6 +41,7 @@ interface MobileControlsDialogProps {
   readonly canClearFilters: boolean;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onInfoChange: (filter: InfoFilter) => void;
   readonly onLoanChange: (filter: LoanFilter) => void;
   readonly onClearFilters: () => void;
   readonly onClose: () => void;
@@ -52,6 +56,8 @@ export function MobileControlsDialog({
   tagOptions,
   tagCounts,
   ratingCounts,
+  infoFilter,
+  infoCounts,
   loanFilter,
   loanCounts,
   locations,
@@ -66,6 +72,7 @@ export function MobileControlsDialog({
   canClearFilters,
   onTagChange,
   onRatingChange,
+  onInfoChange,
   onLoanChange,
   onClearFilters,
   onClose,
@@ -101,10 +108,13 @@ export function MobileControlsDialog({
           tagOptions={tagOptions}
           tagCounts={tagCounts}
           ratingCounts={ratingCounts}
+          infoFilter={infoFilter}
+          infoCounts={infoCounts}
           loanFilter={loanFilter}
           loanCounts={loanCounts}
           onTagChange={onTagChange}
           onRatingChange={onRatingChange}
+          onInfoChange={onInfoChange}
           onLoanChange={onLoanChange}
         />
       </div>
