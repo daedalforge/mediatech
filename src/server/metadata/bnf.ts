@@ -20,6 +20,7 @@ const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
 const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_BASE_URL = "https://catalogue.bnf.fr";
 const SEARCH_LIMIT = 5;
+const RELATED_SEARCH_LIMIT = 50;
 
 const PERSON_TAGS = new Set(["700", "701", "702"]);
 const SUBJECT_TAGS = new Set(["608", "606"]);
@@ -45,6 +46,17 @@ interface BnfSubfield {
 interface BnfField {
   readonly tag: string;
   readonly subfields: readonly BnfSubfield[];
+}
+
+interface ParsedBnfRecord {
+  readonly metadata: BookMetadata;
+  readonly mainTitle: string;
+  readonly subtitle: string;
+  readonly volume: string | null;
+  readonly series: string | null;
+  readonly seriesVolume: string | null;
+  readonly language: string | null;
+  readonly authorSurname: string | null;
 }
 
 function asObject(value: unknown): XmlObject | null {
@@ -103,11 +115,81 @@ function fold(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function hasText(value: string | null): boolean {
+  return (value?.trim() ?? "") !== "";
+}
+
 /** L'ISBN fourni puis son équivalent 10/13 : certaines notices anciennes ne sont indexées que sous une forme. */
 function isbnVariants(isbn: string): readonly string[] {
   const alternate =
     isbn.length === 13 ? isbn10FromIsbn13(isbn) : isbn13FromIsbn10(isbn);
   return alternate === null || alternate === isbn ? [isbn] : [isbn, alternate];
+}
+
+function normalizedKey(value: string): string {
+  return fold(value).replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function volumeKey(value: string | null): string {
+  if (value === null) return "";
+  const digits = /[0-9]+/.exec(value);
+  if (digits) return String(Number.parseInt(digits[0], 10));
+  return normalizedKey(value);
+}
+
+function sanitizeQueryTerm(value: string): string | null {
+  const cleaned = value
+    .replace(/["\\\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+  return cleaned === "" ? null : cleaned;
+}
+
+function titleQuery(
+  title: string,
+  volume: string | null,
+  authorSurname: string | null,
+): string | null {
+  const titleTerm = sanitizeQueryTerm(title);
+  if (titleTerm === null) return null;
+  const parts = [`bib.title all "${titleTerm}"`];
+  if (volume !== null) {
+    const volumeTerm = sanitizeQueryTerm(volume);
+    if (volumeTerm !== null) parts.push(`bib.title all "${volumeTerm}"`);
+  }
+  if (authorSurname !== null) {
+    const authorTerm = sanitizeQueryTerm(authorSurname);
+    if (authorTerm !== null) parts.push(`bib.author all "${authorTerm}"`);
+  }
+  return parts.join(" and ");
+}
+
+/** Requête pour retrouver une autre édition du même ouvrage quand la notice n'a pas de résumé. */
+function relatedQuery(record: ParsedBnfRecord): string | null {
+  if (record.series === null || record.seriesVolume === null) return null;
+  return titleQuery(record.series, record.seriesVolume, record.authorSurname);
+}
+
+function isRelatedEdition(original: ParsedBnfRecord, candidate: ParsedBnfRecord): boolean {
+  if (!hasText(candidate.metadata.description)) return false;
+  if (original.series === null || original.seriesVolume === null) return false;
+  if (normalizedKey(candidate.mainTitle) !== normalizedKey(original.mainTitle)) return false;
+  if (normalizedKey(candidate.subtitle) !== normalizedKey(original.subtitle)) return false;
+  if (
+    original.language !== null &&
+    candidate.language !== null &&
+    original.language !== candidate.language
+  ) {
+    return false;
+  }
+  if (original.authorSurname !== null) {
+    if (candidate.authorSurname === null) return false;
+    if (normalizedKey(candidate.authorSurname) !== normalizedKey(original.authorSurname)) return false;
+  }
+  if (candidate.series === null) return false;
+  if (normalizedKey(candidate.series) !== normalizedKey(original.series)) return false;
+  return volumeKey(candidate.seriesVolume) === volumeKey(original.seriesVolume);
 }
 
 /** Déduit un tag de type de livre à partir des genres et sujets BnF. */
@@ -120,7 +202,7 @@ export function inferTypeTagFromSubjects(subjects: readonly string[]): string | 
   return null;
 }
 
-function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata | null {
+function parseMarcRecord(marc: XmlObject, requestedIsbn: string): ParsedBnfRecord | null {
   const fields = asArray(marc.datafield)
     .map(parseField)
     .filter((field): field is BnfField => field !== null);
@@ -141,11 +223,21 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
     .filter((field) => PERSON_TAGS.has(field.tag))
     .flatMap((field) => {
       const name = personName(field);
-      return name ? [{ name, role: fieldValue(field, "4") ?? "" }] : [];
+      if (!name) return [];
+      return [
+        {
+          name,
+          family: fieldValue(field, "a") ?? "",
+          role: fieldValue(field, "4") ?? "",
+        },
+      ];
     });
   const eligiblePeople = people.filter((person) => person.role === "" || INCLUDED_ROLES.has(person.role));
-  const authorNames = Array.from(new Set((eligiblePeople.length > 0 ? eligiblePeople : people).map((person) => person.name)));
+  const selectedPeople = eligiblePeople.length > 0 ? eligiblePeople : people;
+  const authorNames = Array.from(new Set(selectedPeople.map((person) => person.name)));
   const author = cleanOptionalText(authorNames.join(", "), 80) ?? "";
+  const authorSurname =
+    selectedPeople.find((person) => person.family.trim() !== "")?.family ?? null;
 
   const summary = cleanOptionalText(fieldValue(fields.find((field) => field.tag === "330"), "a"), 700);
   const subjects = fields
@@ -154,6 +246,14 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
   const typeTag = inferTypeTagFromSubjects(subjects);
   const collection = collectionTitle(fields);
   const series = seriesTitle(fields);
+  const seriesVolume = cleanOptionalText(
+    fieldValue(fields.find((field) => field.tag === "461"), "v"),
+    20,
+  );
+  const language = cleanOptionalText(
+    fieldValue(fields.find((field) => field.tag === "101"), "a"),
+    10,
+  );
   const tags = metadataTags({
     type: typeTag,
     series: series === null ? [] : [series],
@@ -163,16 +263,25 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): BookMetadata |
   const title = composeSeriesTitle(series === null ? [] : [series], baseTitle) ?? baseTitle;
 
   return {
-    title,
-    author,
-    isbn: requestedIsbn,
-    description: summary,
-    tags,
-    cover: null,
+    metadata: {
+      title,
+      author,
+      isbn: requestedIsbn,
+      description: summary,
+      tags,
+      cover: null,
+    },
+    mainTitle,
+    subtitle: subtitle ?? "",
+    volume,
+    series,
+    seriesVolume,
+    language,
+    authorSurname,
   };
 }
 
-function parseResponse(xml: string, requestedIsbn: string): BookMetadata[] {
+function parseResponse(xml: string, requestedIsbn: string): ParsedBnfRecord[] {
   let valid: boolean | object;
   try {
     valid = XMLValidator.validate(xml);
@@ -221,6 +330,51 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
   const cache = new Map<string, { expiresAt: number; results: BookMetadata[] }>();
 
+  async function fetchRecords(
+    queryValue: string,
+    maximumRecords: number,
+    requestedIsbn: string,
+  ): Promise<ParsedBnfRecord[]> {
+    const url = new URL("/api/SRU", baseUrl);
+    url.searchParams.set("version", "1.2");
+    url.searchParams.set("operation", "searchRetrieve");
+    url.searchParams.set("query", queryValue);
+    url.searchParams.set("recordSchema", "unimarcXchange");
+    url.searchParams.set("maximumRecords", String(maximumRecords));
+
+    const response = await fetchImpl(url, {
+      headers: { Accept: "application/xml", "User-Agent": userAgent },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw new Error(`La BnF a répondu ${response.status}.`);
+    return parseResponse(await response.text(), requestedIsbn);
+  }
+
+  async function findRelatedDescription(record: ParsedBnfRecord): Promise<string | null> {
+    const queryValue = relatedQuery(record);
+    if (queryValue === null) return null;
+    try {
+      const candidates = await fetchRecords(
+        queryValue,
+        RELATED_SEARCH_LIMIT,
+        record.metadata.isbn ?? "",
+      );
+      for (const candidate of candidates) {
+        if (!isRelatedEdition(record, candidate)) continue;
+        if (hasText(candidate.metadata.description)) return candidate.metadata.description;
+      }
+    } catch {
+      // Le résumé d'une autre édition est un complément : son échec ne bloque pas la notice.
+    }
+    return null;
+  }
+
+  async function withDescription(record: ParsedBnfRecord): Promise<BookMetadata> {
+    if (hasText(record.metadata.description)) return record.metadata;
+    const description = await findRelatedDescription(record);
+    return description === null ? record.metadata : { ...record.metadata, description };
+  }
+
   async function search(query: string): Promise<BookMetadata[]> {
     const isbn = normalizedIsbnQuery(query.trim());
     if (!isbn) return [];
@@ -228,20 +382,9 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
     if (cached && cached.expiresAt > now()) return cached.results;
 
     for (const variant of isbnVariants(isbn)) {
-      const url = new URL("/api/SRU", baseUrl);
-      url.searchParams.set("version", "1.2");
-      url.searchParams.set("operation", "searchRetrieve");
-      url.searchParams.set("query", `bib.isbn all \"${variant}\"`);
-      url.searchParams.set("recordSchema", "unimarcXchange");
-      url.searchParams.set("maximumRecords", String(SEARCH_LIMIT));
-
-      const response = await fetchImpl(url, {
-        headers: { Accept: "application/xml", "User-Agent": userAgent },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) throw new Error(`La BnF a répondu ${response.status}.`);
-      const results = parseResponse(await response.text(), isbn);
-      if (results.length > 0) {
+      const records = await fetchRecords(`bib.isbn all "${variant}"`, SEARCH_LIMIT, isbn);
+      if (records.length > 0) {
+        const results = await Promise.all(records.map((record) => withDescription(record)));
         cache.set(isbn, { expiresAt: now() + cacheTtlMs, results });
         return results;
       }

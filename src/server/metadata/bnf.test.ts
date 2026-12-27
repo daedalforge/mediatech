@@ -27,6 +27,50 @@ function oneSruRecord(marcFields: string, mainTitle = "Titre"): string {
   </srw:searchRetrieveResponse>`;
 }
 
+interface TestRecord {
+  readonly mainTitle: string;
+  readonly volume?: string;
+  readonly subtitle?: string;
+  readonly series?: string;
+  readonly seriesVolume?: string;
+  readonly language?: string;
+  readonly authorSurname?: string;
+  readonly description?: string;
+  readonly isbn?: string;
+}
+
+function testRecord(options: TestRecord): string {
+  const titleSubfields = [
+    options.subtitle ? `<mxc:subfield code="e">${options.subtitle}</mxc:subfield>` : "",
+    options.volume ? `<mxc:subfield code="h">${options.volume}</mxc:subfield>` : "",
+  ].join("");
+  const fields = [
+    options.isbn
+      ? `<mxc:datafield tag="010" ind1=" " ind2=" "><mxc:subfield code="a">${options.isbn}</mxc:subfield></mxc:datafield>`
+      : "",
+    options.language
+      ? `<mxc:datafield tag="101" ind1=" " ind2=" "><mxc:subfield code="a">${options.language}</mxc:subfield></mxc:datafield>`
+      : "",
+    options.description
+      ? `<mxc:datafield tag="330" ind1=" " ind2=" "><mxc:subfield code="a">${options.description}</mxc:subfield></mxc:datafield>`
+      : "",
+    options.series
+      ? `<mxc:datafield tag="461" ind1=" " ind2=" "><mxc:subfield code="t">${options.series}</mxc:subfield>${options.seriesVolume ? `<mxc:subfield code="v">${options.seriesVolume}</mxc:subfield>` : ""}</mxc:datafield>`
+      : "",
+    options.authorSurname
+      ? `<mxc:datafield tag="700" ind1=" " ind2=" "><mxc:subfield code="a">${options.authorSurname}</mxc:subfield><mxc:subfield code="b">Masashi</mxc:subfield><mxc:subfield code="4">070</mxc:subfield></mxc:datafield>`
+      : "",
+  ].join("");
+  return `<mxc:record format="UNIMARC"><mxc:datafield tag="200" ind1="1" ind2=" "><mxc:subfield code="a">${options.mainTitle}</mxc:subfield>${titleSubfields}</mxc:datafield>${fields}</mxc:record>`;
+}
+
+function sruResponse(records: readonly string[]): string {
+  return `<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/" xmlns:mxc="info:lc/xmlns/marcxchange-v2">
+    <srw:numberOfRecords>${records.length}</srw:numberOfRecords>
+    <srw:records>${records.map((record) => `<srw:record><srw:recordData>${record}</srw:recordData></srw:record>`).join("")}</srw:records>
+  </srw:searchRetrieveResponse>`;
+}
+
 describe("createBnFMetadataProvider", () => {
   it("mappe une notice UNIMARC et interroge le SRU par ISBN", async () => {
     const requests: Array<{ url: URL; init: RequestInit | undefined }> = [];
@@ -115,6 +159,132 @@ describe("createBnFMetadataProvider", () => {
 
     await expect(provider.search("9791032305966")).resolves.toEqual([]);
     expect(queries).toEqual(['bib.isbn all "9791032305966"']);
+  });
+
+  it("complète le résumé manquant avec une autre édition du même tome", async () => {
+    const oldEdition = testRecord({
+      mainTitle: "Naruto",
+      volume: "1",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Kishimoto",
+      isbn: "2-87129-414-3",
+    });
+    const recentEdition = testRecord({
+      mainTitle: "Naruto",
+      volume: "01",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Kishimoto",
+      description: "Résumé de l'édition récente.",
+      isbn: "978-2-505-11474-1",
+    });
+    const queries: string[] = [];
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        queries.push(query);
+        return xmlResponse(
+          sruResponse(query === 'bib.isbn all "2871294143"' ? [oldEdition] : [recentEdition]),
+        );
+      },
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("2871294143");
+
+    expect(queries).toEqual([
+      'bib.isbn all "2871294143"',
+      'bib.title all "Naruto" and bib.title all "1" and bib.author all "Kishimoto"',
+    ]);
+    expect(result?.title).toBe("Naruto. 1");
+    expect(result?.description).toBe("Résumé de l'édition récente.");
+  });
+
+  it("ignore les éditions qui n'ont pas le même titre, sous-titre ou auteur", async () => {
+    const oldEdition = testRecord({
+      mainTitle: "Naruto",
+      volume: "1",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Kishimoto",
+      isbn: "2-87129-414-3",
+    });
+    const omnibus = testRecord({
+      mainTitle: "Naruto",
+      subtitle: "grand livre d'Uzumaki",
+      volume: "01",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Kishimoto",
+      description: "Rassemble les trois premiers volumes de la série.",
+    });
+    const otherAuthor = testRecord({
+      mainTitle: "Naruto",
+      volume: "01",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Autre",
+      description: "Un autre auteur.",
+    });
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        return xmlResponse(
+          sruResponse(query === 'bib.isbn all "2871294143"' ? [oldEdition] : [omnibus, otherAuthor]),
+        );
+      },
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("2871294143");
+
+    expect(result?.description).toBeNull();
+  });
+
+  it("conserve la notice sans résumé si la recherche d'une autre édition échoue", async () => {
+    const oldEdition = testRecord({
+      mainTitle: "Naruto",
+      volume: "1",
+      series: "Naruto",
+      seriesVolume: "1",
+      language: "fre",
+      authorSurname: "Kishimoto",
+      isbn: "2-87129-414-3",
+    });
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        if (query.startsWith("bib.isbn")) return xmlResponse(sruResponse([oldEdition]));
+        return xmlResponse("down", 503);
+      },
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("2871294143");
+
+    expect(result?.description).toBeNull();
+  });
+
+  it("ne cherche pas d'autre édition sans série et volume", async () => {
+    const queries: string[] = [];
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        queries.push(new URL(String(input)).searchParams.get("query") ?? "");
+        return xmlResponse(oneSruRecord("", "1984"));
+      },
+      now: () => 0,
+    });
+
+    const [result] = await provider.search("9782070368228");
+
+    expect(result?.description).toBeNull();
+    expect(queries).toEqual(['bib.isbn all "9782070368228"']);
   });
 
   it("choisit les auteurs et illustrateurs, avec repli si aucun rôle reconnu", async () => {
