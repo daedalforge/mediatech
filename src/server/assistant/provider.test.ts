@@ -319,4 +319,73 @@ describe("fournisseur IA compatible OpenAI", () => {
     const body = calls[0]?.body as { messages: Array<{ content: string }> };
     expect(body.messages[1]?.content).toContain('"resume":null');
   });
+
+  it("propose jusqu'à trois titres candidats à partir d'un indice", async () => {
+    const { calls, fetchMock } = mockFetch(() =>
+      responseJson({
+        choices: [
+          {
+            message: {
+              content: generatedContent({
+                queries: ["Dragon Ball", "Dragon Ball", "Naruto", "One Piece"],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    const generator = createOpenAiCompatibleAssistantGenerator({
+      apiKey: "cle-secrete",
+      model: "modele",
+      baseUrl: "https://oai.exemple.test/v1",
+      fetch: fetchMock,
+    });
+    const question = "Tu connais un shonen avec un personnage qui s’appelle Bulma ?";
+
+    const queries = await generator.proposeExternalQueries?.(question);
+
+    expect(queries).toEqual(["Dragon Ball", "Naruto", "One Piece"]);
+    const call = calls[0];
+    if (!call) throw new Error("Appel de planification absent.");
+    expect(call.url).toBe("https://oai.exemple.test/v1/chat/completions");
+    expect(call.headers.get("authorization")).toBe("Bearer cle-secrete");
+    const body = call.body as {
+      model: string;
+      messages: Array<{ role: string; content: string }>;
+      temperature: number;
+      response_format: { type: string };
+    };
+    expect(body.model).toBe("modele");
+    expect(body.temperature).toBe(0.1);
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.messages[0]?.role).toBe("system");
+    expect(body.messages[0]?.content).toContain("jusqu'à trois titres");
+    expect(body.messages[0]?.content).toContain("vérifiés");
+    expect(body.messages[1]?.content).toContain(question);
+    expect(JSON.stringify(body)).not.toContain("cle-secrete");
+  });
+
+  it("accepte une liste vide et refuse une proposition illisible", async () => {
+    const empty = createOpenAiCompatibleAssistantGenerator({
+      apiKey: "cle",
+      model: "modele",
+      fetch: mockFetch(() =>
+        responseJson({
+          choices: [{ message: { content: generatedContent({ queries: [] }) } }],
+        }),
+      ).fetchMock,
+    });
+    await expect(empty.proposeExternalQueries?.("Question")).resolves.toEqual([]);
+
+    const invalid = createOpenAiCompatibleAssistantGenerator({
+      apiKey: "cle",
+      model: "modele",
+      fetch: mockFetch(() =>
+        responseJson({
+          choices: [{ message: { content: generatedContent({ queries: "Dragon Ball" }) } }],
+        }),
+      ).fetchMock,
+    });
+    await expect(invalid.proposeExternalQueries?.("Question")).rejects.toThrow(/Proposition/);
+  });
 });

@@ -184,6 +184,14 @@ describe("parseAssistantIntent", () => {
       "revolution francaise",
     );
     expect(intentFor("ISBN 978-2-07-036822-8").externalQuery).toBe("9782070368228");
+    expect(
+      intentFor("Tu connais un shonen avec un personnage qui s’appelle Bulma ?").externalQuery,
+    ).toBe("shonen bulma");
+    expect(
+      intentFor("Tu connais un shonen avec un personnage qui s’appelle Bulma ?")
+        .wantsClueAnalysis,
+    ).toBe(true);
+    expect(intentFor("Tu connais Les Fourmis ?").wantsClueAnalysis).toBe(false);
   });
 
   it("n’invente pas le prénom d’un auteur absent du carnet et ne remplace pas une recherche mêlée", () => {

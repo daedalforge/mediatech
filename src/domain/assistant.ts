@@ -71,6 +71,8 @@ export interface AssistantIntent {
   readonly lengthPreference: AssistantLengthPreference | null;
   readonly wantsExternal: boolean;
   readonly externalQuery: string;
+  /** Vrai quand la question décrit un personnage, une intrigue ou un univers. */
+  readonly wantsClueAnalysis: boolean;
 }
 
 export interface AssistantSuggestion {
@@ -165,6 +167,8 @@ const RECOMMENDATION_PATTERN =
   /\b(conseil|conseils|conseille|conseilles|conseiller|recommande|recommandes|recommander|recommandation|recommandations|piste|pistes|idee|idees|propose|proposes|proposer|suggestion|suggestions|que lire|quoi lire|quel livre lire|quels livres lire|que je peux lire|que je pourrais lire|quelle lecture|je veux lire|ensuite)\b/;
 const SIMILARITY_PATTERN =
   /\b(apres|comme|similaire|similaires|ressemble|ressemblant|style|dans l esprit|proche|proches)\b/;
+const CLUE_ANALYSIS_PATTERN =
+  /\b(personnage|personnages|heros|heroine|intrigue|intrigues|appelle|appellent|appeler|nomme|nommee|nommes|nommees|scenario|synopsis|histoire|raconte|raconter|resume|resumer|sujet|univers)\b/;
 const EXTERNAL_REQUEST_PATTERN =
   /\b(hors (?:de )?(?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|en dehors de (?:ma |mes |mon |nos |notre |votre |vos )?bibliotheques?|(?:pas|absent) (?:dans|de) (?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|pas dans (?:mon |mes |le |la )?carnet|je n ai pas(?! (?:encore )?l(?:u|us|ue|lues)\b)|je ne possede pas|recherche (?:hors bibliotheque|externe)|catalogues? externes?)\b/;
 const EXTERNAL_QUERY_KEEP = new Set(
@@ -185,6 +189,9 @@ const EXTERNAL_QUERY_EXTRA_STOPWORDS = new Set(
   quand comment pourquoi combien recherche recherches rechercher recherche
   possede possedes posseder possedons possedez souhaite souhaites souhaiter
   externe externes catalogue catalogues carnet parle parles parler lu lus
+  personnage personnages heros heroine intrigue intrigues
+  appelle appellent appeler appele appeles appelee appelees
+  nomme nommee nommes nommees
   `
     .split(/\s+/)
     .filter(Boolean),
@@ -351,6 +358,7 @@ export function parseAssistantIntent(
     lengthPreference,
     wantsExternal: EXTERNAL_REQUEST_PATTERN.test(normalizedQuestion),
     externalQuery,
+    wantsClueAnalysis: CLUE_ANALYSIS_PATTERN.test(normalizedQuestion),
   };
 }
 
