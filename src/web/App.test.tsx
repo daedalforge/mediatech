@@ -1110,6 +1110,32 @@ describe("App — carnet", () => {
     );
   });
 
+  it("signale un livre déjà présent dans la bibliothèque pendant l'ajout", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([PESTE, DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "La Peste" });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+
+    await user.type(within(dialog).getByLabelText("Titre"), "la peste");
+    expect(
+      await within(dialog).findByText(
+        "Un livre avec le même titre existe déjà dans la bibliothèque.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("même titre")).toBeInTheDocument();
+    const notice = within(dialog).getByText("même titre").closest(".duplicate-notice");
+    expect(notice).toHaveTextContent("La Peste");
+
+    await user.clear(within(dialog).getByLabelText("Titre"));
+    await user.type(within(dialog).getByLabelText("ISBN"), "9782070360420");
+    expect(
+      await within(dialog).findByText("Ce livre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("même ISBN")).toBeInTheDocument();
+  });
+
   it("ajoute un livre par recherche de métadonnées", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE], { searchResults: [METADATA_1984] });

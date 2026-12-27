@@ -1,3 +1,4 @@
+import { isbn13FromIsbn10, normalizeIsbn } from "./isbn.js";
 import { READING_STATUSES } from "./types.js";
 import type { Book, BookPatch, NewBook, Rating, ReadingStatus } from "./types.js";
 
@@ -16,6 +17,57 @@ function foldText(value: string): string {
     .replace(/œ/gi, "oe")
     .replace(/æ/gi, "ae")
     .toLowerCase();
+}
+
+/** Nettoie un titre pour comparer les doublons : accents, casse, ponctuation et espaces ignorés. */
+export function normalizeBookTitle(value: string): string {
+  return foldText(value)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** Ramène un ISBN valide à sa forme ISBN-13 pour comparer ISBN-10 et ISBN-13. */
+export function canonicalIsbn(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const normalized = normalizeIsbn(value);
+  if (normalized === null) return null;
+  return normalized.length === 10 ? isbn13FromIsbn10(normalized) : normalized;
+}
+
+/** Champs du livre en cours de saisie utilisés pour repérer un doublon. */
+export interface DuplicateLookup {
+  readonly title: string;
+  readonly isbn?: string | null | undefined;
+}
+
+/** Raison de la correspondance entre le livre en cours de saisie et un livre existant. */
+export type DuplicateMatchKind = "isbn" | "title";
+
+/** Livre déjà présent qui correspond au livre en cours de saisie. */
+export interface DuplicateMatch {
+  readonly book: Book;
+  readonly kind: DuplicateMatchKind;
+}
+
+/**
+ * Repère les livres d'une bibliothèque qui correspondent déjà au livre en cours de saisie :
+ * même ISBN valide (ISBN-10 et ISBN-13 équivalents) ou même titre normalisé.
+ */
+export function findDuplicateBooks(
+  candidate: DuplicateLookup,
+  books: readonly Book[],
+): DuplicateMatch[] {
+  const candidateIsbn = canonicalIsbn(candidate.isbn);
+  const candidateTitle = normalizeBookTitle(candidate.title);
+  const matches: DuplicateMatch[] = [];
+  for (const book of books) {
+    if (candidateIsbn !== null && canonicalIsbn(book.isbn) === candidateIsbn) {
+      matches.push({ book, kind: "isbn" });
+    } else if (candidateTitle !== "" && normalizeBookTitle(book.title) === candidateTitle) {
+      matches.push({ book, kind: "title" });
+    }
+  }
+  return matches;
 }
 
 function searchableText(book: Book, locationPath = "", loanText = ""): string {

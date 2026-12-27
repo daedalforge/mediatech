@@ -203,6 +203,7 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 - Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma. Une couverture locale passe par `/api/covers/isbn/<isbn>` ou `/api/covers/uploads/<id>` ; les couvertures déjà enregistrées sous forme d'URL externe restent affichables.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
+- La détection d'un livre déjà présent à l'ajout (même ISBN valide ou même titre normalisé) est calculée côté client à partir des livres de la bibliothèque active : l'API n'ajoute ni route ni paramètre.
 - Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
 - L'emplacement est une information partagée : la création, la modification et la suppression d'un emplacement, comme le déplacement d'un livre, sont accessibles à tous les membres.
 

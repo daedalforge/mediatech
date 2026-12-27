@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalIsbn,
   changeReadingStatus,
   createBook,
+  findDuplicateBooks,
   isRating,
   isReadingStatus,
   matchesSearch,
+  normalizeBookTitle,
   normalizeTag,
   normalizeTags,
   readingSummary,
@@ -47,6 +50,100 @@ describe("normalizeTag / normalizeTags", () => {
 
   it("retire les vides, déduplique et conserve l'ordre", () => {
     expect(normalizeTags([" Science-fiction ", "science-fiction", "Coup de cœur", "", "coup de cœur"])).toEqual(["science-fiction", "coup de cœur"]);
+  });
+});
+
+describe("normalizeBookTitle", () => {
+  it("ignore la casse, les accents, la ponctuation et les espaces", () => {
+    expect(normalizeBookTitle("  L’Étranger — Tome 1 ")).toBe("l etranger tome 1");
+    expect(normalizeBookTitle("Cœur d'Afrique")).toBe("coeur d afrique");
+    expect(normalizeBookTitle("   ")).toBe("");
+  });
+});
+
+describe("canonicalIsbn", () => {
+  it("ramène un ISBN valide en ISBN-13, y compris depuis l'ISBN-10", () => {
+    expect(canonicalIsbn("2-07-036822-X")).toBe("9782070368228");
+    expect(canonicalIsbn("978-2-07-036822-8")).toBe("9782070368228");
+  });
+
+  it("ignore les ISBN absents ou invalides", () => {
+    expect(canonicalIsbn(null)).toBeNull();
+    expect(canonicalIsbn(undefined)).toBeNull();
+    expect(canonicalIsbn("pas un isbn")).toBeNull();
+    expect(canonicalIsbn("9782070368229")).toBeNull();
+  });
+});
+
+describe("findDuplicateBooks", () => {
+  const peste = makeBook({
+    id: "b1",
+    title: "La Peste",
+    author: "Albert Camus",
+    isbn: "207036822X",
+  });
+  const dune = makeBook({
+    id: "b2",
+    title: "Dune",
+    author: "Frank Herbert",
+    isbn: "9782266307307",
+  });
+  const books = [peste, dune];
+
+  it("reconnaît le même ISBN en ISBN-10 comme en ISBN-13", () => {
+    expect(findDuplicateBooks({ title: "", isbn: "978-2-07-036822-8" }, books)).toEqual([
+      { book: peste, kind: "isbn" },
+    ]);
+    expect(findDuplicateBooks({ title: "", isbn: "2-07-036822-x" }, books)).toEqual([
+      { book: peste, kind: "isbn" },
+    ]);
+  });
+
+  it("reconnaît le même titre normalisé, même sans ISBN", () => {
+    expect(findDuplicateBooks({ title: "  LA PESTE ", isbn: null }, books)).toEqual([
+      { book: peste, kind: "title" },
+    ]);
+    const etranger = makeBook({ id: "b3", title: "L'Étranger" });
+    expect(findDuplicateBooks({ title: "l’etranger", isbn: "" }, [etranger])).toEqual([
+      { book: etranger, kind: "title" },
+    ]);
+  });
+
+  it("signale le même titre malgré un ISBN différent", () => {
+    expect(findDuplicateBooks({ title: "La Peste", isbn: "9782070360420" }, books)).toEqual([
+      { book: peste, kind: "title" },
+    ]);
+  });
+
+  it("privilégie l'ISBN quand le titre et l'ISBN correspondent", () => {
+    expect(
+      findDuplicateBooks({ title: "La Peste", isbn: "9782070368228" }, books),
+    ).toEqual([{ book: peste, kind: "isbn" }]);
+  });
+
+  it("signale tous les livres correspondants dans l'ordre de la bibliothèque", () => {
+    const autrePeste = makeBook({ id: "b4", title: "La Peste", author: "Autre auteur" });
+    expect(
+      findDuplicateBooks({ title: "La Peste", isbn: "9782070368228" }, [autrePeste, dune, peste]),
+    ).toEqual([
+      { book: autrePeste, kind: "title" },
+      { book: peste, kind: "isbn" },
+    ]);
+  });
+
+  it("ignore les ISBN invalides, les titres vides et les livres différents", () => {
+    const memeIsbnInvalide = makeBook({ id: "b5", title: "Autre titre", isbn: "123" });
+    expect(
+      findDuplicateBooks({ title: "Titre différent", isbn: "123" }, [memeIsbnInvalide, peste]),
+    ).toEqual([]);
+    expect(findDuplicateBooks({ title: "   ", isbn: null }, books)).toEqual([]);
+    expect(
+      findDuplicateBooks({ title: "Dune Messiah", isbn: "9782070360420" }, books),
+    ).toEqual([]);
+  });
+
+  it("retourne une liste vide sans livre dans la bibliothèque", () => {
+    expect(findDuplicateBooks({ title: "Dune", isbn: "9782266307307" }, [])).toEqual([]);
   });
 });
 

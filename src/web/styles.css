@@ -277,6 +277,15 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .field__actions .btn{white-space:normal;text-align:center;line-height:1.3}
 .field__message{margin-top:8px;font-size:12.5px;line-height:1.45;color:var(--st-read-fg);overflow-wrap:anywhere}
 .field__message.is-error{color:var(--danger)}
+.duplicate-notice{display:flex;gap:10px;margin-bottom:16px;padding:12px 14px;border:1px solid #D8C39A;border-left:3px solid var(--st-reading-fg);border-radius:4px;background:var(--st-reading-bg);color:#5F3F0B;font-size:13px;line-height:1.5}
+.duplicate-notice>.icon{margin-top:2px;font-size:15px;color:var(--st-reading-fg)}
+.duplicate-notice__body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.duplicate-notice__title{font-weight:600}
+.duplicate-notice__list{display:flex;flex-direction:column;gap:2px}
+.duplicate-notice__list li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;overflow-wrap:anywhere}
+.duplicate-notice__kind{flex:none;font-size:12px;color:var(--ink-2)}
+.duplicate-notice__more{font-weight:600}
+.duplicate-notice__hint{font-size:12px;color:var(--ink-2)}
 .form-recovery .btn{white-space:normal;text-align:center;line-height:1.3}
 .error-summary{margin-bottom:16px;padding:12px 14px;border:1px solid var(--danger);border-left-width:3px;border-radius:4px;background:var(--danger-light);color:var(--danger);font-size:13.5px;line-height:1.5}
 .error-summary__title{font-weight:600}
