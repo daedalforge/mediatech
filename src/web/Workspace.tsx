@@ -30,6 +30,7 @@ import type {
 } from "../shared/api.js";
 import { libraryApi, type LibraryApi } from "./api.js";
 import { ActiveFilters } from "./components/ActiveFilters.js";
+import { AssistantPanel } from "./components/AssistantPanel.js";
 import { BookCard } from "./components/BookCard.js";
 import { BookFormDialog } from "./components/BookFormDialog.js";
 import { BookTable } from "./components/BookTable.js";
@@ -128,6 +129,7 @@ export function Workspace({
   const [librariesState, setLibrariesState] = useState<LoadState>("loading");
   const [librariesError, setLibrariesError] = useState("");
   const [activeLibraryId, setActiveLibraryId] = useState<string | null>(null);
+  const [loadedLibraryId, setLoadedLibraryId] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [loans, setLoans] = useState<LoanView[]>([]);
@@ -159,6 +161,11 @@ export function Workspace({
   );
   const [query, setQuery] = useState("");
   const [panelBookId, setPanelBookId] = useState<string | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [pendingAssistantBook, setPendingAssistantBook] = useState<{
+    readonly libraryId: string;
+    readonly bookId: string;
+  } | null>(null);
   const [formState, setFormState] = useState<BookFormState | null>(null);
   const [deleteBookId, setDeleteBookId] = useState<string | null>(null);
   const [libraryForm, setLibraryForm] = useState<LibraryFormState | null>(null);
@@ -171,6 +178,7 @@ export function Workspace({
   const booksRequest = useRef(0);
   const memberRequest = useRef(0);
   const panelTriggerRef = useRef<HTMLElement | null>(null);
+  const assistantTriggerRef = useRef<HTMLElement | null>(null);
 
   const notify = useCallback((message: string, error = false): void => {
     setToast({ id: Date.now(), message, error });
@@ -226,6 +234,7 @@ export function Workspace({
         setLocations(loadedLocations);
         setLoans([...loadedLoans.loans]);
         setLoansToday(loadedLoans.today);
+        setLoadedLibraryId(libraryId);
         setLoadState("ready");
       } catch (error) {
         if (request !== booksRequest.current) return;
@@ -243,6 +252,7 @@ export function Workspace({
     setLocations([]);
     setLoans([]);
     setLoansToday("");
+    setLoadedLibraryId(null);
     setActiveFilter("all");
     setLocationFilter({ kind: "all" });
     setTagFilters(new Set());
@@ -262,12 +272,28 @@ export function Workspace({
     setDeletingLoan(null);
     setQuery("");
     setPanelBookId(null);
+    setPendingAssistantBook((current) =>
+      current !== null && current.libraryId === activeLibraryId ? current : null,
+    );
     setFormState(null);
     setDeleteBookId(null);
     setLoadError("");
     if (activeLibraryId) void loadBooks(activeLibraryId);
     else setLoadState("idle");
   }, [activeLibraryId, loadBooks]);
+
+  useEffect(() => {
+    if (pendingAssistantBook === null) return;
+    if (pendingAssistantBook.libraryId !== activeLibraryId) return;
+    if (loadedLibraryId !== pendingAssistantBook.libraryId) return;
+    if (!books.some((book) => book.id === pendingAssistantBook.bookId)) {
+      setPendingAssistantBook(null);
+      notify("Ce livre n’est plus dans la bibliothèque.", true);
+      return;
+    }
+    setPanelBookId(pendingAssistantBook.bookId);
+    setPendingAssistantBook(null);
+  }, [activeLibraryId, books, loadedLibraryId, notify, pendingAssistantBook]);
 
   useEffect(() => {
     if (!toast) return;
@@ -956,6 +982,28 @@ export function Workspace({
     setPanelBookId(bookId);
   }
 
+  function handleOpenAssistant(trigger: HTMLElement): void {
+    assistantTriggerRef.current = trigger;
+    setPanelBookId(null);
+    setAssistantOpen(true);
+  }
+
+  function handleAssistantOpenBook(libraryId: string, bookId: string): void {
+    const target = libraries.find((library) => library.id === libraryId);
+    if (!target) {
+      notify("Cette bibliothèque n’est plus accessible.", true);
+      return;
+    }
+    setAssistantOpen(false);
+    panelTriggerRef.current = assistantTriggerRef.current;
+    if (libraryId === activeLibraryId && loadState === "ready" && books.some((book) => book.id === bookId)) {
+      setPanelBookId(bookId);
+      return;
+    }
+    setPendingAssistantBook({ libraryId, bookId });
+    if (libraryId !== activeLibraryId) setActiveLibraryId(libraryId);
+  }
+
   async function handleDeleteBook(): Promise<void> {
     if (!deleteBookId) return;
     const libraryId = requireActiveLibrary();
@@ -1128,9 +1176,11 @@ export function Workspace({
                   canOpenControls={canOpenMobileControls}
                   activeFilterCount={mobileFilterCount}
                   invitationsCount={invitations.length}
+                  canOpenAssistant={librariesState === "ready" && libraries.length > 0}
                   onOpenLibraries={() => setMobileLibrariesOpen(true)}
                   onOpenControls={() => setMobileControlsOpen(true)}
                   onOpenSettings={() => setMobileSettingsOpen(true)}
+                  onOpenAssistant={handleOpenAssistant}
                 />
               ) : (
               <div className={`masthead${showLibraryBar ? " masthead--with-library" : ""}`}>
@@ -1160,6 +1210,16 @@ export function Workspace({
                   </div>
                   {activeLibrary ? (
                     <div className="masthead__actions">
+                      <button
+                        className="btn btn--secondary"
+                        type="button"
+                        onClick={(event) => handleOpenAssistant(event.currentTarget)}
+                        aria-haspopup="dialog"
+                        data-drawer-trigger=""
+                      >
+                        <Icon name="i-sparkle" />
+                        <span>Bibliothécaire</span>
+                      </button>
                       <button
                         className="btn btn--secondary"
                         type="button"
@@ -1602,6 +1662,14 @@ export function Workspace({
         }
         onRetrieveCover={(isbn) => api.retrieveCover(isbn)}
         onUploadCover={(image) => api.uploadCover(requireActiveLibrary(), image)}
+      />
+
+      <AssistantPanel
+        open={assistantOpen}
+        api={api}
+        onClose={() => setAssistantOpen(false)}
+        onOpenBook={handleAssistantOpenBook}
+        returnFocusRef={assistantTriggerRef}
       />
 
       <LoanDialog

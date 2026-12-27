@@ -2,13 +2,18 @@ import type { LoanView } from "../../domain/types.js";
 import { formatFrShortDate } from "../format.js";
 import { Icon } from "../icons.js";
 
+type LoanBadgeData = Pick<
+  LoanView,
+  "direction" | "counterparty" | "dueOn" | "returnedOn" | "state"
+>;
+
 interface LoanBadgeProps {
-  readonly loan: LoanView;
+  readonly loan: LoanBadgeData;
   /** Masque la date de retour pour les emplacements très compacts. */
   readonly showDue?: boolean;
 }
 
-function loanLabel(loan: LoanView, showDue: boolean): string {
+function loanLabel(loan: LoanBadgeData, showDue: boolean): string {
   const direction =
     loan.direction === "lent"
       ? `Prêté à ${loan.counterparty}`

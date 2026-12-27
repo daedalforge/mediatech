@@ -1,0 +1,176 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { attachSession, createAccount } from "./helpers.js";
+
+interface AssistantData {
+  readonly defaultLibraryId: string;
+  readonly secondLibraryId: string;
+}
+
+async function seedAssistantData(
+  request: APIRequestContext,
+  page: Page,
+): Promise<AssistantData> {
+  const account = await createAccount(request, "Assistant E2E");
+  await attachSession(page, account);
+  const librariesResponse = await request.get("/api/libraries");
+  expect(librariesResponse.ok()).toBe(true);
+  const libraries = (await librariesResponse.json()) as Array<{ id: string }>;
+  const defaultLibraryId = libraries[0]?.id;
+  if (!defaultLibraryId) throw new Error("Bibliothèque par défaut absente.");
+
+  const created = await request.post("/api/libraries", { data: { name: "Romans" } });
+  expect(created.status()).toBe(201);
+  const secondLibraryId = ((await created.json()) as { id: string }).id;
+
+  const building = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
+    data: { name: "Maison" },
+  });
+  expect(building.status()).toBe(201);
+  const room = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
+    data: { name: "Chambre", parentId: ((await building.json()) as { id: string }).id },
+  });
+  expect(room.status()).toBe(201);
+  const shelf = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
+    data: { name: "Étagère A", parentId: ((await room.json()) as { id: string }).id },
+  });
+  expect(shelf.status()).toBe(201);
+  const shelfId = ((await shelf.json()) as { id: string }).id;
+
+  const dune = await request.post(`/api/libraries/${defaultLibraryId}/books`, {
+    data: {
+      title: "Dune",
+      author: "Frank Herbert",
+      status: "to-read",
+      tags: ["roman", "science-fiction"],
+      locationId: shelfId,
+    },
+  });
+  expect(dune.status()).toBe(201);
+  const dahlia = await request.post(`/api/libraries/${secondLibraryId}/books`, {
+    data: {
+      title: "Le Dahlia noir",
+      author: "James Ellroy",
+      status: "to-read",
+      tags: ["roman", "polar"],
+    },
+  });
+  expect(dahlia.status()).toBe(201);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+  return { defaultLibraryId, secondLibraryId };
+}
+
+test.describe("bibliothécaire — desktop", () => {
+  test("cherche dans toutes les bibliothèques et ouvre le livre trouvé", async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seedAssistantData(request, page);
+    await page.getByRole("button", { name: "Bibliothécaire" }).click();
+    const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
+    await expect(assistant).toBeVisible();
+    await expect(assistant.getByText("Toutes les bibliothèques accessibles")).toBeVisible();
+    const accessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(accessibility.violations).toEqual([]);
+
+    await assistant.getByLabel("Votre question").fill("Un polar");
+    await assistant.getByRole("button", { name: "Envoyer la question" }).click();
+    const card = assistant.getByRole("button", { name: /Le Dahlia noir/ });
+    await expect(card).toBeVisible();
+    await expect(assistant.getByText("2 bibliothèques · 2 livres")).toBeVisible();
+    await expect(assistant.getByText("Réponse locale")).toBeVisible();
+    const answerAccessibility = await new AxeBuilder({ page })
+      .include("dialog[open]")
+      .analyze();
+    expect(answerAccessibility.violations).toEqual([]);
+    await expect(card).toContainText("Romans");
+    await card.click();
+
+    await expect(assistant).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Le Dahlia noir" })).toBeVisible();
+  });
+
+  test("dicte une question avec la reconnaissance vocale du navigateur", async ({
+    page,
+    request,
+  }) => {
+    await page.addInitScript(`(() => {
+      class FakeRecognition {
+        constructor() {
+          this.lang = "";
+          this.continuous = false;
+          this.interimResults = false;
+          this.maxAlternatives = 1;
+          this.onresult = null;
+          this.onerror = null;
+          this.onend = null;
+        }
+        start() {
+          window.__assistantRecognition = this;
+        }
+        stop() {
+          if (this.onend) this.onend();
+        }
+      }
+      Object.defineProperty(window, "SpeechRecognition", {
+        value: FakeRecognition,
+        configurable: true,
+      });
+    })();`);
+    await seedAssistantData(request, page);
+    await page.getByRole("button", { name: "Bibliothécaire" }).click();
+    const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
+    await assistant.getByRole("button", { name: "Parler" }).click();
+    await expect(assistant.getByRole("button", { name: "J’écoute…" })).toBeVisible();
+    await page.evaluate(`(() => {
+      const recognition = window.__assistantRecognition;
+      if (!recognition) throw new Error("Reconnaissance vocale absente.");
+      recognition.onresult?.({
+        results: {
+          length: 1,
+          item(index) {
+            return index === 0
+              ? {
+                  length: 1,
+                  item(alternative) {
+                    return alternative === 0
+                      ? { transcript: "Où est rangé Dune ?" }
+                      : null;
+                  },
+                }
+              : null;
+          },
+        },
+      });
+      recognition.onend?.();
+    })();`);
+
+    await expect(assistant.getByRole("button", { name: "Parler" })).toBeVisible();
+    await expect(assistant.getByText(/Dune se trouve dans Maison › Chambre › Étagère A/)).toBeVisible();
+    await expect(assistant.getByRole("button", { name: /Dune/ })).toBeVisible();
+  });
+});
+
+test.describe("bibliothécaire — mobile", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("ouvre le panneau plein écran depuis la barre mobile", async ({ page, request }) => {
+    await seedAssistantData(request, page);
+    await page.getByRole("button", { name: "Ouvrir le bibliothécaire" }).click();
+    const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
+    await expect(assistant).toBeVisible();
+    const box = await assistant.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(389);
+    expect(box?.height).toBeGreaterThanOrEqual(843);
+    await assistant.getByLabel("Votre question").fill("Où est rangé Dune ?");
+    await assistant.getByRole("button", { name: "Envoyer la question" }).click();
+    await expect(assistant.getByText(/Dune se trouve dans Maison › Chambre › Étagère A/)).toBeVisible();
+    const overflow = await page.evaluate(
+      "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+    );
+    expect(overflow).toBe(0);
+  });
+});

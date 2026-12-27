@@ -335,6 +335,7 @@ interface Calls {
   updates: Array<{ libraryId: string; id: string; payload: UpdateBookPayload }>;
   deletes: Array<{ libraryId: string; id: string }>;
   searches: string[];
+  assistantQuestions: string[];
 }
 
 function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
@@ -392,6 +393,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     updates: [],
     deletes: [],
     searches: [],
+    assistantQuestions: [],
   };
   const api: LibraryApi = {
     getCurrentUser: async () => {
@@ -703,6 +705,15 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     searchMetadata: async (query) => {
       calls.searches.push(query);
       return [...(options.searchResults ?? [])];
+    },
+    askAssistant: async (question) => {
+      calls.assistantQuestions.push(question);
+      return {
+        answer: `Réponse à « ${question} ».`,
+        books: [],
+        generatedBy: "local" as const,
+        scope: { libraryCount: libraries.length, bookCount: books.length },
+      };
     },
   };
   return { api, calls };
@@ -2450,5 +2461,47 @@ describe("App — prêts et emprunts", () => {
     await user.type(screen.getByRole("searchbox"), "paul");
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+  });
+});
+
+describe("App — bibliothécaire", () => {
+  it("ouvre un livre trouvé dans une autre bibliothèque et change de bibliothèque", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, HOBBIT_BD], {
+      libraries: [LIBRARY, BD_LIBRARY],
+    });
+    fake.api.askAssistant = async (question) => ({
+      answer: `Le Hobbit correspond à « ${question} ».`,
+      books: [
+        {
+          id: HOBBIT_BD.id,
+          libraryId: HOBBIT_BD.libraryId,
+          libraryName: "BD",
+          title: HOBBIT_BD.title,
+          author: HOBBIT_BD.author,
+          status: HOBBIT_BD.status,
+          rating: HOBBIT_BD.rating,
+          locationLabel: null,
+          loan: null,
+          reason: "Le titre demandé.",
+        },
+      ],
+      generatedBy: "local",
+      scope: { libraryCount: 2, bookCount: 2 },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Bibliothécaire" }));
+    const assistant = await screen.findByRole("dialog", { name: "Le bibliothécaire" });
+    await user.type(within(assistant).getByLabelText("Votre question"), "Où est Le Hobbit ?");
+    await user.click(within(assistant).getByRole("button", { name: "Envoyer la question" }));
+    const card = await within(assistant).findByRole("button", { name: /Le Hobbit/ });
+    await user.click(card);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Le bibliothécaire" })).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Le Hobbit" })).toBeInTheDocument();
+    expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
   });
 });

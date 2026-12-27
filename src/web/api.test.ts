@@ -364,6 +364,35 @@ describe("createLibraryApi — prêts", () => {
   });
 });
 
+describe("createLibraryApi — assistant", () => {
+  it("envoie la question et renvoie les livres cités", async () => {
+    const answer = {
+      answer: "Le Dahlia noir est votre seul polar.",
+      books: [
+        {
+          id: "b1",
+          libraryId: "l1",
+          libraryName: "Mon carnet",
+          title: "Le Dahlia noir",
+          author: "James Ellroy",
+          status: "to-read" as const,
+          rating: null,
+          locationLabel: "Chambre › Étagère basse",
+          loan: null,
+          reason: "polar",
+        },
+      ],
+      generatedBy: "local" as const,
+      scope: { libraryCount: 2, bookCount: 5 },
+    };
+    const { calls, fetchMock } = recordCalls(() => responseJson(answer));
+    const api = createLibraryApi(fetchMock);
+    expect(await api.askAssistant("Un polar")).toEqual(answer);
+    expect(calls[0]).toMatchObject({ path: "/api/assistant", method: "POST" });
+    expect(calls[0]?.body).toBe(JSON.stringify({ question: "Un polar" }));
+  });
+});
+
 describe("createLibraryApi — erreurs", () => {
   it("remonte le message d'erreur du serveur et son statut", async () => {
     const fetchMock: FetchLike = async () =>

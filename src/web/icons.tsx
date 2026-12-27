@@ -25,7 +25,13 @@ export type IconName =
   | "i-download"
   | "i-smartphone"
   | "i-more"
-  | "i-loan";
+  | "i-loan"
+  | "i-sparkle"
+  | "i-mic"
+  | "i-send"
+  | "i-speaker"
+  | "i-arrow-right"
+  | "i-lock";
 
 export function Icon({ name, className = "icon" }: { name: IconName; className?: string }) {
   return (
@@ -63,6 +69,12 @@ export function IconSprite() {
       <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="7" y="3.2" width="10" height="17.6" rx="2" /><path d="M10.8 17.6h2.4" /></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></symbol>
       <symbol id="i-loan" viewBox="0 0 24 24"><path d="M4 8h15m0 0-3.4-3.4M19 8l-3.4 3.4M20 16H5m0 0 3.4-3.4M5 16l3.4 3.4" /></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" /><path d="m18.8 15 .5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5.5-1.3z" /></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3.5a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0V7A3.5 3.5 0 0 0 12 3.5Z" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 12 16-7-6 15-3.5-6.5L4 12Z" /></symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4H4Z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></symbol>
     </svg>
   );
 }

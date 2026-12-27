@@ -6,9 +6,11 @@ interface MobileAppBarProps {
   readonly canOpenControls: boolean;
   readonly activeFilterCount: number;
   readonly invitationsCount: number;
+  readonly canOpenAssistant: boolean;
   readonly onOpenLibraries: () => void;
   readonly onOpenControls: () => void;
   readonly onOpenSettings: () => void;
+  readonly onOpenAssistant: (trigger: HTMLElement) => void;
 }
 
 /** Barre compacte du carnet mobile : bibliothèque, recherche et réglages. */
@@ -18,9 +20,11 @@ export function MobileAppBar({
   canOpenControls,
   activeFilterCount,
   invitationsCount,
+  canOpenAssistant,
   onOpenLibraries,
   onOpenControls,
   onOpenSettings,
+  onOpenAssistant,
 }: MobileAppBarProps) {
   const controlsLabel =
     activeFilterCount > 0
@@ -49,6 +53,18 @@ export function MobileAppBar({
         )}
       </h1>
       <div className="mobile-appbar__actions">
+        {canOpenAssistant ? (
+          <button
+            className="icon-btn mobile-appbar__action"
+            type="button"
+            onClick={(event) => onOpenAssistant(event.currentTarget)}
+            aria-label="Ouvrir le bibliothécaire"
+            aria-haspopup="dialog"
+            data-drawer-trigger=""
+          >
+            <Icon name="i-sparkle" />
+          </button>
+        ) : null}
         {canOpenControls ? (
           <button
             className="icon-btn mobile-appbar__action"
