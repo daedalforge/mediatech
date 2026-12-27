@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { normalizeTags } from "../../domain/library.js";
+import { findDuplicateBooks, normalizeTags } from "../../domain/library.js";
 import { normalizeIsbn } from "../../domain/isbn.js";
 import {
   READING_STATUSES,
@@ -27,6 +27,8 @@ interface BookFormDialogProps {
   readonly open: boolean;
   readonly mode: "add" | "edit";
   readonly book: Book | null;
+  /** Livres déjà présents dans la bibliothèque active, pour signaler un doublon à l'ajout. */
+  readonly existingBooks?: readonly Book[];
   readonly locations: readonly Location[];
   readonly onClose: () => void;
   readonly onCreate: (payload: CreateBookPayload) => Promise<void>;
@@ -47,6 +49,7 @@ export function BookFormDialog({
   open,
   mode,
   book,
+  existingBooks = [],
   locations,
   onClose,
   onCreate,
@@ -495,6 +498,16 @@ export function BookFormDialog({
     description,
     hasCover: cover !== null,
   });
+  const duplicateMatches =
+    mode === "add" ? findDuplicateBooks({ title, isbn }, existingBooks) : [];
+  const duplicateHeading =
+    duplicateMatches.length === 0
+      ? ""
+      : duplicateMatches.length > 1
+        ? `${plural(duplicateMatches.length, "livre correspond", "livres correspondent")} déjà dans la bibliothèque.`
+        : duplicateMatches[0]?.kind === "isbn"
+          ? "Ce livre existe déjà dans la bibliothèque."
+          : "Un livre avec le même titre existe déjà dans la bibliothèque.";
   let missingInfoHint =
     "Complète l’auteur, les tags, la description et la couverture à partir de l’ISBN, ou du titre et de l’auteur. Les champs déjà renseignés ne sont pas modifiés.";
   if (!missingInfoPlan.hasMissing) {
@@ -689,6 +702,40 @@ export function BookFormDialog({
             />
           </div>
         </div>
+
+        {duplicateMatches.length > 0 ? (
+          <div className="duplicate-notice" role="status">
+            <Icon name="i-alert" />
+            <div className="duplicate-notice__body">
+              <p className="duplicate-notice__title">{duplicateHeading}</p>
+              <ul className="duplicate-notice__list">
+                {duplicateMatches.slice(0, 3).map(({ book: existing, kind }) => (
+                  <li key={existing.id}>
+                    <span>
+                      {quote(existing.title)}
+                      {existing.author.trim() !== "" ? `, de ${existing.author}` : ""}
+                      {existing.isbn !== null && existing.isbn.trim() !== ""
+                        ? ` (ISBN ${existing.isbn})`
+                        : ""}
+                    </span>
+                    <span className="duplicate-notice__kind">
+                      {kind === "isbn" ? "même ISBN" : "même titre"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {duplicateMatches.length > 3 ? (
+                <p className="duplicate-notice__more">
+                  … et {duplicateMatches.length - 3} autre
+                  {duplicateMatches.length - 3 > 1 ? "s" : ""}.
+                </p>
+              ) : null}
+              <p className="duplicate-notice__hint">
+                Vérifiez la fiche existante avant d’ajouter un doublon.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         <div className="field form-recovery">
           <button

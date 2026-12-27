@@ -430,6 +430,32 @@ test.describe("carnet authentifié", () => {
     });
   });
 
+  test("signale un livre déjà présent dans la bibliothèque à l'ajout", async ({ page, request }) => {
+    await seedBook(request, {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070368228",
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+
+    const dialog = await openAddDialog(page);
+    await dialog.getByLabel("Titre", { exact: true }).fill("la peste");
+    await expect(
+      dialog.getByText("Un livre avec le même titre existe déjà dans la bibliothèque."),
+    ).toBeVisible();
+    await expect(dialog.getByText("même titre", { exact: true })).toBeVisible();
+
+    await dialog.getByLabel("Titre", { exact: true }).fill("");
+    await dialog.getByLabel("ISBN", { exact: true }).fill("9782070368228");
+    await expect(dialog.getByText("Ce livre existe déjà dans la bibliothèque.")).toBeVisible();
+    await expect(dialog.getByText("même ISBN", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Ajouter le livre" })).toBeEnabled();
+
+    await dialog.getByRole("button", { name: "Annuler" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   test("propose la saisie manuelle quand la caméra est refusée", async ({ page }) => {
     const metadata = {
       title: "La Peste",
