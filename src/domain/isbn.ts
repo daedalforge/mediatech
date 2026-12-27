@@ -60,6 +60,35 @@ export function normalizeIsbn(value: string): string | null {
 }
 
 /**
+ * Convertit un ISBN-13 en ISBN-10 lorsqu'il commence par 978 et que sa clé est valide.
+ * Les ISBN-13 en 979 n'ont pas d'équivalent ISBN-10.
+ */
+export function isbn10FromIsbn13(value: string): string | null {
+  const compact = compactIsbn(value);
+  if (!isValidIsbn13(compact) || !compact.startsWith("978")) return null;
+  const body = compact.slice(3, 12);
+  let sum = 0;
+  for (let index = 0; index < 9; index += 1) {
+    sum += Number(body.charAt(index)) * (10 - index);
+  }
+  const check = (11 - (sum % 11)) % 11;
+  return `${body}${check === 10 ? "X" : String(check)}`;
+}
+
+/** Convertit un ISBN-10 à clé valide en ISBN-13. */
+export function isbn13FromIsbn10(value: string): string | null {
+  const compact = compactIsbn(value);
+  if (!isValidIsbn10(compact)) return null;
+  const body = `978${compact.slice(0, 9)}`;
+  let sum = 0;
+  for (let index = 0; index < 12; index += 1) {
+    sum += Number(body.charAt(index)) * (index % 2 === 0 ? 1 : 3);
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return `${body}${check}`;
+}
+
+/**
  * Convertit le code EAN-13 lu sur la caméra en ISBN-13.
  * Seuls les codes 978/979 valides sont acceptés comme ISBN.
  */

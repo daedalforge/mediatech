@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   compactIsbn,
+  isbn10FromIsbn13,
+  isbn13FromIsbn10,
   isbnFromBarcode,
   isValidIsbn10,
   isValidIsbn13,
@@ -46,5 +48,19 @@ describe("ISBN", () => {
     expect(isbnFromBarcode("207036822X")).toBeNull();
     expect(isbnFromBarcode("9772070368228")).toBeNull();
     expect(isbnFromBarcode("9782070368229")).toBeNull();
+  });
+
+  it("convertit un ISBN-13 en 978 vers l'ISBN-10 et inversement", () => {
+    expect(isbn10FromIsbn13("978-2-07-036822-8")).toBe("207036822X");
+    expect(isbn13FromIsbn10("2-07-036822-x")).toBe("9782070368228");
+    expect(isbn10FromIsbn13("9782871294177")).toBe("2871294178");
+    expect(isbn13FromIsbn10("2871294178")).toBe("9782871294177");
+  });
+
+  it("refuse la conversion des ISBN-13 en 979 et des ISBN invalides", () => {
+    expect(isbn10FromIsbn13("9791032305966")).toBeNull();
+    expect(isbn10FromIsbn13("9782070368229")).toBeNull();
+    expect(isbn13FromIsbn10("2070368221")).toBeNull();
+    expect(isbn13FromIsbn10("Dune")).toBeNull();
   });
 });

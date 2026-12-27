@@ -12,6 +12,8 @@ const dune: BookMetadata = {
   cover: null,
 };
 
+const describedDune: BookMetadata = { ...dune, description: "Un désert." };
+
 function provider(search: MetadataProvider["search"]): MetadataProvider {
   return { search };
 }
@@ -28,16 +30,42 @@ describe("createIsbnFallbackMetadataProvider", () => {
   });
 
   it("ne sollicite pas le repli si Open Library a des résultats ou pour une recherche non-ISBN", async () => {
-    const primary = vi.fn(async () => [dune]);
+    const primary = vi.fn(async () => [describedDune]);
     const fallback = vi.fn(async () => [dune]);
     const composed = createIsbnFallbackMetadataProvider({ primary: provider(primary), fallback: provider(fallback) });
 
-    await expect(composed.search("9782266307307")).resolves.toEqual([dune]);
+    await expect(composed.search("9782266307307")).resolves.toEqual([describedDune]);
     expect(fallback).not.toHaveBeenCalled();
 
     primary.mockResolvedValueOnce([]);
     await expect(composed.search("Dune")).resolves.toEqual([]);
     expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("complète la description manquante d'un résultat Open Library avec le repli", async () => {
+    const primary = vi.fn(async () => [dune]);
+    const fallback = vi.fn(async () => [{ ...dune, description: "Un désert." }]);
+    const composed = createIsbnFallbackMetadataProvider({ primary: provider(primary), fallback: provider(fallback) });
+
+    await expect(composed.search("9782266307307")).resolves.toEqual([describedDune]);
+    expect(fallback).toHaveBeenCalledWith("9782266307307");
+  });
+
+  it("conserve le résultat Open Library sans résumé si le repli ne trouve rien ou échoue", async () => {
+    const primary = vi.fn(async () => [dune]);
+    const composedWithEmptyFallback = createIsbnFallbackMetadataProvider({
+      primary: provider(primary),
+      fallback: provider(async () => []),
+    });
+    await expect(composedWithEmptyFallback.search("9782266307307")).resolves.toEqual([dune]);
+
+    const composedWithFailingFallback = createIsbnFallbackMetadataProvider({
+      primary: provider(primary),
+      fallback: provider(async () => {
+        throw new Error("BnF down");
+      }),
+    });
+    await expect(composedWithFailingFallback.search("9782266307307")).resolves.toEqual([dune]);
   });
 
   it("bascule sur le repli quand Open Library échoue", async () => {
