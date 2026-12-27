@@ -49,6 +49,16 @@ const workSchema = z.object({
 const editionSchema = z.object({
   description: z.union([z.string(), z.object({ value: z.string() })]).nullish(),
   series: z.union([z.string(), z.array(z.string())]).nullish(),
+  languages: z.array(z.object({ key: z.string() })).nullish(),
+});
+
+const editionsSchema = z.object({
+  entries: z.array(
+    z.object({
+      description: z.union([z.string(), z.object({ value: z.string() })]).nullish(),
+      languages: z.array(z.object({ key: z.string() })).nullish(),
+    }),
+  ),
 });
 
 interface SearchDoc {
@@ -70,9 +80,15 @@ interface WorkDetails {
 interface EditionDetails {
   readonly description: string | null;
   readonly series: readonly string[];
+  readonly language: string | null;
 }
 
-const EMPTY_EDITION: EditionDetails = { description: null, series: [] };
+interface SiblingEdition {
+  readonly description: string;
+  readonly language: string | null;
+}
+
+const EMPTY_EDITION: EditionDetails = { description: null, series: [], language: null };
 
 function pickIsbn(isbns: readonly string[] | null | undefined): string | null {
   if (!isbns) return null;
@@ -108,7 +124,40 @@ function editionDetailsFromJson(value: unknown): EditionDetails {
   return {
     description: descriptionFrom(parsed.data.description),
     series: seriesFrom(parsed.data.series),
+    language: languageFrom(parsed.data.languages),
   };
+}
+
+function languageFrom(
+  languages: readonly { readonly key: string }[] | null | undefined,
+): string | null {
+  return languages?.[0]?.key ?? null;
+}
+
+function workKeyFor(doc: SearchDoc): string | null {
+  const key = doc.key;
+  return key && /^\/works\/[A-Za-z0-9]+$/.test(key) ? key : null;
+}
+
+function siblingEditionsFromJson(value: unknown): SiblingEdition[] {
+  const parsed = editionsSchema.safeParse(value);
+  if (!parsed.success) return [];
+  return parsed.data.entries.flatMap((entry) => {
+    const description = cleanOptionalText(descriptionFrom(entry.description), 700);
+    if (!description) return [];
+    return [{ description, language: languageFrom(entry.languages) }];
+  });
+}
+
+function pickSiblingDescription(
+  editions: readonly SiblingEdition[],
+  preferredLanguage: string | null,
+): string | null {
+  if (preferredLanguage !== null) {
+    const sameLanguage = editions.find((edition) => edition.language === preferredLanguage);
+    if (sameLanguage) return sameLanguage.description;
+  }
+  return editions[0]?.description ?? null;
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -127,6 +176,7 @@ export function createOpenLibraryMetadataProvider(
   const baseUrl = (options.baseUrl ?? "https://openlibrary.org").replace(/\/$/, "");
   const coversBaseUrl = (options.coversBaseUrl ?? "https://covers.openlibrary.org").replace(/\/$/, "");
   const cache = new Map<string, { expiresAt: number; results: BookMetadata[] }>();
+  const siblingCache = new Map<string, { expiresAt: number; editions: SiblingEdition[] }>();
 
   async function requestJson(url: URL | string): Promise<unknown> {
     const response = await fetchImpl(url, {
@@ -137,8 +187,8 @@ export function createOpenLibraryMetadataProvider(
   }
 
   async function detailsFor(doc: SearchDoc): Promise<WorkDetails> {
-    const key = doc.key;
-    if (!key || !/^\/works\/[A-Za-z0-9]+$/.test(key)) {
+    const key = workKeyFor(doc);
+    if (!key) {
       return { description: null, subjects: [] };
     }
     try {
@@ -155,6 +205,20 @@ export function createOpenLibraryMetadataProvider(
       );
     } catch {
       return EMPTY_EDITION;
+    }
+  }
+
+  async function siblingEditionsFor(workKey: string): Promise<SiblingEdition[]> {
+    const cached = siblingCache.get(workKey);
+    if (cached && cached.expiresAt > now()) return cached.editions;
+    try {
+      const url = new URL(`${workKey}/editions.json`, baseUrl);
+      url.searchParams.set("limit", "50");
+      const editions = siblingEditionsFromJson(await requestJson(url));
+      siblingCache.set(workKey, { expiresAt: now() + cacheTtlMs, editions });
+      return editions;
+    } catch {
+      return [];
     }
   }
 
@@ -178,6 +242,28 @@ export function createOpenLibraryMetadataProvider(
       Promise.all(docs.map(detailsFor)),
       isbnQuery ? editionFor(isbnQuery) : Promise.resolve(EMPTY_EDITION),
     ]);
+    const baseDescriptions = docs.map((doc, index) =>
+      cleanOptionalText(
+        descriptionFrom(doc.description) ??
+          workDetails[index]?.description ??
+          (isbnQuery ? edition.description : null),
+        700,
+      ),
+    );
+    const siblingDescriptions: Array<SiblingEdition[] | null> = isbnQuery
+      ? await Promise.all(
+          docs.map(async (doc, index) => {
+            if (baseDescriptions[index] !== null) return null;
+            const key = workKeyFor(doc);
+            return key === null ? null : siblingEditionsFor(key);
+          }),
+        )
+      : docs.map(() => null);
+    const descriptions = baseDescriptions.map((description, index) => {
+      if (description !== null) return description;
+      const siblings = siblingDescriptions[index];
+      return siblings ? pickSiblingDescription(siblings, edition.language) : null;
+    });
 
     const results = docs.flatMap((doc, index) => {
       const baseTitle = cleanOptionalText(doc.title, 120);
@@ -199,12 +285,7 @@ export function createOpenLibraryMetadataProvider(
           title,
           author,
           isbn,
-          description: cleanOptionalText(
-            descriptionFrom(doc.description) ??
-              workDetails[index]?.description ??
-              (isbnQuery ? edition.description : null),
-            700,
-          ),
+          description: descriptions[index] ?? null,
           tags: metadataTags({ series, collection: [], subjects: rawSubjects }),
           cover: doc.cover_i ? `${coversBaseUrl}/b/id/${doc.cover_i}-L.jpg` : null,
         },
