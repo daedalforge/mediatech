@@ -375,6 +375,9 @@ export function AssistantPanel({
       return;
     }
     if (busyRef.current) return;
+    cancelSpeech();
+    utteranceRef.current = null;
+    setSpeakingMessageId(null);
     const Recognition = getSpeechRecognition();
     if (!Recognition) return;
     try {
@@ -387,9 +390,12 @@ export function AssistantPanel({
         if (recognitionRef.current !== recognition) return;
         const transcript = firstSpeechTranscript(event);
         if (transcript === "") {
+          stopListening();
           setError("Je n’ai rien entendu. Réessayez ou écrivez votre question.");
           return;
         }
+        // Safari iOS peut laisser la session de reconnaissance ouverte après le résultat.
+        stopListening();
         void sendRef.current(transcript);
       };
       recognition.onerror = (event) => {
@@ -416,6 +422,7 @@ export function AssistantPanel({
   };
 
   const handleSpeak = (message: ChatMessage & { readonly role: "assistant" }): void => {
+    stopListening();
     if (speakingMessageId === message.id) {
       cancelSpeech();
       utteranceRef.current = null;
