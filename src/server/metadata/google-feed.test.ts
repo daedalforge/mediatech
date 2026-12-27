@@ -76,6 +76,14 @@ describe("Google Books — autre édition", () => {
     );
   });
 
+  it("ne garde que le premier auteur pour une notice multi-auteurs", () => {
+    const [entry] = parseGoogleBooksFeed(printXml);
+    if (!entry) throw new Error("Notice de test absente.");
+    expect(
+      googleRelatedFeedQuery({ ...entry, author: "Eric Giacometti, Jacques Ravenne" }),
+    ).toBe('intitle:"Les Orderles" inauthor:"Eric Giacometti"');
+  });
+
   it("privilégie une autre édition de la même langue avec la description", () => {
     const [print] = parseGoogleBooksFeed(printXml);
     const [ebook] = parseGoogleBooksFeed(ebookXml);
