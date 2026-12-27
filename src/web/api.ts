@@ -1,6 +1,8 @@
 import type { Book, LoanView, Location, User } from "../domain/types.js";
 import type {
   AssistantResponse,
+  AssistantTranscriptionCapability,
+  AssistantTranscriptionResponse,
   AuthResponse,
   BookMetadata,
   CreateBookPayload,
@@ -22,6 +24,7 @@ import type {
   UpdateLibraryPayload,
   UpdateLocationPayload,
 } from "../shared/api.js";
+import type { AssistantAudioContentType } from "../shared/assistant.js";
 
 export type FetchLike = typeof fetch;
 
@@ -76,6 +79,11 @@ export interface LibraryApi {
   deleteBook(libraryId: string, id: string): Promise<void>;
   searchMetadata(query: string): Promise<BookMetadata[]>;
   askAssistant(question: string): Promise<AssistantResponse>;
+  getAssistantTranscription(): Promise<AssistantTranscriptionCapability>;
+  transcribeAssistantAudio(
+    audio: Blob,
+    contentType: AssistantAudioContentType,
+  ): Promise<AssistantTranscriptionResponse>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -255,6 +263,14 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
       request<BookMetadata[]>(`/api/metadata/search?${new URLSearchParams({ q: query }).toString()}`),
     askAssistant: (question) =>
       request<AssistantResponse>("/api/assistant", jsonRequest("POST", { question })),
+    getAssistantTranscription: () =>
+      request<AssistantTranscriptionCapability>("/api/assistant/transcription"),
+    transcribeAssistantAudio: (audio, contentType) =>
+      request<AssistantTranscriptionResponse>("/api/assistant/transcription", {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body: audio,
+      }),
   };
 }
 

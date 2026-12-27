@@ -254,6 +254,127 @@ describe("AssistantPanel", () => {
     expect(second.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("enregistre puis transcrit la dictée sur iOS, deux fois de suite", async () => {
+    const user = userEvent.setup();
+    const trackStop = vi.fn();
+    const getUserMedia = vi.fn(async () => ({
+      getTracks: () => [{ stop: trackStop }],
+    }));
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15",
+      maxTouchPoints: 5,
+      mediaDevices: { getUserMedia },
+    });
+    const recorders: FakeMediaRecorder[] = [];
+    class FakeMediaRecorder {
+      static readonly isTypeSupported = vi.fn(() => true);
+      state: "inactive" | "recording" = "inactive";
+      ondataavailable: ((event: { readonly data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readonly start = vi.fn();
+      readonly stop = vi.fn();
+      readonly stream: unknown;
+      readonly options: { readonly mimeType?: string };
+
+      constructor(stream: unknown, options: { readonly mimeType?: string }) {
+        this.stream = stream;
+        this.options = options;
+        recorders.push(this);
+        this.start.mockImplementation(() => {
+          this.state = "recording";
+        });
+        this.stop.mockImplementation(() => {
+          this.state = "inactive";
+          this.ondataavailable?.({
+            data: new Blob(["audio"], { type: this.options.mimeType ?? "" }),
+          });
+          this.onstop?.();
+        });
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    const getAssistantTranscription = vi.fn(async () => ({ available: true }));
+    const transcribeAssistantAudio = vi.fn(
+      async (_audio: Blob, _contentType: string) => ({ text: "Un polar" }),
+    );
+    const askAssistant = vi.fn(async () => response());
+    const api = {
+      askAssistant,
+      getAssistantTranscription,
+      transcribeAssistantAudio,
+    } as unknown as LibraryApi;
+
+    await renderPanel(api);
+    const mic = await screen.findByRole("button", { name: "Parler" });
+    await user.click(mic);
+    expect(await screen.findByRole("button", { name: "Arrêter" })).toBeVisible();
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(getAssistantTranscription).toHaveBeenCalledTimes(1);
+    const first = recorders[0];
+    if (!first) throw new Error("Enregistreur audio absent.");
+    expect(first.options.mimeType).toBe("audio/mp4");
+    await user.click(screen.getByRole("button", { name: "Arrêter" }));
+    await waitFor(() => expect(transcribeAssistantAudio).toHaveBeenCalledTimes(1));
+    expect(transcribeAssistantAudio.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
+    expect(transcribeAssistantAudio.mock.calls[0]?.[1]).toBe("audio/mp4");
+    expect(await screen.findByText("Le Dahlia noir est votre seul polar.")).toBeInTheDocument();
+    expect(askAssistant).toHaveBeenCalledWith("Un polar");
+    expect(first.stop).toHaveBeenCalledTimes(1);
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Parler" })).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Parler" }));
+    expect(await screen.findByRole("button", { name: "Arrêter" })).toBeVisible();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    const second = recorders[1];
+    if (!second) throw new Error("Deuxième enregistreur audio absent.");
+    expect(second).not.toBe(first);
+    await user.click(screen.getByRole("button", { name: "Arrêter" }));
+    await waitFor(() => expect(transcribeAssistantAudio).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(askAssistant).toHaveBeenCalledTimes(2));
+    expect(askAssistant).toHaveBeenLastCalledWith("Un polar");
+    expect(second.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("explique un microphone refusé pour l’enregistrement sur iOS", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15",
+      maxTouchPoints: 5,
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => {
+          throw new Error("Permission refusée.");
+        }),
+      },
+    });
+    class FakeMediaRecorder {
+      static readonly isTypeSupported = () => true;
+    }
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    const askAssistant = vi.fn(async () => response());
+    const transcribeAssistantAudio = vi.fn(async () => ({ text: "Un polar" }));
+    const api = {
+      askAssistant,
+      getAssistantTranscription: vi.fn(async () => ({ available: true })),
+      transcribeAssistantAudio,
+    } as unknown as LibraryApi;
+
+    await renderPanel(api);
+    await user.click(await screen.findByRole("button", { name: "Parler" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Le microphone n’est pas accessible",
+    );
+    expect(transcribeAssistantAudio).not.toHaveBeenCalled();
+    expect(askAssistant).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Parler" })).toBeEnabled();
+  });
+
   it("explique une erreur de dictée", async () => {
     const user = userEvent.setup();
     const instances: FakeRecognition[] = [];

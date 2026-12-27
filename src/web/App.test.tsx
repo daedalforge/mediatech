@@ -716,6 +716,8 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
         scope: { libraryCount: libraries.length, bookCount: books.length },
       };
     },
+    getAssistantTranscription: async () => ({ available: false }),
+    transcribeAssistantAudio: async () => ({ text: "" }),
   };
   return { api, calls };
 }

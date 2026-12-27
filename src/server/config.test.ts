@@ -94,6 +94,33 @@ describe("loadConfig", () => {
     );
   });
 
+  it("lit le modèle de transcription optionnel de la dictée", () => {
+    expect(
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_TRANSCRIPTION_MODEL: "  whisper-large-v3  ",
+      }).assistant?.transcriptionModel,
+    ).toBe("whisper-large-v3");
+    expect(
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_API_BASE_URL: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      }).assistant?.transcriptionModel,
+    ).toBeUndefined();
+    expect(() =>
+      loadConfig({ ASSISTANT_TRANSCRIPTION_MODEL: "whisper-large-v3" }),
+    ).toThrow(/ASSISTANT_API_KEY/);
+    expect(() =>
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_TRANSCRIPTION_MODEL: "   ",
+      }),
+    ).toThrow(/Configuration invalide/);
+  });
+
   it("active le cookie Secure en production, sauf demande explicite contraire", () => {
     expect(loadConfig({ NODE_ENV: "production" }).secureCookies).toBe(true);
     expect(loadConfig({ NODE_ENV: "production", SESSION_COOKIE_SECURE: "false" }).secureCookies).toBe(false);

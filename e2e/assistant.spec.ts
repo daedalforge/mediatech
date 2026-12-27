@@ -163,6 +163,98 @@ test.describe("bibliothécaire — desktop", () => {
     await expect(assistant.getByRole("button", { name: /Le Dahlia noir/ })).toBeVisible();
   });
 
+  test("dicte sur iOS via l’enregistrement et la transcription serveur", async ({
+    page,
+    request,
+  }) => {
+    let transcriptions = 0;
+    await page.route("**/api/assistant/transcription", async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ available: true }),
+        });
+        return;
+      }
+      transcriptions += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ text: "Un polar" }),
+      });
+    });
+    await page.addInitScript(`(() => {
+      Object.defineProperty(window.navigator, "userAgent", {
+        configurable: true,
+        get: () =>
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1",
+      });
+      Object.defineProperty(window.navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+        },
+      });
+      class FakeMediaRecorder {
+        static isTypeSupported() {
+          return true;
+        }
+        constructor(stream, options) {
+          this.stream = stream;
+          this.mimeType = options?.mimeType || "audio/mp4";
+          this.state = "inactive";
+          this.ondataavailable = null;
+          this.onstop = null;
+          this.onerror = null;
+        }
+        start() {
+          this.state = "recording";
+        }
+        stop() {
+          this.state = "inactive";
+          this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+          this.onstop?.();
+        }
+      }
+      Object.defineProperty(window, "MediaRecorder", {
+        configurable: true,
+        value: FakeMediaRecorder,
+      });
+    })();`);
+
+    await seedAssistantData(request, page);
+    await page.getByRole("button", { name: "Bibliothécaire" }).click();
+    const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
+    await expect(assistant.getByRole("button", { name: "Parler" })).toBeVisible();
+
+    const firstTranscription = page.waitForRequest(
+      (candidate) =>
+        candidate.url().endsWith("/api/assistant/transcription") &&
+        candidate.method() === "POST",
+    );
+    await assistant.getByRole("button", { name: "Parler" }).click();
+    await expect(assistant.getByRole("button", { name: "Arrêter" })).toBeVisible();
+    await assistant.getByRole("button", { name: "Arrêter" }).click();
+    const firstRequest = await firstTranscription;
+    expect(firstRequest.headers()["content-type"]).toBe("audio/mp4");
+    expect(firstRequest.postDataBuffer()?.length ?? 0).toBeGreaterThan(0);
+    await expect(assistant.getByRole("button", { name: /Le Dahlia noir/ })).toBeVisible();
+    await expect(assistant.getByRole("button", { name: "Parler" })).toBeEnabled();
+
+    const secondTranscription = page.waitForRequest(
+      (candidate) =>
+        candidate.url().endsWith("/api/assistant/transcription") &&
+        candidate.method() === "POST",
+    );
+    await assistant.getByRole("button", { name: "Parler" }).click();
+    await expect(assistant.getByRole("button", { name: "Arrêter" })).toBeVisible();
+    await assistant.getByRole("button", { name: "Arrêter" }).click();
+    await secondTranscription;
+    await expect.poll(() => transcriptions).toBe(2);
+    await expect(assistant.getByRole("button", { name: "Parler" })).toBeEnabled();
+  });
+
   test("préremplit l’ajout d’un livre hors bibliothèque", async ({ page, request }) => {
     await seedAssistantData(request, page);
     await page.route("**/api/assistant", async (route) => {

@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ASSISTANT_RECORDING_MAX_MS,
+  browserAudioRecordingSupported,
   cancelSpeech,
+  chooseAudioRecordingFormat,
   createFrenchSpeech,
   firstSpeechTranscript,
   getSpeechRecognition,
+  isIosBrowser,
   speechSynthesisSupported,
   type SpeechRecognitionResultEventLike,
 } from "./speech.js";
@@ -106,5 +110,69 @@ describe("synthèse vocale", () => {
     });
     const utterance = createFrenchSpeech("Bonjour") as unknown as FakeUtterance;
     expect(utterance.voice).toBeNull();
+  });
+});
+
+describe("enregistrement audio", () => {
+  it("reconnaît les iPhone, iPad et Mac tactiles", () => {
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15",
+      maxTouchPoints: 5,
+    });
+    expect(isIosBrowser()).toBe(true);
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      maxTouchPoints: 0,
+    });
+    expect(isIosBrowser()).toBe(false);
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (iPad; CPU OS 27_3 like Mac OS X)",
+      maxTouchPoints: 5,
+    });
+    expect(isIosBrowser()).toBe(true);
+  });
+
+  it("choisit le premier format accepté et signale l'absence d'enregistrement", () => {
+    vi.stubGlobal("MediaRecorder", {
+      isTypeSupported: (type: string) => type.startsWith("audio/webm"),
+    });
+    expect(chooseAudioRecordingFormat()).toEqual({
+      recorderMimeType: "audio/webm;codecs=opus",
+      contentType: "audio/webm",
+    });
+
+    vi.stubGlobal("MediaRecorder", { isTypeSupported: () => false });
+    expect(chooseAudioRecordingFormat()).toBeNull();
+
+    vi.stubGlobal("MediaRecorder", undefined);
+    expect(chooseAudioRecordingFormat()).toBeNull();
+    expect(ASSISTANT_RECORDING_MAX_MS).toBe(60_000);
+  });
+
+  it("exige getUserMedia et MediaRecorder", () => {
+    vi.stubGlobal("MediaRecorder", {
+      isTypeSupported: () => true,
+    });
+    vi.stubGlobal("navigator", {
+      userAgent: "Test",
+      maxTouchPoints: 0,
+      mediaDevices: { getUserMedia: vi.fn() },
+    });
+    expect(browserAudioRecordingSupported()).toBe(true);
+
+    vi.stubGlobal("navigator", {
+      userAgent: "Test",
+      maxTouchPoints: 0,
+      mediaDevices: {},
+    });
+    expect(browserAudioRecordingSupported()).toBe(false);
+    vi.stubGlobal("MediaRecorder", undefined);
+    vi.stubGlobal("navigator", {
+      userAgent: "Test",
+      maxTouchPoints: 0,
+      mediaDevices: { getUserMedia: vi.fn() },
+    });
+    expect(browserAudioRecordingSupported()).toBe(false);
   });
 });

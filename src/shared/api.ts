@@ -111,6 +111,16 @@ export interface AssistantResponse {
   readonly scope: AssistantScope;
 }
 
+/** Réponse de `GET /api/assistant/transcription`. */
+export interface AssistantTranscriptionCapability {
+  readonly available: boolean;
+}
+
+/** Réponse de `POST /api/assistant/transcription`. */
+export interface AssistantTranscriptionResponse {
+  readonly text: string;
+}
+
 /** Corps accepté par `POST /api/auth/register`. */
 export interface RegisterPayload {
   displayName: string;

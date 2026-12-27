@@ -14,14 +14,19 @@ import type {
   AssistantExternalBookResult,
   AssistantResponse,
 } from "../../shared/api.js";
+import type { AssistantAudioContentType } from "../../shared/assistant.js";
 import type { LibraryApi } from "../api.js";
 import { coverPalette, monogram, plural, statusKey, toErrorMessage } from "../format.js";
 import { Icon } from "../icons.js";
 import {
+  ASSISTANT_RECORDING_MAX_MS,
+  browserAudioRecordingSupported,
   cancelSpeech,
+  chooseAudioRecordingFormat,
   createFrenchSpeech,
   firstSpeechTranscript,
   getSpeechRecognition,
+  isIosBrowser,
   speechSynthesisSupported,
   type SpeechRecognitionLike,
 } from "../speech.js";
@@ -260,6 +265,9 @@ export function AssistantPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [serverTranscriptionAvailable, setServerTranscriptionAvailable] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<number | null>(null);
   const titleId = useId();
   const inputId = useId();
@@ -267,11 +275,25 @@ export function AssistantPanel({
   const nextIdRef = useRef(0);
   const busyRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioContentTypeRef = useRef<AssistantAudioContentType | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
+  const startingRecordingRef = useRef(false);
+  const openRef = useRef(open);
+  const mountedRef = useRef(true);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const scrollTargetRef = useRef<number | null>(null);
   const sendRef = useRef<(value: string) => Promise<void>>(async () => {});
   const synthesisAvailable = speechSynthesisSupported();
   const recognitionAvailable = getSpeechRecognition() !== null;
+  const serverTranscriptionEnabled =
+    isIosBrowser() &&
+    serverTranscriptionAvailable &&
+    browserAudioRecordingSupported() &&
+    chooseAudioRecordingFormat() !== null;
+  const voiceAvailable = recognitionAvailable || serverTranscriptionEnabled;
 
   const stopListening = useCallback(() => {
     const recognition = recognitionRef.current;
@@ -285,6 +307,157 @@ export function AssistantPanel({
     }
     setListening(false);
   }, []);
+
+  const clearRecordingTimer = useCallback(() => {
+    if (recordingTimerRef.current === null) return;
+    window.clearTimeout(recordingTimerRef.current);
+    recordingTimerRef.current = null;
+  }, []);
+
+  const releaseMediaStream = useCallback(() => {
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const cancelServerRecording = useCallback(() => {
+    clearRecordingTimer();
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== "inactive") {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      recorder.onerror = null;
+      try {
+        recorder.stop();
+      } catch {
+        // L'enregistreur est déjà arrêté.
+      }
+    }
+    releaseMediaStream();
+    audioChunksRef.current = [];
+    audioContentTypeRef.current = null;
+    startingRecordingRef.current = false;
+    setRecording(false);
+  }, [clearRecordingTimer, releaseMediaStream]);
+
+  const stopServerRecording = (): void => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    try {
+      recorder.stop();
+    } catch {
+      cancelServerRecording();
+      setError("L’enregistrement audio n’a pas pu s’arrêter. Réessayez ou écrivez votre question.");
+    }
+  };
+
+  const finishServerRecording = async (): Promise<void> => {
+    clearRecordingTimer();
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    releaseMediaStream();
+    const chunks = audioChunksRef.current;
+    audioChunksRef.current = [];
+    const contentType = audioContentTypeRef.current;
+    audioContentTypeRef.current = null;
+    setRecording(false);
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      recorder.onerror = null;
+    }
+    if (chunks.length === 0 || contentType === null) {
+      if (mountedRef.current) {
+        setError("Je n’ai rien entendu. Réessayez ou écrivez votre question.");
+      }
+      return;
+    }
+    const audio = new Blob(chunks, { type: contentType });
+    if (audio.size === 0) {
+      if (mountedRef.current) {
+        setError("Je n’ai rien entendu. Réessayez ou écrivez votre question.");
+      }
+      return;
+    }
+    if (mountedRef.current) setTranscribing(true);
+    try {
+      const result = await api.transcribeAssistantAudio(audio, contentType);
+      if (!mountedRef.current || !openRef.current) return;
+      const transcript = result.text.trim();
+      if (transcript === "") {
+        setError("Je n’ai rien entendu. Réessayez ou écrivez votre question.");
+        return;
+      }
+      void sendRef.current(transcript);
+    } catch (caught) {
+      if (mountedRef.current && openRef.current) {
+        setError(
+          toErrorMessage(
+            caught,
+            "La transcription audio n’a pas abouti. Réessayez ou écrivez votre question.",
+          ),
+        );
+      }
+    } finally {
+      if (mountedRef.current) setTranscribing(false);
+    }
+  };
+
+  const startServerRecording = async (): Promise<void> => {
+    if (startingRecordingRef.current || busyRef.current) return;
+    const format = chooseAudioRecordingFormat();
+    const mediaDevices = navigator.mediaDevices;
+    if (
+      format === null ||
+      mediaDevices === undefined ||
+      typeof mediaDevices.getUserMedia !== "function"
+    ) {
+      setError("L’enregistrement audio n’est pas disponible dans ce navigateur.");
+      return;
+    }
+    startingRecordingRef.current = true;
+    try {
+      const stream = await mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current || !openRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        startingRecordingRef.current = false;
+        return;
+      }
+      const recorder = new MediaRecorder(stream, { mimeType: format.recorderMimeType });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      audioContentTypeRef.current = format.contentType;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        cancelServerRecording();
+        setError(
+          "L’enregistrement audio a échoué. Réessayez ou écrivez votre question.",
+        );
+      };
+      recorder.onstop = () => {
+        void finishServerRecording();
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      startingRecordingRef.current = false;
+      setRecording(true);
+      setError("");
+      recordingTimerRef.current = window.setTimeout(
+        () => stopServerRecording(),
+        ASSISTANT_RECORDING_MAX_MS,
+      );
+    } catch {
+      startingRecordingRef.current = false;
+      releaseMediaStream();
+      setRecording(false);
+      setError(
+        "Le microphone n’est pas accessible. Autorisez-le dans votre navigateur ou écrivez votre question.",
+      );
+    }
+  };
 
   const ask = useCallback(
     async (raw: string): Promise<void> => {
@@ -324,22 +497,46 @@ export function AssistantPanel({
   }, [ask]);
 
   useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    if (!isIosBrowser()) return;
+    const getCapability = api.getAssistantTranscription;
+    if (typeof getCapability !== "function") return;
+    let cancelled = false;
+    void getCapability()
+      .then((capability) => {
+        if (!cancelled) setServerTranscriptionAvailable(capability.available);
+      })
+      .catch(() => {
+        if (!cancelled) setServerTranscriptionAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
     if (open) return;
     stopListening();
+    cancelServerRecording();
     cancelSpeech();
     utteranceRef.current = null;
     setSpeakingMessageId(null);
     scrollTargetRef.current = null;
-  }, [open, stopListening]);
+  }, [open, stopListening, cancelServerRecording]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       stopListening();
+      cancelServerRecording();
       cancelSpeech();
       utteranceRef.current = null;
-    },
-    [stopListening],
-  );
+    };
+  }, [stopListening, cancelServerRecording]);
 
   useEffect(() => {
     if (!open) return;
@@ -360,16 +557,23 @@ export function AssistantPanel({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (recording || transcribing) return;
     stopListening();
     void ask(question);
   };
 
   const handleSuggestion = (suggestion: string): void => {
+    if (recording || transcribing) return;
     stopListening();
     void ask(suggestion);
   };
 
   const handleMic = (): void => {
+    if (recording) {
+      stopServerRecording();
+      return;
+    }
+    if (startingRecordingRef.current || transcribing) return;
     if (listening) {
       stopListening();
       return;
@@ -378,6 +582,10 @@ export function AssistantPanel({
     cancelSpeech();
     utteranceRef.current = null;
     setSpeakingMessageId(null);
+    if (serverTranscriptionEnabled) {
+      void startServerRecording();
+      return;
+    }
     const Recognition = getSpeechRecognition();
     if (!Recognition) return;
     try {
@@ -423,6 +631,7 @@ export function AssistantPanel({
 
   const handleSpeak = (message: ChatMessage & { readonly role: "assistant" }): void => {
     stopListening();
+    cancelServerRecording();
     if (speakingMessageId === message.id) {
       cancelSpeech();
       utteranceRef.current = null;
@@ -456,8 +665,9 @@ export function AssistantPanel({
   };
 
   const clearConversation = (): void => {
-    if (busyRef.current) return;
+    if (busyRef.current || recording || transcribing) return;
     stopListening();
+    cancelServerRecording();
     cancelSpeech();
     utteranceRef.current = null;
     setSpeakingMessageId(null);
@@ -465,6 +675,24 @@ export function AssistantPanel({
     setError("");
     setQuestion("");
   };
+
+  const voicePressed = listening || recording;
+  const voiceLabel = transcribing
+    ? "Transcription…"
+    : recording
+      ? "Arrêter"
+      : listening
+        ? "J’écoute…"
+        : "Parler";
+  const voiceHint = transcribing
+    ? "Transcription de l’enregistrement en cours…"
+    : recording
+      ? "Enregistrement en cours : touchez « Arrêter » pour transcrire."
+      : serverTranscriptionEnabled
+        ? "La dictée enregistre l’audio puis le fait transcrire par le service configuré."
+        : recognitionAvailable
+          ? "La dictée utilise le microphone de votre navigateur."
+          : "La dictée n’est pas disponible dans ce navigateur ; écrivez votre question.";
 
   return (
     <Drawer
@@ -496,7 +724,7 @@ export function AssistantPanel({
               className="btn btn--quiet btn--small assistant-panel__clear"
               type="button"
               onClick={clearConversation}
-              disabled={busy}
+              disabled={busy || recording || transcribing}
               aria-label="Effacer la conversation"
             >
               <Icon name="i-trash" />
@@ -581,7 +809,7 @@ export function AssistantPanel({
             className="assistant-suggestion"
             type="button"
             onClick={() => handleSuggestion(suggestion)}
-            disabled={busy}
+            disabled={busy || recording || transcribing}
           >
             {suggestion}
           </button>
@@ -609,34 +837,30 @@ export function AssistantPanel({
             maxLength={ASSISTANT_QUESTION_MAX_LENGTH}
             placeholder="Décrivez ce que vous cherchez…"
             autoComplete="off"
-            disabled={busy}
+            disabled={busy || recording || transcribing}
           />
-          {recognitionAvailable ? (
+          {voiceAvailable ? (
             <button
               className="assistant-mic"
               type="button"
-              aria-pressed={listening}
+              aria-pressed={voicePressed}
               onClick={handleMic}
-              disabled={busy}
+              disabled={busy || transcribing}
             >
               <Icon name="i-mic" />
-              <span>{listening ? "J’écoute…" : "Parler"}</span>
+              <span>{voiceLabel}</span>
             </button>
           ) : null}
           <button
             className="assistant-send"
             type="submit"
             aria-label="Envoyer la question"
-            disabled={busy || question.trim() === ""}
+            disabled={busy || recording || transcribing || question.trim() === ""}
           >
             <Icon name="i-send" />
           </button>
         </div>
-        <p className="assistant-composer__hint">
-          {recognitionAvailable
-            ? "La dictée utilise le microphone de votre navigateur."
-            : "La dictée n’est pas disponible dans ce navigateur ; écrivez votre question."}
-        </p>
+        <p className="assistant-composer__hint">{voiceHint}</p>
       </form>
     </Drawer>
   );

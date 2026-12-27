@@ -3,6 +3,7 @@ import { buildApp } from "./app.js";
 import { SqliteAuthRepository } from "./accounts/repository.js";
 import { AccountsService } from "./accounts/service.js";
 import { createOpenAiCompatibleAssistantGenerator } from "./assistant/provider.js";
+import { createOpenAiCompatibleTranscriber } from "./assistant/transcription.js";
 import { enrichExistingBooks } from "./books/enrichment.js";
 import { SqliteBooksRepository } from "./books/repository.js";
 import { todayISOInTimeZone } from "./clock.js";
@@ -75,6 +76,14 @@ async function main(): Promise<void> {
         baseUrl: config.assistant.apiBaseUrl,
       })
     : null;
+  const assistantTranscription =
+    config.assistant?.transcriptionModel === undefined
+      ? null
+      : createOpenAiCompatibleTranscriber({
+          apiKey: config.assistant.apiKey,
+          model: config.assistant.transcriptionModel,
+          baseUrl: config.assistant.apiBaseUrl,
+        });
   const app = buildApp({
     books,
     libraries: new SqliteLibrariesRepository(db),
@@ -91,6 +100,7 @@ async function main(): Promise<void> {
     secureCookies: config.secureCookies,
     auth: config.auth,
     assistantGenerator,
+    assistantTranscription,
     logger: true,
   });
   app.addHook("onClose", async () => {
