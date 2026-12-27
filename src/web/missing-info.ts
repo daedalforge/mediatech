@@ -1,6 +1,7 @@
 import { MAX_BOOK_TAGS } from "../domain/enrichment.js";
 import { normalizeIsbn } from "../domain/isbn.js";
 import { normalizeTags } from "../domain/library.js";
+import type { Book } from "../domain/types.js";
 import type { BookMetadata } from "../shared/api.js";
 import { descriptionQuery, selectDescription } from "./description-lookup.js";
 
@@ -32,6 +33,49 @@ export interface MissingMetadataPatch {
   readonly description?: string;
   readonly tags?: readonly string[];
   readonly filled: readonly MissingMetadataField[];
+}
+
+/** Résultat d'une récupération des informations manquantes, prêt à être affiché. */
+export interface MissingInfoOutcome {
+  readonly filled: readonly string[];
+  readonly failures: readonly string[];
+}
+
+/** Construit l'état de récupération à partir d'un livre enregistré. */
+export function missingInfoStateForBook(
+  book: Pick<Book, "title" | "author" | "isbn" | "tags" | "description" | "cover">,
+): MissingInfoState {
+  return {
+    isbn: book.isbn ?? "",
+    title: book.title,
+    author: book.author,
+    tags: book.tags,
+    description: book.description ?? "",
+    hasCover: book.cover !== null,
+  };
+}
+
+/** Formate le compte rendu d'une récupération, succès partiels et échecs compris. */
+export function missingInfoMessage(
+  filled: readonly string[],
+  failures: readonly string[],
+): { readonly text: string; readonly error: boolean } {
+  const failureDetail = failures.join(" ; ").replace(/[.\s]+$/, "");
+  if (filled.length > 0) {
+    const singular = filled.length === 1;
+    const message = `Information${singular ? "" : "s"} manquante${singular ? "" : "s"} récupérée${singular ? "" : "s"} : ${filled.join(", ")}.`;
+    return {
+      text: failures.length === 0 ? message : `${message} ${failureDetail}.`,
+      error: failures.length > 0,
+    };
+  }
+  return {
+    text:
+      failures.length > 0
+        ? `${failureDetail}.`.replace(/^./, (char) => char.toUpperCase())
+        : "Aucune information manquante trouvée.",
+    error: failures.length > 0,
+  };
 }
 
 /** Détermine les champs vides et l'action de recherche correspondante. */

@@ -16,6 +16,12 @@ import {
 } from "../../shared/covers.js";
 import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
+import {
+  missingInfoMessage,
+  missingInfoStateForBook,
+  planMissingInfo,
+  type MissingInfoOutcome,
+} from "../missing-info.js";
 import { Cover } from "./Cover.js";
 import { Drawer } from "./Drawer.js";
 import { LoanBadge } from "./LoanBadge.js";
@@ -36,6 +42,7 @@ interface BookPanelProps {
   readonly onReturnLoan: (book: Book, loan: LoanView) => Promise<void>;
   readonly onDeleteLoan: (book: Book, loan: LoanView) => void;
   readonly onRetrieveCover: (book: Book) => Promise<void>;
+  readonly onRetrieveMissingInfo: (book: Book) => Promise<MissingInfoOutcome>;
   readonly onUploadCover: (book: Book, image: File) => Promise<void>;
   readonly onLoadCoverMetadata: (isbn: string) => Promise<CoverMetadata | null>;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
@@ -61,6 +68,7 @@ export function BookPanel({
   onReturnLoan,
   onDeleteLoan,
   onRetrieveCover,
+  onRetrieveMissingInfo,
   onUploadCover,
   onLoadCoverMetadata,
   onUpdateStatus,
@@ -72,6 +80,11 @@ export function BookPanel({
   const [reviewBusy, setReviewBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [missingInfoBusy, setMissingInfoBusy] = useState(false);
+  const [missingInfoNotice, setMissingInfoNotice] = useState<{
+    readonly text: string;
+    readonly error: boolean;
+  } | null>(null);
   const [coverFailed, setCoverFailed] = useState(false);
   const [coverVersion, setCoverVersion] = useState(0);
   const [coverMetadata, setCoverMetadata] = useState<CoverMetadata | null>(null);
@@ -84,6 +97,8 @@ export function BookPanel({
     setReviewBusy(false);
     setCoverBusy(false);
     setUploadBusy(false);
+    setMissingInfoBusy(false);
+    setMissingInfoNotice(null);
     setPanelError("");
     setLoanBusyId(null);
   }, [book?.id]);
@@ -149,6 +164,23 @@ export function BookPanel({
     }
   }
 
+  async function handleMissingInfoRetrieve(): Promise<void> {
+    if (!book || missingInfoBusy) return;
+    setPanelError("");
+    setMissingInfoBusy(true);
+    setMissingInfoNotice(null);
+    try {
+      const outcome = await onRetrieveMissingInfo(book);
+      setMissingInfoNotice(missingInfoMessage(outcome.filled, outcome.failures));
+    } catch (error) {
+      setPanelError(
+        toErrorMessage(error, "Impossible de récupérer les informations manquantes."),
+      );
+    } finally {
+      setMissingInfoBusy(false);
+    }
+  }
+
   async function handleCoverUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const input = event.currentTarget;
     const file = input.files?.[0] ?? null;
@@ -211,6 +243,9 @@ export function BookPanel({
         .filter((loan) => loan.returnedOn !== null)
         .sort((first, second) => (second.returnedOn ?? "").localeCompare(first.returnedOn ?? ""))
     : [];
+  const missingInfoPlan = book ? planMissingInfo(missingInfoStateForBook(book)) : null;
+  const showMissingInfoButton =
+    missingInfoPlan !== null && missingInfoPlan.needsMetadata && missingInfoPlan.canSearch;
 
   return (
     <Drawer
@@ -240,50 +275,11 @@ export function BookPanel({
                 {book.cover === null || coverFailed ? (
                   <div className="panel__cover-missing">
                     <p>Couverture manquante</p>
-                    {book.isbn ? (
-                      <button
-                        className="btn btn--secondary btn--small"
-                        type="button"
-                        onClick={() => void handleCoverRetrieve()}
-                        disabled={coverBusy || uploadBusy}
-                        aria-busy={coverBusy}
-                      >
-                        {coverBusy ? "Recherche…" : "Récupérer la couverture"}
-                      </button>
-                    ) : (
+                    {!book.isbn ? (
                       <p className="panel__cover-hint">Ajoutez un ISBN pour la récupérer automatiquement.</p>
-                    )}
-                    <label
-                      className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy ? " is-disabled" : ""}`}
-                      aria-disabled={uploadBusy || coverBusy ? true : undefined}
-                    >
-                      {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
-                      <input
-                        className="sr-only"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        aria-label="Téléverser une couverture"
-                        disabled={uploadBusy || coverBusy}
-                        onChange={(event) => void handleCoverUpload(event)}
-                      />
-                    </label>
+                    ) : null}
                   </div>
-                ) : (
-                  <label
-                    className={`btn btn--quiet btn--small cover-upload${uploadBusy ? " is-disabled" : ""}`}
-                    aria-disabled={uploadBusy ? true : undefined}
-                  >
-                    {uploadBusy ? "Téléversement…" : "Changer la couverture"}
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      aria-label="Changer la couverture"
-                      disabled={uploadBusy}
-                      onChange={(event) => void handleCoverUpload(event)}
-                    />
-                  </label>
-                )}
+                ) : null}
               </div>
               <div className="panel__id">
                 <h2 className="panel__title" id="panel-title" tabIndex={-1} data-autofocus>{book.title}</h2>
@@ -291,6 +287,73 @@ export function BookPanel({
                 {book.isbn ? <p className="panel__isbn">ISBN {book.isbn}</p> : null}
               </div>
             </div>
+
+            <div className="panel__cover-actions">
+              {book.cover === null || coverFailed ? (
+                <>
+                  {book.isbn ? (
+                    <button
+                      className="btn btn--secondary btn--small"
+                      type="button"
+                      onClick={() => void handleCoverRetrieve()}
+                      disabled={coverBusy || uploadBusy || missingInfoBusy}
+                      aria-busy={coverBusy}
+                    >
+                      {coverBusy ? "Recherche…" : "Récupérer la couverture"}
+                    </button>
+                  ) : null}
+                  <label
+                    className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy || missingInfoBusy ? " is-disabled" : ""}`}
+                    aria-disabled={uploadBusy || coverBusy || missingInfoBusy ? true : undefined}
+                  >
+                    {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
+                    <input
+                      className="sr-only"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      aria-label="Téléverser une couverture"
+                      disabled={uploadBusy || coverBusy || missingInfoBusy}
+                      onChange={(event) => void handleCoverUpload(event)}
+                    />
+                  </label>
+                </>
+              ) : (
+                <label
+                  className={`btn btn--quiet btn--small cover-upload${uploadBusy || missingInfoBusy ? " is-disabled" : ""}`}
+                  aria-disabled={uploadBusy || missingInfoBusy ? true : undefined}
+                >
+                  {uploadBusy ? "Téléversement…" : "Changer la couverture"}
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    aria-label="Changer la couverture"
+                    disabled={uploadBusy || missingInfoBusy}
+                    onChange={(event) => void handleCoverUpload(event)}
+                  />
+                </label>
+              )}
+              {showMissingInfoButton ? (
+                <button
+                  className="btn btn--secondary btn--small"
+                  type="button"
+                  onClick={() => void handleMissingInfoRetrieve()}
+                  disabled={missingInfoBusy || coverBusy || uploadBusy}
+                  aria-busy={missingInfoBusy}
+                >
+                  {missingInfoBusy ? "Recherche…" : "Rechercher les informations manquantes"}
+                </button>
+              ) : null}
+            </div>
+
+            {missingInfoNotice ? (
+              <p
+                className={missingInfoNotice.error ? "field__message is-error" : "field__message"}
+                role={missingInfoNotice.error ? "alert" : "status"}
+              >
+                {missingInfoNotice.text}
+              </p>
+            ) : null}
 
             {coverMetadata?.source === "bnf" ? (
               <p className="panel__cover-credit">

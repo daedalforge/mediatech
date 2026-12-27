@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { BookMetadata } from "../shared/api.js";
 import {
+  missingInfoMessage,
+  missingInfoStateForBook,
   planMissingInfo,
   selectMissingMetadata,
   type MissingInfoState,
@@ -160,5 +162,53 @@ describe("selectMissingMetadata", () => {
     expect(patch.tags).toHaveLength(30);
     expect(patch.tags?.[0]).toBe("tag 0");
     expect(patch.filled).toContain("tags");
+  });
+});
+
+describe("missingInfoStateForBook", () => {
+  it("convertit les champs absents du livre en valeurs vides", () => {
+    expect(
+      missingInfoStateForBook({
+        title: "La Peste",
+        author: "",
+        isbn: null,
+        tags: [],
+        description: null,
+        cover: null,
+      }),
+    ).toEqual({
+      isbn: "",
+      title: "La Peste",
+      author: "",
+      tags: [],
+      description: "",
+      hasCover: false,
+    });
+  });
+});
+
+describe("missingInfoMessage", () => {
+  it("annonce les informations récupérées et les échecs partiels", () => {
+    expect(missingInfoMessage(["description", "tags"], [])).toEqual({
+      text: "Informations manquantes récupérées : description, tags.",
+      error: false,
+    });
+    expect(
+      missingInfoMessage(["couverture"], ["La recherche de métadonnées est indisponible"]),
+    ).toEqual({
+      text: "Information manquante récupérée : couverture. La recherche de métadonnées est indisponible.",
+      error: true,
+    });
+  });
+
+  it("formate un échec complet ou une absence de résultat", () => {
+    expect(missingInfoMessage([], ["couverture introuvable"])).toEqual({
+      text: "Couverture introuvable.",
+      error: true,
+    });
+    expect(missingInfoMessage([], [])).toEqual({
+      text: "Aucune information manquante trouvée.",
+      error: false,
+    });
   });
 });
