@@ -35,6 +35,7 @@ function renderForm(
     readonly onRetrieveCover?: (isbn: string) => Promise<CoverResponse>;
     readonly mode?: "add" | "edit";
     readonly book?: Book | null;
+    readonly existingBooks?: readonly Book[];
   } = {},
 ): Harness {
   const harness: Harness = {
@@ -58,6 +59,7 @@ function renderForm(
       open
       mode={options.mode ?? "add"}
       book={options.book ?? null}
+      existingBooks={options.existingBooks ?? []}
       locations={options.locations ?? []}
       onClose={harness.onClose}
       onCreate={harness.onCreate}
@@ -200,6 +202,125 @@ describe("BookFormDialog — scan d'ISBN", () => {
       expect(screen.getByLabelText("ISBN")).toHaveValue(""),
     );
     expect(harness.onSearchMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("BookFormDialog — livre déjà présent dans la bibliothèque", () => {
+  it("signale le même ISBN et détaille le livre existant", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: [BOOK] });
+
+    await user.type(screen.getByLabelText("ISBN"), "9782070368228");
+
+    expect(
+      await screen.findByText("Ce livre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+    const notice = screen.getByText("même ISBN").closest(".duplicate-notice");
+    expect(notice).toHaveTextContent("La Peste");
+    expect(notice).toHaveTextContent("Albert Camus");
+    expect(notice).toHaveTextContent("ISBN 9782070368228");
+    expect(screen.getByText("même ISBN")).toBeInTheDocument();
+  });
+
+  it("reconnaît un ISBN-10 déjà présent sous sa forme ISBN-13", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: [{ ...BOOK, isbn: "2-07-036822-X" }] });
+
+    await user.type(screen.getByLabelText("ISBN"), "9782070368228");
+
+    expect(
+      await screen.findByText("Ce livre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+  });
+
+  it("signale un même titre saisi à la main, sans tenir compte de la casse et des accents", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: [{ ...BOOK, title: "L'Étranger", isbn: null }] });
+
+    await user.type(screen.getByLabelText("Titre"), "l’etranger");
+
+    expect(
+      await screen.findByText(
+        "Un livre avec le même titre existe déjà dans la bibliothèque.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("même titre")).toBeInTheDocument();
+    expect(screen.queryByText(/\(ISBN /)).not.toBeInTheDocument();
+  });
+
+  it("signale le livre après un scan d'ISBN", async () => {
+    const harness = renderForm([], { existingBooks: [BOOK] });
+    await openScanner(harness);
+
+    harness.options?.onDetected("9782070368228");
+
+    expect(
+      await screen.findByText("Ce livre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("ISBN")).toHaveValue("9782070368228");
+  });
+
+  it("signale le livre après le préremplissage depuis un résultat de recherche", async () => {
+    const user = userEvent.setup();
+    renderForm([LA_PESTE], { existingBooks: [BOOK] });
+
+    await user.type(screen.getByLabelText("Titre, auteur ou ISBN"), "La Peste");
+    await user.click(screen.getByRole("button", { name: "Rechercher" }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Préremplir le formulaire avec La Peste, de Albert Camus",
+      }),
+    );
+
+    expect(
+      await screen.findByText("Ce livre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+  });
+
+  it("retire l'avertissement quand la saisie ne correspond plus", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: [BOOK] });
+
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    expect(
+      await screen.findByText(
+        "Un livre avec le même titre existe déjà dans la bibliothèque.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Titre"), " bis");
+
+    expect(
+      screen.queryByText("Un livre avec le même titre existe déjà dans la bibliothèque."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("liste plusieurs correspondances et en limite l'affichage à trois", async () => {
+    const user = userEvent.setup();
+    const others = [1, 2, 3, 4].map((index) => ({
+      ...BOOK,
+      id: `b${index}`,
+      author: "",
+      isbn: null,
+    }));
+    renderForm([], { existingBooks: [{ ...BOOK, id: "b0" }, ...others] });
+
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.type(screen.getByLabelText("ISBN"), "9782070368228");
+
+    expect(
+      await screen.findByText("5 livres correspondent déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("… et 2 autres.")).toBeInTheDocument();
+    expect(screen.getAllByText("même titre")).toHaveLength(2);
+  });
+
+  it("n'affiche pas d'avertissement en modification du livre", () => {
+    renderForm([], { mode: "edit", book: BOOK, existingBooks: [BOOK] });
+
+    expect(
+      screen.queryByText("Ce livre existe déjà dans la bibliothèque."),
+    ).not.toBeInTheDocument();
   });
 });
 
