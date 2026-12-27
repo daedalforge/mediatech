@@ -17,7 +17,11 @@ import {
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
-import { planMissingInfo, selectMissingMetadata } from "../missing-info.js";
+import {
+  missingInfoMessage,
+  planMissingInfo,
+  selectMissingMetadata,
+} from "../missing-info.js";
 import { Cover } from "./Cover.js";
 import { LocationPicker } from "./LocationPicker.js";
 import { Modal } from "./Modal.js";
@@ -371,23 +375,7 @@ export function BookFormDialog({
     } finally {
       if (sequence === missingInfoSeq.current) {
         setMissingInfoBusy(false);
-        const failureDetail = failures.join(" ; ").replace(/[.\s]+$/, "");
-        if (filled.length > 0) {
-          const singular = filled.length === 1;
-          const message = `Information${singular ? "" : "s"} manquante${singular ? "" : "s"} récupérée${singular ? "" : "s"} : ${filled.join(", ")}.`;
-          setMissingInfoNotice({
-            text: failures.length === 0 ? message : `${message} ${failureDetail}.`,
-            ...(failures.length > 0 ? { error: true } : {}),
-          });
-        } else {
-          setMissingInfoNotice({
-            text:
-              failures.length > 0
-                ? `${failureDetail}.`.replace(/^./, (char) => char.toUpperCase())
-                : "Aucune information manquante trouvée.",
-            error: failures.length > 0,
-          });
-        }
+        setMissingInfoNotice(missingInfoMessage(filled, failures));
       }
     }
   }

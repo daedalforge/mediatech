@@ -2039,6 +2039,114 @@ describe("App — couvertures", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent("Stockage indisponible.");
     expect(fake.calls.updates).toEqual([]);
   });
+
+  it("récupère les informations manquantes depuis la fiche sans ouvrir le formulaire", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([ASTERIX], {
+      searchResults: [
+        {
+          title: "Astérix",
+          author: "René Goscinny",
+          isbn: null,
+          description: "Un village gaulois résiste.",
+          tags: ["bd"],
+          cover: null,
+        },
+      ],
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Astérix" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Astérix, de René Goscinny" }));
+    const panel = await screen.findByRole("dialog", { name: "Astérix" });
+
+    await user.click(
+      within(panel).getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
+
+    expect(await within(panel).findByText("Un village gaulois résiste.")).toBeInTheDocument();
+    expect(within(panel).getByText("Information manquante récupérée : description.")).toBeInTheDocument();
+    expect(
+      within(panel).queryByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).not.toBeInTheDocument();
+    expect(fake.calls.searches).toEqual(["Astérix René Goscinny"]);
+    expect(fake.calls.coverRetrievals).toEqual([]);
+    expect(fake.calls.updates).toEqual([
+      {
+        libraryId: "l1",
+        id: "b5",
+        payload: { description: "Un village gaulois résiste." },
+      },
+    ]);
+  });
+
+  it("masque la recherche des informations manquantes quand tout est renseigné", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }));
+    const panel = await screen.findByRole("dialog", { name: "Dune" });
+    expect(
+      within(panel).queryByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("complète aussi la couverture depuis la fiche quand un ISBN est présent", async () => {
+    const user = userEvent.setup();
+    const missing = createDomainBook(
+      {
+        id: "b9",
+        libraryId: "l1",
+        title: "Les Misérables",
+        isbn: "9782070409228",
+        tags: [],
+        description: null,
+        cover: null,
+      },
+      "2025-01-10",
+    );
+    const fake = createFakeApi([missing], {
+      searchResults: [
+        {
+          title: "Les Misérables",
+          author: "Victor Hugo",
+          isbn: "9782070409228",
+          description: "L’histoire de Jean Valjean.",
+          tags: ["roman", "classique"],
+          cover: null,
+        },
+      ],
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Les Misérables" });
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Les Misérables" }));
+    const panel = await screen.findByRole("dialog", { name: "Les Misérables" });
+
+    await user.click(
+      within(panel).getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
+
+    expect(await within(panel).findByText("L’histoire de Jean Valjean.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole("button", { name: "Rechercher les informations manquantes" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(fake.calls.searches).toEqual(["9782070409228"]);
+    expect(fake.calls.coverRetrievals).toEqual(["9782070409228"]);
+    expect(fake.calls.updates).toEqual([
+      {
+        libraryId: "l1",
+        id: "b9",
+        payload: {
+          author: "Victor Hugo",
+          description: "L’histoire de Jean Valjean.",
+          tags: ["roman", "classique"],
+          cover: "/api/covers/isbn/9782070409228",
+        },
+      },
+    ]);
+  });
 });
 
 

@@ -59,6 +59,12 @@ import { MoveBookDialog } from "./components/MoveBookDialog.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
 import { Icon } from "./icons.js";
+import {
+  missingInfoStateForBook,
+  planMissingInfo,
+  selectMissingMetadata,
+  type MissingInfoOutcome,
+} from "./missing-info.js";
 import type { InstallPromptEvent } from "./pwa.js";
 import {
   activeFacetCount,
@@ -742,6 +748,55 @@ export function Workspace({
     const updated = await api.updateBook(libraryId, book.id, { cover });
     setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     notify(`${quote(updated.title)} : couverture téléversée.`);
+  }
+
+  async function handlePanelRetrieveMissingInfo(book: Book): Promise<MissingInfoOutcome> {
+    const libraryId = requireActiveLibrary();
+    const state = missingInfoStateForBook(book);
+    const plan = planMissingInfo(state);
+    const filled: string[] = [];
+    const failures: string[] = [];
+    if (!plan.hasMissing || !plan.canSearch) return { filled, failures };
+
+    const payload: UpdateBookPayload = {};
+    if (plan.needsMetadata && plan.metadataQuery !== null) {
+      try {
+        const results = await api.searchMetadata(plan.metadataQuery);
+        const patch = selectMissingMetadata(results, state);
+        if (patch.author !== undefined) {
+          payload.author = patch.author;
+          filled.push("auteur");
+        }
+        if (patch.description !== undefined) {
+          payload.description = patch.description;
+          filled.push("description");
+        }
+        if (patch.tags !== undefined) {
+          payload.tags = patch.tags;
+          filled.push("tags");
+        }
+        if (patch.filled.length === 0) {
+          failures.push("aucune information trouvée dans le catalogue");
+        }
+      } catch (error) {
+        failures.push(toErrorMessage(error, "La recherche de métadonnées est indisponible."));
+      }
+    }
+
+    if (plan.searchCover) {
+      try {
+        payload.cover = (await api.retrieveCover(book.isbn ?? "")).cover;
+        filled.push("couverture");
+      } catch {
+        failures.push("couverture introuvable");
+      }
+    }
+
+    if (Object.keys(payload).length > 0) {
+      const updated = await api.updateBook(libraryId, book.id, payload);
+      setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    }
+    return { filled, failures };
   }
 
   async function handleMoveBook(bookId: string, locationId: string | null): Promise<void> {
@@ -1525,6 +1580,7 @@ export function Workspace({
         onReturnLoan={handleReturnLoan}
         onDeleteLoan={handleRequestDeleteLoan}
         onRetrieveCover={handlePanelRetrieveCover}
+        onRetrieveMissingInfo={handlePanelRetrieveMissingInfo}
         onUploadCover={handlePanelUploadCover}
         onLoadCoverMetadata={api.getCoverMetadata}
         onUpdateStatus={(id, status) => updateBookTracking(id, { status })}

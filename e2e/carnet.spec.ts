@@ -400,6 +400,72 @@ test.describe("carnet authentifié", () => {
     await expect(editDialog).toBeHidden();
   });
 
+  test("recherche les informations manquantes directement depuis la fiche", async ({ page, request }) => {
+    const metadata = {
+      title: "1984",
+      author: "George Orwell",
+      isbn: "9782070368228",
+      description: "Un monde surveillé par Big Brother.",
+      tags: ["science-fiction"],
+      cover: null,
+    };
+    const queries: string[] = [];
+    await page.route("**/api/metadata/search**", async (route) => {
+      queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+    await page.route("**/api/covers/**", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.endsWith("/resolve")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ cover: "/api/covers/isbn/9782070368228" }),
+        });
+      } else if (pathname.endsWith("/meta")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ source: "openlibrary", fetchedAt: "2026-12-26T10:00:00.000Z" }),
+        });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: "image/png",
+          body: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "base64",
+          ),
+        });
+      }
+    });
+
+    await seedBook(request, {
+      title: "1984",
+      author: "George Orwell",
+      isbn: "9782070368228",
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Ouvrir la fiche de 1984, de George Orwell" }).click();
+    const panel = page.getByRole("dialog", { name: "1984" });
+    await panel.getByRole("button", { name: "Rechercher les informations manquantes" }).click();
+
+    await expect(panel.getByText("Un monde surveillé par Big Brother.")).toBeVisible();
+    await expect(panel.getByText("science-fiction")).toBeVisible();
+    await expect(panel.locator("img.cover__img")).toHaveAttribute(
+      "src",
+      "/api/covers/isbn/9782070368228",
+    );
+    await expect(
+      panel.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).toHaveCount(0);
+    expect(queries).toEqual(["9782070368228"]);
+  });
+
   test("récupère la couverture et l'emplacement directement à l'ajout", async ({ page, request }) => {
     const locationResponse = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
       data: { name: "Maison" },
