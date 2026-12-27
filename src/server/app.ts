@@ -9,6 +9,7 @@ import { basicAuthChallenge, hasValidCredentials, type AuthConfig } from "./auth
 import { registerAssistantRoutes } from "./assistant/routes.js";
 import { AssistantService } from "./assistant/service.js";
 import type { AssistantGenerator } from "./assistant/provider.js";
+import type { AssistantTranscriber } from "./assistant/transcription.js";
 import { registerBookRoutes } from "./books/routes.js";
 import { registerCoverRoutes } from "./covers/routes.js";
 import type { CoverService } from "./covers/service.js";
@@ -46,6 +47,7 @@ export interface BuildAppOptions {
   readonly secureCookies?: boolean | undefined;
   readonly auth?: AuthConfig | null;
   readonly assistantGenerator?: AssistantGenerator | null;
+  readonly assistantTranscription?: AssistantTranscriber | null;
 }
 
 /** Construit l'application HTTP sans l'écouter (utilisable dans les tests). */
@@ -123,7 +125,10 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     generator: options.assistantGenerator ?? null,
     metadata: options.metadata,
   });
-  registerAssistantRoutes(app, { assistant });
+  registerAssistantRoutes(app, {
+    assistant,
+    transcription: options.assistantTranscription ?? null,
+  });
 
   if (options.webDist) {
     const root = resolve(options.webDist);

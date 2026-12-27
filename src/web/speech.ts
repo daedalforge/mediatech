@@ -1,5 +1,7 @@
 /** Petits adaptateurs autour des API voix du navigateur, sans dépendance externe. */
 
+import type { AssistantAudioContentType } from "../shared/assistant.js";
+
 export interface SpeechRecognitionAlternativeLike {
   readonly transcript: string;
 }
@@ -81,3 +83,47 @@ export function createFrenchSpeech(text: string): SpeechSynthesisUtterance | nul
 export function cancelSpeech(): void {
   if (speechSynthesisSupported()) window.speechSynthesis.cancel();
 }
+
+export interface AudioRecordingFormat {
+  readonly recorderMimeType: string;
+  readonly contentType: AssistantAudioContentType;
+}
+
+const AUDIO_RECORDING_FORMATS: readonly AudioRecordingFormat[] = [
+  { recorderMimeType: "audio/mp4", contentType: "audio/mp4" },
+  { recorderMimeType: "audio/webm;codecs=opus", contentType: "audio/webm" },
+  { recorderMimeType: "audio/webm", contentType: "audio/webm" },
+  { recorderMimeType: "audio/ogg;codecs=opus", contentType: "audio/ogg" },
+  { recorderMimeType: "audio/ogg", contentType: "audio/ogg" },
+];
+
+/** Vrai pour iPhone, iPad et l’iPadOS qui se présente comme un Mac tactile. */
+export function isIosBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const userAgent = navigator.userAgent;
+  return (
+    /iPad|iPhone|iPod/.test(userAgent) ||
+    (userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function browserAudioRecordingSupported(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof MediaRecorder !== "undefined" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function"
+  );
+}
+
+/** Choisit un format d’enregistrement compris par le navigateur et le serveur. */
+export function chooseAudioRecordingFormat(): AudioRecordingFormat | null {
+  if (typeof MediaRecorder === "undefined") return null;
+  return (
+    AUDIO_RECORDING_FORMATS.find((format) =>
+      MediaRecorder.isTypeSupported(format.recorderMimeType),
+    ) ?? null
+  );
+}
+
+/** Durée maximale d’un enregistrement vocal avant arrêt automatique. */
+export const ASSISTANT_RECORDING_MAX_MS = 60_000;

@@ -274,6 +274,8 @@ La route cherche dans **toutes les bibliothèques accessibles** au compte connec
 | Méthode | Chemin | Description |
 | --- | --- | --- |
 | `POST` | `/api/assistant` | Corps strict : `{ "question": "..." }` (1 à 500 caractères). Renvoie une réponse sourcée ; `400` si la question est vide, trop longue ou si le corps contient un champ inconnu. |
+| `GET` | `/api/assistant/transcription` | Indique si la transcription serveur de la dictée est configurée : `{ "available": boolean }`. Exige une session. |
+| `POST` | `/api/assistant/transcription` | Corps audio brut : `Content-Type` parmi `audio/mp4`, `audio/webm`, `audio/ogg`, 2 Mo maximum, session obligatoire. Renvoie `{ "text": "..." }`, tronqué à 500 caractères. `400` sans audio, `413` trop volumineux, `415` format refusé, `503` service non configuré, `502` échec du fournisseur. L'audio n'est ni stocké ni journalisé. |
 
 Exemple de réponse :
 
@@ -321,6 +323,7 @@ Exemple de réponse :
 - `generatedBy` vaut `model` quand une réponse a été rédigée par le fournisseur IA configuré, et `local` sinon (aucune clé, réponse invalide ou fournisseur indisponible). Le repli local reste toujours disponible.
 - Le contexte transmis au fournisseur contient, pour les livres locaux, le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours éventuel ; pour les notices externes, le titre, l'auteur, l'ISBN, les tags, la description et la source, sans statut, emplacement ni prêt locaux. Il ne contient jamais l'avis ni la note personnelle (étoiles), ni le suivi d'un autre membre. Le nombre de pages n'est pas stocké et ne doit pas être inventé.
 - Configuration facultative : `ASSISTANT_API_KEY`, `ASSISTANT_MODEL` et, si le fournisseur n'est pas OpenAI, `ASSISTANT_API_BASE_URL`. La clé et le modèle doivent être fournis ensemble. L'API appelée est compatible avec `/chat/completions` d'OpenAI et le mode JSON ; les messages et la clé ne sont jamais journalisés.
+- Transcription iOS facultative : `ASSISTANT_TRANSCRIPTION_MODEL` (même clé et URL de base que le fournisseur IA, par exemple `whisper-large-v3` chez OVHcloud) active `GET/POST /api/assistant/transcription`. Sur iOS, la dictée enregistre l'audio avec `MediaRecorder`, l'envoie une fois au serveur puis envoie le texte à `POST /api/assistant`. Hors iOS, ou sans modèle de transcription, la dictée reste l'API vocale du navigateur. Le service de transcription peut être facturé séparément.
 - Aucune migration ni persistance de conversation : l'historique reste dans la mémoire du navigateur et peut être effacé.
 
 ## Application installable et scan d'ISBN

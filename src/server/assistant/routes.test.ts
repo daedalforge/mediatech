@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ASSISTANT_QUESTION_MAX_LENGTH } from "../../domain/assistant.js";
 import type { Book, Location } from "../../domain/types.js";
+import { ASSISTANT_AUDIO_MAX_BYTES } from "../../shared/assistant.js";
 import type { AssistantResponse, BookMetadata } from "../../shared/api.js";
 import {
   createLibraryForTest,
@@ -13,6 +15,7 @@ import type {
   AssistantGenerator,
 } from "./provider.js";
 import type { MetadataProvider } from "../metadata/provider.js";
+import type { AssistantTranscriber } from "./transcription.js";
 
 let server: TestServer | null = null;
 
@@ -110,9 +113,13 @@ async function ask(
 async function seed(
   generator: AssistantGenerator | null = null,
   metadata?: MetadataProvider,
+  transcription: AssistantTranscriber | null = null,
 ): Promise<SeedContext> {
+  await server?.close();
+  server = null;
   server = createTestServer({
     assistantGenerator: generator,
+    assistantTranscription: transcription,
     ...(metadata ? { metadata } : {}),
   });
   const account = await registerAccount(server, {
@@ -634,5 +641,125 @@ describe("API /api/assistant — fournisseur IA", () => {
     const fallback = await ask(context.server, context.cookie, "Un polar");
     expect(fallback.generatedBy).toBe("local");
     expect(fallback.books.map((book) => book.title)).toEqual(["Le Dahlia noir"]);
+  });
+});
+
+describe("API /api/assistant/transcription", () => {
+  it("indique si la transcription serveur est configurée", async () => {
+    const withoutTranscription = await seed();
+    const unavailable = await withoutTranscription.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/transcription",
+      headers: { cookie: withoutTranscription.cookie },
+    });
+    expect(unavailable.statusCode).toBe(200);
+    expect(unavailable.json()).toEqual({ available: false });
+
+    const withTranscription = await seed(null, undefined, {
+      transcribe: vi.fn(async () => "Un polar"),
+    });
+    const available = await withTranscription.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/transcription",
+      headers: { cookie: withTranscription.cookie },
+    });
+    expect(available.statusCode).toBe(200);
+    expect(available.json()).toEqual({ available: true });
+  });
+
+  it("transcrit un enregistrement authentifié sans le stocker", async () => {
+    const transcribe = vi.fn(async () => "  Un polar  ");
+    const context = await seed(null, undefined, { transcribe });
+    const response = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: context.cookie, "content-type": "audio/mp4" },
+      payload: Buffer.from([1, 2, 3]),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ text: "Un polar" });
+    expect(transcribe).toHaveBeenCalledWith(expect.any(Uint8Array), "audio/mp4");
+  });
+
+  it("tronque la transcription à la longueur maximale d'une question", async () => {
+    const context = await seed(null, undefined, {
+      transcribe: vi.fn(async () => "x".repeat(2_500)),
+    });
+    const response = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: context.cookie, "content-type": "audio/webm" },
+      payload: Buffer.from([1]),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { text: string }).text).toHaveLength(
+      ASSISTANT_QUESTION_MAX_LENGTH,
+    );
+  });
+
+  it("refuse un service non configuré, un format, un corps vide ou trop grand", async () => {
+    const withoutTranscription = await seed();
+    const unavailable = await withoutTranscription.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: withoutTranscription.cookie, "content-type": "audio/mp4" },
+      payload: Buffer.from([1]),
+    });
+    expect(unavailable.statusCode).toBe(503);
+
+    const context = await seed(null, undefined, {
+      transcribe: vi.fn(async () => "Un polar"),
+    });
+    const unsupported = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: context.cookie, "content-type": "text/plain" },
+      payload: "bonjour",
+    });
+    expect(unsupported.statusCode).toBe(415);
+
+    const empty = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: context.cookie, "content-type": "audio/mp4" },
+    });
+    expect(empty.statusCode).toBe(400);
+
+    const tooLarge = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: context.cookie, "content-type": "audio/mp4" },
+      payload: Buffer.alloc(ASSISTANT_AUDIO_MAX_BYTES + 1),
+    });
+    expect(tooLarge.statusCode).toBe(413);
+  });
+
+  it("exige une session et signale une panne du fournisseur", async () => {
+    const unauthenticated = await seed(null, undefined, {
+      transcribe: vi.fn(async () => "Un polar"),
+    });
+    const denied = await unauthenticated.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/transcription",
+    });
+    expect(denied.statusCode).toBe(401);
+
+    const failing = await seed(null, undefined, {
+      transcribe: vi.fn(async () => {
+        throw new Error("Panne fournisseur.");
+      }),
+    });
+    const response = await failing.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/transcription",
+      headers: { cookie: failing.cookie, "content-type": "audio/ogg" },
+      payload: Buffer.from([1]),
+    });
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toEqual({
+      error: "La transcription audio a échoué. Réessayez ou écrivez votre question.",
+    });
   });
 });

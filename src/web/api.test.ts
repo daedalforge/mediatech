@@ -392,6 +392,42 @@ describe("createLibraryApi — assistant", () => {
     expect(calls[0]).toMatchObject({ path: "/api/assistant", method: "POST" });
     expect(calls[0]?.body).toBe(JSON.stringify({ question: "Un polar" }));
   });
+
+  it("lit la disponibilité de la transcription et envoie un audio brut", async () => {
+    const calls: Array<{
+      readonly path: string;
+      readonly method: string;
+      readonly headers: Headers;
+      readonly body: unknown;
+    }> = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      calls.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        headers: new Headers(init?.headers),
+        body: init?.body,
+      });
+      return calls.length === 1
+        ? responseJson({ available: true })
+        : responseJson({ text: "Un polar" });
+    };
+    const api = createLibraryApi(fetchMock);
+
+    await expect(api.getAssistantTranscription()).resolves.toEqual({ available: true });
+    const audio = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/mp4" });
+    await expect(api.transcribeAssistantAudio(audio, "audio/mp4")).resolves.toEqual({
+      text: "Un polar",
+    });
+
+    expect(calls[0]).toMatchObject({
+      path: "/api/assistant/transcription",
+      method: "GET",
+    });
+    expect(calls[1]?.path).toBe("/api/assistant/transcription");
+    expect(calls[1]?.method).toBe("POST");
+    expect(calls[1]?.headers.get("content-type")).toBe("audio/mp4");
+    expect(calls[1]?.body).toBe(audio);
+  });
 });
 
 describe("createLibraryApi — erreurs", () => {

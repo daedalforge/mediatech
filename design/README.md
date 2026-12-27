@@ -78,7 +78,7 @@ Elle compare trois directions :
 | **B — Dans la recherche** | Champ de recherche naturelle avec micro, résultats dans la liste existante. | Changement minimal et familier, sans historique de conversation. |
 | **C — Pistes de lecture** | Page de chemins proposés à partir du fonds : court ce soir, pile À lire, autour d’un auteur. | Fait découvrir et redécouvrir ce que l’on possède sans attendre une question. |
 
-La direction **A — Le bibliothécaire** est retenue et implémentée dans l’application React (`src/web/`) : panneau latéral sur desktop, plein écran sur mobile, dictée et lecture par les API vocales du navigateur, réponses sourcées et ouverture des fiches. L’implémentation étend la portée à **toutes les bibliothèques accessibles** au compte connecté, avec son propre suivi de lecture, et aux **catalogues externes** (BnF, Open Library, Google Books) pour les livres absents ; la maquette autonome reste la référence visuelle.
+La direction **A — Le bibliothécaire** est retenue et implémentée dans l’application React (`src/web/`) : panneau latéral sur desktop, plein écran sur mobile, dictée et lecture par les API vocales du navigateur, et sur iOS enregistrement puis transcription serveur lorsque le modèle est configuré, réponses sourcées et ouverture des fiches. L’implémentation étend la portée à **toutes les bibliothèques accessibles** au compte connecté, avec son propre suivi de lecture, et aux **catalogues externes** (BnF, Open Library, Google Books) pour les livres absents ; la maquette autonome reste la référence visuelle.
 
 Le prototype :
 
