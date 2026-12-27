@@ -469,7 +469,7 @@ describe("API /api/assistant — livres hors bibliothèque", () => {
     expect(response.answer).toContain("Vous avez 3 livres d’Albert Camus");
     expect(response.answer).toContain("Hors bibliothèque, les catalogues externes citent");
     expect(response.answer).toContain("La Chute");
-    expect(metadata.queries).toEqual(["camus"]);
+    expect(metadata.queries).toEqual(["Albert Camus"]);
   });
 
   it("ne sollicite pas les catalogues pour une recherche locale satisfaite", async () => {

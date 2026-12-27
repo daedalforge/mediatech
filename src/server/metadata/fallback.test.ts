@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BookMetadata } from "../../shared/api.js";
-import { createIsbnFallbackMetadataProvider } from "./fallback.js";
+import {
+  createIsbnFallbackMetadataProvider,
+  createTextFallbackMetadataProvider,
+} from "./fallback.js";
 import type { MetadataProvider } from "./provider.js";
 
 const dune: BookMetadata = {
@@ -164,5 +167,64 @@ describe("createIsbnFallbackMetadataProvider", () => {
       }),
     });
     await expect(composedWithFallbackFailure.search("9782266307307")).rejects.toBe(fallbackFailure);
+  });
+});
+
+describe("createTextFallbackMetadataProvider", () => {
+  it("utilise le repli quand le fournisseur principal échoue ou ne trouve rien", async () => {
+    const failing = vi.fn(async () => {
+      throw new Error("Open Library indisponible");
+    });
+    const fallback = vi.fn(async () => [dune]);
+    const afterFailure = createTextFallbackMetadataProvider({
+      primary: provider(failing),
+      fallback: provider(fallback),
+    });
+    await expect(afterFailure.search("Dune")).resolves.toEqual([dune]);
+    expect(fallback).toHaveBeenCalledWith("Dune");
+
+    const empty = vi.fn(async () => [] as BookMetadata[]);
+    const fallbackAfterEmpty = vi.fn(async () => [dune]);
+    const afterEmpty = createTextFallbackMetadataProvider({
+      primary: provider(empty),
+      fallback: provider(fallbackAfterEmpty),
+    });
+    await expect(afterEmpty.search("Dune")).resolves.toEqual([dune]);
+    expect(fallbackAfterEmpty).toHaveBeenCalledWith("Dune");
+  });
+
+  it("ne sollicite pas le repli quand le principal a des résultats", async () => {
+    const primary = vi.fn(async () => [completeDune]);
+    const fallback = vi.fn(async () => [dune]);
+    const composed = createTextFallbackMetadataProvider({
+      primary: provider(primary),
+      fallback: provider(fallback),
+    });
+
+    await expect(composed.search("Dune")).resolves.toEqual([completeDune]);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("propage l'erreur du repli quand le principal ne trouve rien", async () => {
+    const failure = new Error("BnF indisponible");
+    const composed = createTextFallbackMetadataProvider({
+      primary: provider(async () => []),
+      fallback: provider(async () => {
+        throw failure;
+      }),
+    });
+
+    await expect(composed.search("Dune")).rejects.toBe(failure);
+  });
+
+  it("renvoie vide si le principal échoue mais que le repli répond quand même", async () => {
+    const composed = createTextFallbackMetadataProvider({
+      primary: provider(async () => {
+        throw new Error("Open Library indisponible");
+      }),
+      fallback: provider(async () => []),
+    });
+
+    await expect(composed.search("Dune")).resolves.toEqual([]);
   });
 });

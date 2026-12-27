@@ -269,6 +269,18 @@ function findAuthors(
   return { terms, names };
 }
 
+/** Quand la question ne cite qu'un auteur local, cherche son nom complet dans le catalogue. */
+function externalQueryWithKnownAuthor(
+  query: string,
+  authors: { readonly terms: readonly string[]; readonly names: readonly string[] },
+): string {
+  if (authors.names.length !== 1) return query;
+  const tokens = query.split(" ").filter(Boolean);
+  const terms = new Set(authors.terms);
+  if (tokens.length === 0 || !tokens.every((token) => terms.has(token))) return query;
+  return authors.names[0] ?? query;
+}
+
 /** Analyse une question en critères exploitables, sans dépendre de l'IA. */
 export function parseAssistantIntent(
   question: string,
@@ -308,7 +320,10 @@ export function parseAssistantIntent(
   const borrowed = BORROWED_PATTERN.test(normalizedQuestion);
   const loanDirection: LoanDirection | null =
     lent && !borrowed ? "lent" : borrowed && !lent ? "borrowed" : null;
-  const externalQuery = externalQueryFrom(question, tokens);
+  const externalQuery = externalQueryWithKnownAuthor(
+    externalQueryFrom(question, tokens),
+    authors,
+  );
 
   const excluded = new Set<string>([
     ...authors.terms,

@@ -1,4 +1,7 @@
-import { createIsbnFallbackMetadataProvider } from "./fallback.js";
+import {
+  createIsbnFallbackMetadataProvider,
+  createTextFallbackMetadataProvider,
+} from "./fallback.js";
 import type { MetadataProvider } from "./provider.js";
 
 export interface MetadataProviderChainOptions {
@@ -13,19 +16,23 @@ export interface MetadataProviderChainOptions {
  * (autre édition du même ouvrage). Les recherches titre/auteur restent sur Open Library.
  */
 export function createMetadataProviderChain(options: MetadataProviderChainOptions): MetadataProvider {
+  const text = createTextFallbackMetadataProvider({
+    primary: options.openLibrary,
+    fallback: options.bnf,
+  });
   const bnfThenOpenLibrary = createIsbnFallbackMetadataProvider({
     primary: options.bnf,
     fallback: options.openLibrary,
-    text: options.openLibrary,
+    text,
   });
   const withGoogle = createIsbnFallbackMetadataProvider({
     primary: bnfThenOpenLibrary,
     fallback: options.googleBooks,
-    text: options.openLibrary,
+    text,
   });
   return createIsbnFallbackMetadataProvider({
     primary: withGoogle,
     fallback: options.openLibraryRelated,
-    text: options.openLibrary,
+    text,
   });
 }

@@ -1,5 +1,5 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { isbn10FromIsbn13, isbn13FromIsbn10 } from "../../domain/isbn.js";
+import { isbn10FromIsbn13, isbn13FromIsbn10, normalizeIsbn } from "../../domain/isbn.js";
 import type { BookMetadata } from "../../shared/api.js";
 import { composeSeriesTitle, metadataTags } from "./format.js";
 import { normalizedIsbnQuery } from "./isbn.js";
@@ -9,6 +9,8 @@ import { cleanOptionalText } from "./text.js";
 export interface BnFMetadataProviderOptions {
   readonly fetch?: FetchLike;
   readonly timeoutMs?: number;
+  /** Délai des recherches texte, qui interrogent deux index et récupèrent plus de notices. */
+  readonly textTimeoutMs?: number;
   readonly cacheTtlMs?: number;
   readonly now?: () => number;
   readonly userAgent?: string;
@@ -16,10 +18,12 @@ export interface BnFMetadataProviderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 5_000;
+const DEFAULT_TEXT_TIMEOUT_MS = 10_000;
 const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
 const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_BASE_URL = "https://catalogue.bnf.fr";
 const SEARCH_LIMIT = 5;
+const TEXT_SEARCH_CANDIDATE_LIMIT = 20;
 const RELATED_SEARCH_LIMIT = 50;
 
 const PERSON_TAGS = new Set(["700", "701", "702"]);
@@ -59,6 +63,11 @@ interface ParsedBnfRecord {
   readonly authorSurname: string | null;
 }
 
+interface ParsedBnfResponse {
+  readonly records: ParsedBnfRecord[];
+  readonly count: number;
+}
+
 function asObject(value: unknown): XmlObject | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as XmlObject) : null;
 }
@@ -91,6 +100,59 @@ function parseField(raw: unknown): BnfField | null {
 
 function fieldValue(field: BnfField | undefined, code: string): string | null {
   return field?.subfields.find((subfield) => subfield.code === code)?.value ?? null;
+}
+
+function isbnFromFields(fields: readonly BnfField[]): string | null {
+  const raw = fieldValue(fields.find((field) => field.tag === "010"), "a");
+  return raw === null ? null : normalizeIsbn(raw);
+}
+
+type BnfTextOrigin = "title" | "author";
+
+const TEXT_CONNECTORS = new Set([
+  "le",
+  "la",
+  "les",
+  "l",
+  "un",
+  "une",
+  "des",
+  "du",
+  "de",
+  "d",
+  "au",
+  "aux",
+]);
+
+function comparableKey(value: string): string {
+  return normalizedKey(value)
+    .split(" ")
+    .filter((token) => token !== "" && !TEXT_CONNECTORS.has(token))
+    .join(" ");
+}
+
+function textRelevance(
+  metadata: BookMetadata,
+  normalizedQuery: string,
+  origin: BnfTextOrigin,
+): number {
+  const queryKey = comparableKey(normalizedQuery);
+  const queryTokens = queryKey.split(" ").filter(Boolean);
+  const title = comparableKey(metadata.title);
+  const author = comparableKey(metadata.author);
+  const target = origin === "title" ? title : author;
+  const other = origin === "title" ? author : title;
+  const targetTokens = target.split(" ").filter(Boolean);
+  const matches = queryTokens.filter((token) => targetTokens.includes(token)).length;
+  const coverage = queryTokens.length === 0 ? 0 : matches / queryTokens.length;
+  let score = 0;
+  if (target === queryKey) score += 100;
+  if (queryKey !== "" && target.includes(queryKey)) score += 40;
+  score += Math.round(coverage * 30);
+  if (queryKey !== "" && other.includes(queryKey)) score += 5;
+  if (metadata.isbn !== null) score += 8;
+  if (hasText(metadata.description)) score += 2;
+  return score;
 }
 
 function personName(field: BnfField): string | null {
@@ -202,7 +264,7 @@ export function inferTypeTagFromSubjects(subjects: readonly string[]): string | 
   return null;
 }
 
-function parseMarcRecord(marc: XmlObject, requestedIsbn: string): ParsedBnfRecord | null {
+function parseMarcRecord(marc: XmlObject, requestedIsbn: string | null): ParsedBnfRecord | null {
   const fields = asArray(marc.datafield)
     .map(parseField)
     .filter((field): field is BnfField => field !== null);
@@ -266,7 +328,7 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): ParsedBnfRecor
     metadata: {
       title,
       author,
-      isbn: requestedIsbn,
+      isbn: requestedIsbn ?? isbnFromFields(fields),
       description: summary,
       tags,
       cover: null,
@@ -281,7 +343,7 @@ function parseMarcRecord(marc: XmlObject, requestedIsbn: string): ParsedBnfRecor
   };
 }
 
-function parseResponse(xml: string, requestedIsbn: string): ParsedBnfRecord[] {
+function parseResponse(xml: string, requestedIsbn: string | null): ParsedBnfResponse {
   let valid: boolean | object;
   try {
     valid = XMLValidator.validate(xml);
@@ -304,37 +366,42 @@ function parseResponse(xml: string, requestedIsbn: string): ParsedBnfRecord[] {
   }
   const count = textValue(response.numberOfRecords);
   if (count === null) throw new Error("Réponse BnF invalide.");
-  if (count === "0") return [];
+  if (count === "0") return { records: [], count: 0 };
 
   const records = asObject(response.records);
   if (!records) throw new Error("Réponse BnF invalide.");
 
-  return asArray(records.record)
-    .flatMap((wrapper) => {
-      const recordData = asObject(asObject(wrapper)?.recordData);
-      const marc = asObject(asArray(recordData?.record)[0]);
-      return marc ? [marc] : [];
-    })
-    .flatMap((marc) => {
-      const result = parseMarcRecord(marc, requestedIsbn);
-      return result ? [result] : [];
-    });
+  return {
+    count: Number.parseInt(count, 10),
+    records: asArray(records.record)
+      .flatMap((wrapper) => {
+        const recordData = asObject(asObject(wrapper)?.recordData);
+        const marc = asObject(asArray(recordData?.record)[0]);
+        return marc ? [marc] : [];
+      })
+      .flatMap((marc) => {
+        const result = parseMarcRecord(marc, requestedIsbn);
+        return result ? [result] : [];
+      }),
+  };
 }
 
 export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = {}): MetadataProvider {
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const textTimeoutMs = options.textTimeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS;
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const now = options.now ?? Date.now;
   const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
   const cache = new Map<string, { expiresAt: number; results: BookMetadata[] }>();
 
-  async function fetchRecords(
+  async function fetchResponse(
     queryValue: string,
     maximumRecords: number,
-    requestedIsbn: string,
-  ): Promise<ParsedBnfRecord[]> {
+    requestedIsbn: string | null,
+    requestTimeoutMs = timeoutMs,
+  ): Promise<ParsedBnfResponse> {
     const url = new URL("/api/SRU", baseUrl);
     url.searchParams.set("version", "1.2");
     url.searchParams.set("operation", "searchRetrieve");
@@ -344,10 +411,18 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
 
     const response = await fetchImpl(url, {
       headers: { Accept: "application/xml", "User-Agent": userAgent },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(requestTimeoutMs),
     });
     if (!response.ok) throw new Error(`La BnF a répondu ${response.status}.`);
     return parseResponse(await response.text(), requestedIsbn);
+  }
+
+  async function fetchRecords(
+    queryValue: string,
+    maximumRecords: number,
+    requestedIsbn: string,
+  ): Promise<ParsedBnfRecord[]> {
+    return (await fetchResponse(queryValue, maximumRecords, requestedIsbn)).records;
   }
 
   async function findRelatedDescription(record: ParsedBnfRecord): Promise<string | null> {
@@ -375,9 +450,71 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
     return description === null ? record.metadata : { ...record.metadata, description };
   }
 
+  async function searchText(query: string): Promise<BookMetadata[]> {
+    const term = sanitizeQueryTerm(query);
+    const normalizedTerm = term === null ? "" : normalizedKey(term);
+    if (term === null || normalizedTerm.length < 3) return [];
+    const cacheKey = `text:${normalizedTerm}`;
+    const cached = cache.get(cacheKey);
+    if (cached && cached.expiresAt > now()) return cached.results;
+
+    const [titleResult, authorResult] = await Promise.allSettled([
+      fetchResponse(`bib.title all "${term}"`, TEXT_SEARCH_CANDIDATE_LIMIT, null, textTimeoutMs),
+      fetchResponse(`bib.author all "${term}"`, TEXT_SEARCH_CANDIDATE_LIMIT, null, textTimeoutMs),
+    ]);
+    if (titleResult.status === "rejected" && authorResult.status === "rejected") {
+      throw titleResult.reason;
+    }
+    const rankRecords = (
+      records: readonly ParsedBnfRecord[],
+      origin: BnfTextOrigin,
+    ): ParsedBnfRecord[] =>
+      records
+        .map((record, index) => ({
+          record,
+          index,
+          score: textRelevance(record.metadata, normalizedTerm, origin),
+        }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map(({ record }) => record);
+    const titleRecords = rankRecords(
+      titleResult.status === "fulfilled" ? titleResult.value.records : [],
+      "title",
+    );
+    const authorRecords = rankRecords(
+      authorResult.status === "fulfilled" ? authorResult.value.records : [],
+      "author",
+    );
+    const titleCount = titleResult.status === "fulfilled" ? titleResult.value.count : 0;
+    const authorCount = authorResult.status === "fulfilled" ? authorResult.value.count : 0;
+    const ordered = titleCount >= authorCount
+      ? [titleRecords, authorRecords]
+      : [authorRecords, titleRecords];
+    const results: BookMetadata[] = [];
+    const seenIsbns = new Set<string>();
+    const seenTitleAuthors = new Set<string>();
+    for (const record of ordered.flat()) {
+      const { metadata } = record;
+      const isbn = metadata.isbn === null ? null : normalizeIsbn(metadata.isbn);
+      const titleAuthor = `${normalizedKey(metadata.title)}|${normalizedKey(metadata.author)}`;
+      if (
+        (isbn !== null && seenIsbns.has(isbn)) ||
+        seenTitleAuthors.has(titleAuthor)
+      ) {
+        continue;
+      }
+      if (isbn !== null) seenIsbns.add(isbn);
+      seenTitleAuthors.add(titleAuthor);
+      results.push({ ...metadata, source: "BnF" });
+      if (results.length >= SEARCH_LIMIT) break;
+    }
+    cache.set(cacheKey, { expiresAt: now() + cacheTtlMs, results });
+    return results;
+  }
+
   async function search(query: string): Promise<BookMetadata[]> {
     const isbn = normalizedIsbnQuery(query.trim());
-    if (!isbn) return [];
+    if (!isbn) return searchText(query);
     const cached = cache.get(isbn);
     if (cached && cached.expiresAt > now()) return cached.results;
 

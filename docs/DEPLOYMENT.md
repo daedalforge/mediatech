@@ -124,7 +124,7 @@ fly secrets list --app mediatech-daedalforge
 
 ## Assistant IA (optionnel)
 
-Sans configuration, « Le bibliothécaire » fonctionne avec la recherche et la rédaction locales : aucune donnée n'est envoyée à un fournisseur de langage. La recherche hors bibliothèque (niveau A) interroge les catalogues publics (BnF, Open Library, Google Books) avec les mots utiles de la question, sans le suivi de lecture, les avis ou les notes. Pour activer la rédaction par un modèle de langage, créer une clé chez un fournisseur compatible avec l'API Chat Completions d'OpenAI (OpenAI, Mistral, OVHcloud, etc.), puis poser la clé et le modèle ensemble :
+Sans configuration, « Le bibliothécaire » fonctionne avec la recherche et la rédaction locales : aucune donnée n'est envoyée à un fournisseur de langage. La recherche hors bibliothèque (niveau A) interroge les catalogues publics (BnF, Open Library, Google Books) avec les mots utiles de la question, sans le suivi de lecture, les avis ou les notes. Pour les titres et auteurs, Open Library est interrogée en premier et la BnF prend le relais si Open Library échoue ou ne trouve rien. Google Books n'intervient pas dans la recherche texte et peut renvoyer un quota anonyme épuisé sans bloquer ce repli. Pour activer la rédaction par un modèle de langage, créer une clé chez un fournisseur compatible avec l'API Chat Completions d'OpenAI (OpenAI, Mistral, OVHcloud, etc.), puis poser la clé et le modèle ensemble :
 
 ```bash
 fly secrets set ASSISTANT_API_KEY='la-cle-du-fournisseur' ASSISTANT_MODEL='le-modele' --app mediatech-daedalforge

@@ -104,7 +104,7 @@ describe("createBnFMetadataProvider", () => {
     expect(results[0]?.description?.length).toBeLessThanOrEqual(700);
   });
 
-  it("ignore une recherche qui n'est pas un ISBN et renvoie les réponses vides", async () => {
+  it("n'interroge pas le SRU pour une recherche texte trop courte", async () => {
     let fetchCalls = 0;
     const provider = createBnFMetadataProvider({
       fetch: async () => {
@@ -114,10 +114,168 @@ describe("createBnFMetadataProvider", () => {
       now: () => 0,
     });
 
-    await expect(provider.search("Dune")).resolves.toEqual([]);
+    await expect(provider.search("ab")).resolves.toEqual([]);
     expect(fetchCalls).toBe(0);
     await expect(provider.search("9999999999999")).resolves.toEqual([]);
     expect(fetchCalls).toBe(1);
+  });
+
+  it("cherche par titre et par auteur, privilégie les titres exacts avec ISBN et extrait l'ISBN", async () => {
+    const queries: string[] = [];
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        queries.push(query);
+        if (query.startsWith("bib.title")) {
+          return xmlResponse(
+            sruResponse([
+              testRecord({ mainTitle: "Dune Buggy", authorSurname: "De Angelis" }),
+              testRecord({ mainTitle: "Dune", authorSurname: "Herbert", isbn: "274413192X" }),
+              testRecord({ mainTitle: "Dune", authorSurname: "AJA" }),
+            ]),
+          );
+        }
+        return xmlResponse(emptySru());
+      },
+      now: () => 0,
+    });
+
+    const results = await provider.search("Dune");
+
+    expect(queries).toEqual(['bib.title all "Dune"', 'bib.author all "Dune"']);
+    expect(results.map((result) => result.title)).toEqual(["Dune", "Dune", "Dune Buggy"]);
+    expect(results[0]).toMatchObject({
+      title: "Dune",
+      author: "Masashi Herbert",
+      isbn: "274413192X",
+      source: "BnF",
+    });
+    expect(results[1]?.isbn).toBeNull();
+  });
+
+  it("classe un titre avec article avant un titre plus long pour la même recherche", async () => {
+    const limits: Array<string | null> = [];
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        limits.push(url.searchParams.get("maximumRecords"));
+        const query = url.searchParams.get("query") ?? "";
+        if (query.startsWith("bib.title")) {
+          return xmlResponse(
+            sruResponse([
+              testRecord({ mainTitle: "10 fourmis", authorSurname: "Groz", isbn: "9782362041112" }),
+              testRecord({ mainTitle: "Les fourmis", authorSurname: "Werber", isbn: "2226075623" }),
+              testRecord({ mainTitle: "Les fourmis", authorSurname: "Hourra" }),
+            ]),
+          );
+        }
+        return xmlResponse(emptySru());
+      },
+      now: () => 0,
+    });
+
+    const results = await provider.search("fourmis");
+
+    expect(results.map((result) => result.title)).toEqual([
+      "Les fourmis",
+      "Les fourmis",
+      "10 fourmis",
+    ]);
+    expect(results[0]?.author).toBe("Masashi Werber");
+    expect(limits).toEqual(["20", "20"]);
+  });
+
+  it("privilégie les résultats auteur quand la requête auteur est plus fréquente", async () => {
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        if (query.startsWith("bib.title")) {
+          return xmlResponse(
+            sruResponse([testRecord({ mainTitle: "Camus", authorSurname: "Foley" })]),
+          );
+        }
+        return xmlResponse(
+          sruResponse([
+            testRecord({ mainTitle: "La Peste", authorSurname: "Camus" }),
+            testRecord({
+              mainTitle: "L'Étranger",
+              authorSurname: "Camus",
+              isbn: "9782070360024",
+            }),
+          ]),
+        );
+      },
+      now: () => 0,
+    });
+
+    const results = await provider.search("Camus");
+
+    expect(results.map((result) => result.author)).toEqual([
+      "Masashi Camus",
+      "Masashi Camus",
+      "Masashi Foley",
+    ]);
+    expect(results[0]?.isbn).toBe("9782070360024");
+  });
+
+  it("déduplique les notices présentes à la fois dans les résultats titre et auteur", async () => {
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        if (query.startsWith("bib.title")) {
+          return xmlResponse(
+            sruResponse([testRecord({ mainTitle: "Dune", authorSurname: "Herbert" })]),
+          );
+        }
+        return xmlResponse(
+          sruResponse([testRecord({ mainTitle: "Dune", authorSurname: "Herbert" })]),
+        );
+      },
+      now: () => 0,
+    });
+
+    const results = await provider.search("Dune");
+
+    expect(results).toHaveLength(1);
+  });
+
+  it("utilise la requête titre ou auteur qui répond quand l'autre échoue", async () => {
+    const authorProvider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        if (query.startsWith("bib.title")) {
+          return xmlResponse(emptySru(), 503);
+        }
+        return xmlResponse(
+          sruResponse([testRecord({ mainTitle: "La Peste", authorSurname: "Camus" })]),
+        );
+      },
+      now: () => 0,
+    });
+    const titleProvider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        const query = new URL(String(input)).searchParams.get("query") ?? "";
+        if (query.startsWith("bib.author")) {
+          return xmlResponse(emptySru(), 503);
+        }
+        return xmlResponse(
+          sruResponse([testRecord({ mainTitle: "Dune", authorSurname: "Herbert" })]),
+        );
+      },
+      now: () => 0,
+    });
+
+    await expect(authorProvider.search("Camus")).resolves.toHaveLength(1);
+    await expect(titleProvider.search("Dune")).resolves.toHaveLength(1);
+  });
+
+  it("propage l'erreur quand les recherches titre et auteur échouent", async () => {
+    const provider = createBnFMetadataProvider({
+      fetch: async () => xmlResponse(emptySru(), 503),
+      now: () => 0,
+    });
+
+    await expect(provider.search("Dune")).rejects.toThrow("La BnF a répondu 503.");
   });
 
   it("réessaie avec l'ISBN-10 quand la notice BnF n'est indexée que sous cette forme", async () => {
