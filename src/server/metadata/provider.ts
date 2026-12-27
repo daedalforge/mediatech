@@ -18,6 +18,8 @@ export interface OpenLibraryProviderOptions {
   readonly userAgent?: string;
   readonly baseUrl?: string;
   readonly coversBaseUrl?: string;
+  /** Complète un ISBN sans description avec celle d'une autre édition du même ouvrage. */
+  readonly siblingDescriptions?: boolean;
 }
 
 const SEARCH_FIELDS = "key,title,author_name,isbn,cover_i,subject,description,series";
@@ -175,6 +177,7 @@ export function createOpenLibraryMetadataProvider(
   const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
   const baseUrl = (options.baseUrl ?? "https://openlibrary.org").replace(/\/$/, "");
   const coversBaseUrl = (options.coversBaseUrl ?? "https://covers.openlibrary.org").replace(/\/$/, "");
+  const includeSiblingDescriptions = options.siblingDescriptions ?? true;
   const cache = new Map<string, { expiresAt: number; results: BookMetadata[] }>();
   const siblingCache = new Map<string, { expiresAt: number; editions: SiblingEdition[] }>();
 
@@ -250,7 +253,7 @@ export function createOpenLibraryMetadataProvider(
         700,
       ),
     );
-    const siblingDescriptions: Array<SiblingEdition[] | null> = isbnQuery
+    const siblingDescriptions: Array<SiblingEdition[] | null> = isbnQuery && includeSiblingDescriptions
       ? await Promise.all(
           docs.map(async (doc, index) => {
             if (baseDescriptions[index] !== null) return null;

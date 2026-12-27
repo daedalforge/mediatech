@@ -274,6 +274,41 @@ describe("createOpenLibraryMetadataProvider", () => {
     expect(calls.some((call) => call.includes("/editions.json"))).toBe(false);
   });
 
+  it("ne cherche pas d'autre édition quand le repli inter-éditions est désactivé", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL10W",
+              title: "Naruto 03",
+              author_name: ["Masashi Kishimoto"],
+              isbn: ["9782871294276"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL10W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9782871294276.json") {
+        return jsonResponse({ languages: [{ key: "/languages/fre" }] });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      siblingDescriptions: false,
+    });
+
+    const [result] = await provider.search("9782871294276");
+
+    expect(result?.description).toBeNull();
+    expect(calls.some((call) => call.includes("/editions.json"))).toBe(false);
+  });
+
   it("préfixe le titre par la série seulement pour une recherche par ISBN", async () => {
     const fetchMock: FetchLike = async (input) => {
       const url = new URL(String(input));
