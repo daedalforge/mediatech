@@ -267,16 +267,19 @@ describe("MobileAppBar", () => {
     const onOpenLibraries = vi.fn();
     const onOpenControls = vi.fn();
     const onOpenSettings = vi.fn();
+    const onOpenAssistant = vi.fn();
     const { rerender } = render(
       <MobileAppBar
         title="La bibliothèque du salon"
         canOpenLibraries
         canOpenControls
+        canOpenAssistant
         activeFilterCount={2}
         invitationsCount={1}
         onOpenLibraries={onOpenLibraries}
         onOpenControls={onOpenControls}
         onOpenSettings={onOpenSettings}
+        onOpenAssistant={onOpenAssistant}
       />,
     );
     expect(
@@ -285,24 +288,30 @@ describe("MobileAppBar", () => {
     await user.click(screen.getByRole("button", { name: "La bibliothèque du salon" }));
     await user.click(screen.getByRole("button", { name: "Rechercher et filtrer, 2 critères actifs" }));
     await user.click(screen.getByRole("button", { name: "Réglages, 1 invitation en attente" }));
+    const assistantButton = screen.getByRole("button", { name: "Ouvrir le bibliothécaire" });
+    await user.click(assistantButton);
     expect(onOpenLibraries).toHaveBeenCalledTimes(1);
     expect(onOpenControls).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onOpenAssistant).toHaveBeenCalledWith(assistantButton);
 
     rerender(
       <MobileAppBar
         title="Mes bibliothèques"
         canOpenLibraries={false}
         canOpenControls={false}
+        canOpenAssistant={false}
         activeFilterCount={0}
         invitationsCount={0}
         onOpenLibraries={onOpenLibraries}
         onOpenControls={onOpenControls}
         onOpenSettings={onOpenSettings}
+        onOpenAssistant={onOpenAssistant}
       />,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Rechercher et filtrer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ouvrir le bibliothécaire" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Réglages" })).toBeInTheDocument();
   });
 });

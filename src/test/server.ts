@@ -16,6 +16,7 @@ import {
 import { CoverService, type CoverFetch } from "../server/covers/service.js";
 import { CoverUploadService } from "../server/covers/upload.js";
 import type { MetadataProvider } from "../server/metadata/provider.js";
+import type { AssistantGenerator } from "../server/assistant/provider.js";
 import type { User } from "../domain/types.js";
 
 export interface TestServerOptions {
@@ -26,6 +27,7 @@ export interface TestServerOptions {
   readonly auth?: AuthConfig | null;
   readonly secureCookies?: boolean;
   readonly coverFetch?: CoverFetch;
+  readonly assistantGenerator?: AssistantGenerator | null;
 }
 
 export interface TestServer {
@@ -81,6 +83,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     today,
     now,
     newId,
+    assistantGenerator: options.assistantGenerator ?? null,
     secureCookies: options.secureCookies ?? false,
     ...(options.webDist ? { webDist: options.webDist } : {}),
     ...(options.auth ? { auth: options.auth } : {}),

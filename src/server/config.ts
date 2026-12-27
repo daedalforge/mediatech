@@ -27,7 +27,27 @@ const envSchema = z.object({
   APP_PASSWORD: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères.").optional(),
   SESSION_COOKIE_SECURE: z.enum(["true", "false"]).optional(),
   GOOGLE_BOOKS_API_KEY: z.string().trim().min(1, "La clé Google Books est vide.").optional(),
+  ASSISTANT_API_KEY: z.string().trim().min(1, "La clé du fournisseur IA est vide.").optional(),
+  ASSISTANT_API_BASE_URL: z
+    .string()
+    .trim()
+    .url("L'URL du fournisseur IA est invalide.")
+    .optional(),
+  ASSISTANT_MODEL: z
+    .string()
+    .trim()
+    .min(1, "Le modèle IA est vide.")
+    .max(200, "Le nom du modèle IA est trop long.")
+    .optional(),
 });
+
+const DEFAULT_ASSISTANT_API_BASE_URL = "https://api.openai.com/v1";
+
+export interface AssistantProviderConfig {
+  readonly apiKey: string;
+  readonly model: string;
+  readonly apiBaseUrl: string;
+}
 
 export interface AppConfig {
   readonly nodeEnv: NodeEnv;
@@ -39,6 +59,7 @@ export interface AppConfig {
   readonly auth: AuthConfig | null;
   readonly secureCookies: boolean;
   readonly googleBooksApiKey?: string;
+  readonly assistant?: AssistantProviderConfig;
 }
 
 /** Valide les variables d'environnement et retourne une configuration typée. */
@@ -49,6 +70,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
       .join("; ");
     throw new Error(`Configuration invalide (${details})`);
+  }
+  if (
+    (result.data.ASSISTANT_API_KEY === undefined) !==
+    (result.data.ASSISTANT_MODEL === undefined)
+  ) {
+    throw new Error(
+      "Configuration invalide (ASSISTANT_API_KEY et ASSISTANT_MODEL doivent être définis ensemble).",
+    );
   }
   return {
     nodeEnv: result.data.NODE_ENV,
@@ -65,6 +94,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       : result.data.NODE_ENV === "production",
     ...(result.data.GOOGLE_BOOKS_API_KEY
       ? { googleBooksApiKey: result.data.GOOGLE_BOOKS_API_KEY }
+      : {}),
+    ...(result.data.ASSISTANT_API_KEY !== undefined &&
+    result.data.ASSISTANT_MODEL !== undefined
+      ? {
+          assistant: {
+            apiKey: result.data.ASSISTANT_API_KEY,
+            model: result.data.ASSISTANT_MODEL,
+            apiBaseUrl: result.data.ASSISTANT_API_BASE_URL ?? DEFAULT_ASSISTANT_API_BASE_URL,
+          },
+        }
       : {}),
   };
 }

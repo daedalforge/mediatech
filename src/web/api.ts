@@ -1,5 +1,6 @@
 import type { Book, LoanView, Location, User } from "../domain/types.js";
 import type {
+  AssistantResponse,
   AuthResponse,
   BookMetadata,
   CreateBookPayload,
@@ -74,6 +75,7 @@ export interface LibraryApi {
   updateBook(libraryId: string, id: string, payload: UpdateBookPayload): Promise<Book>;
   deleteBook(libraryId: string, id: string): Promise<void>;
   searchMetadata(query: string): Promise<BookMetadata[]>;
+  askAssistant(question: string): Promise<AssistantResponse>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -251,6 +253,8 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     },
     searchMetadata: (query) =>
       request<BookMetadata[]>(`/api/metadata/search?${new URLSearchParams({ q: query }).toString()}`),
+    askAssistant: (question) =>
+      request<AssistantResponse>("/api/assistant", jsonRequest("POST", { question })),
   };
 }
 

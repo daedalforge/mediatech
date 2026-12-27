@@ -3,6 +3,7 @@ import type {
   Library,
   LibraryRole,
   LoanDirection,
+  LoanState,
   LoanView,
   Rating,
   ReadingStatus,
@@ -51,6 +52,47 @@ export type UpdateLoanPayload = Partial<CreateLoanPayload>;
 export interface LibraryLoansResponse {
   readonly today: string;
   readonly loans: readonly LoanView[];
+}
+
+export type AssistantGeneratedBy = "model" | "local";
+
+export interface AssistantQuestionPayload {
+  readonly question: string;
+}
+
+export interface AssistantLoanSummary {
+  readonly direction: LoanDirection;
+  readonly counterparty: string;
+  readonly dueOn: string | null;
+  readonly returnedOn: string | null;
+  readonly state: LoanState;
+}
+
+/** Livre cité par l'assistant, rattaché à sa bibliothèque réelle. */
+export interface AssistantBookResult {
+  readonly id: string;
+  readonly libraryId: string;
+  readonly libraryName: string;
+  readonly title: string;
+  readonly author: string;
+  readonly status: ReadingStatus;
+  readonly rating: Rating | null;
+  readonly locationLabel: string | null;
+  readonly loan: AssistantLoanSummary | null;
+  readonly reason: string;
+}
+
+export interface AssistantScope {
+  readonly libraryCount: number;
+  readonly bookCount: number;
+}
+
+/** Réponse de `POST /api/assistant`. */
+export interface AssistantResponse {
+  readonly answer: string;
+  readonly books: readonly AssistantBookResult[];
+  readonly generatedBy: AssistantGeneratedBy;
+  readonly scope: AssistantScope;
 }
 
 /** Corps accepté par `POST /api/auth/register`. */

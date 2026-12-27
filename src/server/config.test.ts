@@ -67,6 +67,33 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ GOOGLE_BOOKS_API_KEY: "   " })).toThrow(/Configuration invalide/);
   });
 
+  it("active le fournisseur IA optionnel quand la clé et le modèle sont fournis", () => {
+    expect(loadConfig({}).assistant).toBeUndefined();
+    expect(loadConfig({ ASSISTANT_API_KEY: "  cle  ", ASSISTANT_MODEL: "  modele  " }).assistant).toEqual({
+      apiKey: "cle",
+      model: "modele",
+      apiBaseUrl: "https://api.openai.com/v1",
+    });
+    expect(
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_API_BASE_URL: "https://api.mistral.ai/v1",
+      }).assistant?.apiBaseUrl,
+    ).toBe("https://api.mistral.ai/v1");
+  });
+
+  it("refuse une configuration IA incomplète ou invalide", () => {
+    expect(() => loadConfig({ ASSISTANT_API_KEY: "cle" })).toThrow(/ensemble/);
+    expect(() => loadConfig({ ASSISTANT_MODEL: "modele" })).toThrow(/ensemble/);
+    expect(() => loadConfig({ ASSISTANT_API_KEY: "   ", ASSISTANT_MODEL: "modele" })).toThrow(
+      /Configuration invalide/,
+    );
+    expect(() => loadConfig({ ASSISTANT_API_KEY: "cle", ASSISTANT_MODEL: "modele", ASSISTANT_API_BASE_URL: "pas une url" })).toThrow(
+      /Configuration invalide/,
+    );
+  });
+
   it("active le cookie Secure en production, sauf demande explicite contraire", () => {
     expect(loadConfig({ NODE_ENV: "production" }).secureCookies).toBe(true);
     expect(loadConfig({ NODE_ENV: "production", SESSION_COOKIE_SECURE: "false" }).secureCookies).toBe(false);

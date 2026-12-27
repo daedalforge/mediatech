@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { buildApp } from "./app.js";
 import { SqliteAuthRepository } from "./accounts/repository.js";
 import { AccountsService } from "./accounts/service.js";
+import { createOpenAiCompatibleAssistantGenerator } from "./assistant/provider.js";
 import { enrichExistingBooks } from "./books/enrichment.js";
 import { SqliteBooksRepository } from "./books/repository.js";
 import { todayISOInTimeZone } from "./clock.js";
@@ -67,6 +68,13 @@ async function main(): Promise<void> {
     openLibraryRelated,
     googleBooks,
   });
+  const assistantGenerator = config.assistant
+    ? createOpenAiCompatibleAssistantGenerator({
+        apiKey: config.assistant.apiKey,
+        model: config.assistant.model,
+        baseUrl: config.assistant.apiBaseUrl,
+      })
+    : null;
   const app = buildApp({
     books,
     libraries: new SqliteLibrariesRepository(db),
@@ -82,6 +90,7 @@ async function main(): Promise<void> {
     webDist: config.webDist,
     secureCookies: config.secureCookies,
     auth: config.auth,
+    assistantGenerator,
     logger: true,
   });
   app.addHook("onClose", async () => {

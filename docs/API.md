@@ -265,6 +265,45 @@ Un livre ne peut avoir qu'un seul prêt en cours (index unique partiel `book_loa
 - Open Library fournit la série (`series` de la notice et de l'édition) ; la BnF fournit la série (461$t) et la collection (225$a ou 410$t) ;
 - si les fournisseurs nécessaires sont indisponibles, l'API renvoie `502` et l'interface permet la saisie manuelle.
 
+## Assistant bibliothécaire
+
+La route cherche dans **toutes les bibliothèques accessibles** au compte connecté (possédées ou partagées), avec son propre suivi de lecture. Elle ne renvoie jamais un livre d'une bibliothèque inaccessible et n'utilise pas les avis personnels.
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| `POST` | `/api/assistant` | Corps strict : `{ "question": "..." }` (1 à 500 caractères). Renvoie une réponse sourcée ; `400` si la question est vide, trop longue ou si le corps contient un champ inconnu. |
+
+Exemple de réponse :
+
+```json
+{
+  "answer": "Le Dahlia noir est votre seul polar dans vos bibliothèques.",
+  "books": [
+    {
+      "id": "uuid-livre",
+      "libraryId": "uuid-bibliotheque",
+      "libraryName": "Romans",
+      "title": "Le Dahlia noir",
+      "author": "James Ellroy",
+      "status": "to-read",
+      "rating": null,
+      "locationLabel": "Chambre › Étagère basse",
+      "loan": null,
+      "reason": "polar"
+    }
+  ],
+  "generatedBy": "local",
+  "scope": { "libraryCount": 2, "bookCount": 5 }
+}
+```
+
+- `books` ne contient que des livres réels de la portée accessible, avec leur raison de sélection ; l'interface les rattache à leur bibliothèque et peut changer de bibliothèque active pour ouvrir la fiche.
+- Toute requête exige une session valide ; une session absente ou expirée répond `401`. Aucune bibliothèque n'est passée dans l'URL : la portée est toujours l'ensemble des bibliothèques accessibles au compte connecté.
+- `generatedBy` vaut `model` quand une réponse a été rédigée par le fournisseur IA configuré, et `local` sinon (aucune clé, réponse invalide ou fournisseur indisponible). Le repli local reste toujours disponible.
+- Le contexte transmis au fournisseur contient le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours éventuel. Il ne contient jamais l'avis ni la note personnelle (étoiles), ni le suivi d'un autre membre. Le nombre de pages n'est pas stocké et ne doit pas être inventé.
+- Configuration facultative : `ASSISTANT_API_KEY`, `ASSISTANT_MODEL` et, si le fournisseur n'est pas OpenAI, `ASSISTANT_API_BASE_URL`. La clé et le modèle doivent être fournis ensemble. L'API appelée est compatible avec `/chat/completions` d'OpenAI et le mode JSON ; les messages et la clé ne sont jamais journalisés.
+- Aucune migration ni persistance de conversation : l'historique reste dans la mémoire du navigateur et peut être effacé.
+
 ## Application installable et scan d'ISBN
 
 Ces fonctionnalités n'ajoutent aucune route API ni aucun champ au schéma :
