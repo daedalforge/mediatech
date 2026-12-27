@@ -759,8 +759,8 @@ export function AssistantPanel({
               <p className="assistant-bubble__text">
                 Bonjour. Je cherche dans toutes les bibliothèques auxquelles vous avez accès et,
                 pour les livres absents, dans les catalogues externes. Demandez-moi un titre, un
-                auteur, une envie ou un statut. Vos avis et notes personnelles ne sont jamais
-                envoyés à un fournisseur IA.
+                auteur, une envie, un statut, ou décrivez un personnage ou une intrigue. Vos avis
+                et notes personnelles ne sont jamais envoyés à un fournisseur IA.
               </p>
             </div>
           </div>

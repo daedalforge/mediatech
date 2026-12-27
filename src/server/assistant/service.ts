@@ -30,6 +30,7 @@ import type {
   AssistantGenerator,
 } from "./provider.js";
 import type { MetadataProvider } from "../metadata/provider.js";
+import { normalizedIsbnQuery } from "../metadata/isbn.js";
 
 const MODEL_CANDIDATE_LIMIT = 30;
 const MODEL_FULL_CONTEXT_LIMIT = 60;
@@ -216,25 +217,82 @@ export class AssistantService {
     };
   }
 
-  private async lookupExternal(
-    query: string,
+  private async lookupExternalQueries(
+    queries: readonly string[],
     context: AssistantContext,
   ): Promise<ExternalLookup> {
     const metadata = this.options.metadata ?? null;
     if (metadata === null) return { status: "unavailable", books: [] };
-    let results: BookMetadata[];
-    try {
-      results = await metadata.search(query);
-    } catch {
-      return { status: "unavailable", books: [] };
-    }
     const books: AssistantExternalBook[] = [];
     const seenIsbns = new Set<string>();
     const seenTitleAuthors = new Set<string>();
-    for (const result of results) {
-      if (result.title.trim() === "" || isHeldInLibrary(result, context.books)) continue;
-      const isbn = canonicalIsbn(result.isbn);
-      const titleAuthor = `${normalizeBookTitle(result.title)}|${normalizeBookTitle(result.author)}`;
+    let succeeded = 0;
+    let failed = 0;
+    for (const query of queries) {
+      let results: BookMetadata[];
+      try {
+        results = await metadata.search(query);
+        succeeded += 1;
+      } catch {
+        failed += 1;
+        continue;
+      }
+      for (const result of results) {
+        if (result.title.trim() === "" || isHeldInLibrary(result, context.books)) continue;
+        const isbn = canonicalIsbn(result.isbn);
+        const titleAuthor = `${normalizeBookTitle(result.title)}|${normalizeBookTitle(result.author)}`;
+        if (
+          (isbn !== null && seenIsbns.has(isbn)) ||
+          seenTitleAuthors.has(titleAuthor)
+        ) {
+          continue;
+        }
+        if (isbn !== null) seenIsbns.add(isbn);
+        seenTitleAuthors.add(titleAuthor);
+        books.push(toExternalBook(result, books.length));
+        if (books.length >= EXTERNAL_RESULT_LIMIT) break;
+      }
+      if (books.length >= EXTERNAL_RESULT_LIMIT) break;
+    }
+    if (books.length > 0) return { status: "found", books };
+    if (failed > 0 && succeeded === 0) return { status: "unavailable", books: [] };
+    return { status: "empty", books: [] };
+  }
+
+  private async planExternalQueries(question: string): Promise<readonly string[]> {
+    const generator = this.generator;
+    if (generator === null || typeof generator.proposeExternalQueries !== "function") {
+      return [];
+    }
+    try {
+      const queries = await generator.proposeExternalQueries(question);
+      const seen = new Set<string>();
+      const results: string[] = [];
+      for (const raw of queries) {
+        const query = raw.replace(/\s+/g, " ").trim();
+        if (query === "") continue;
+        const key = query.toLocaleLowerCase("fr");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push(query);
+        if (results.length >= 3) break;
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  }
+
+  private mergeExternalLookups(
+    primary: ExternalLookup,
+    secondary: ExternalLookup,
+  ): ExternalLookup {
+    const books: AssistantExternalBook[] = [];
+    const seenIsbns = new Set<string>();
+    const seenTitleAuthors = new Set<string>();
+    for (const book of [...primary.books, ...secondary.books]) {
+      const isbn = canonicalIsbn(book.isbn);
+      const titleAuthor = `${normalizeBookTitle(book.title)}|${normalizeBookTitle(book.author)}`;
       if (
         (isbn !== null && seenIsbns.has(isbn)) ||
         seenTitleAuthors.has(titleAuthor)
@@ -243,7 +301,7 @@ export class AssistantService {
       }
       if (isbn !== null) seenIsbns.add(isbn);
       seenTitleAuthors.add(titleAuthor);
-      books.push(toExternalBook(result, books.length));
+      books.push({ ...book, id: `external-${books.length + 1}` });
       if (books.length >= EXTERNAL_RESULT_LIMIT) break;
     }
     return { status: books.length > 0 ? "found" : "empty", books };
@@ -329,9 +387,26 @@ export class AssistantService {
     const shouldSearchExternal =
       intent.externalQuery !== "" &&
       (intent.wantsExternal || ranking.items.length === 0 || ranking.near);
-    const external: ExternalLookup = shouldSearchExternal
-      ? await this.lookupExternal(intent.externalQuery, context)
+    let external: ExternalLookup = shouldSearchExternal
+      ? await this.lookupExternalQueries([intent.externalQuery], context)
       : { status: "not-requested", books: [] };
+    if (
+      shouldSearchExternal &&
+      (ranking.items.length === 0 || ranking.near) &&
+      normalizedIsbnQuery(intent.externalQuery) === null &&
+      external.status !== "unavailable" &&
+      (external.status === "empty" || intent.wantsClueAnalysis)
+    ) {
+      const plannedQueries = await this.planExternalQueries(question);
+      if (plannedQueries.length > 0) {
+        const planned = await this.lookupExternalQueries(plannedQueries, context);
+        if (planned.books.length > 0) {
+          external = this.mergeExternalLookups(planned, external);
+        } else if (external.books.length === 0 && planned.status === "unavailable") {
+          external = planned;
+        }
+      }
+    }
     const candidates = this.modelCandidates(context, ranking, external);
     if (this.generator !== null && candidates !== null) {
       const generated = await this.generate(

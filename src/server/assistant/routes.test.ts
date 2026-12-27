@@ -209,6 +209,32 @@ function recordingGenerator(
   };
 }
 
+function planningGenerator(
+  handler: (input: AssistantGenerationInput) => AssistantGeneration,
+  proposedQueries: readonly string[],
+): {
+  readonly generator: AssistantGenerator;
+  readonly calls: AssistantGenerationInput[];
+  readonly questions: string[];
+} {
+  const calls: AssistantGenerationInput[] = [];
+  const questions: string[] = [];
+  return {
+    calls,
+    questions,
+    generator: {
+      async generate(input) {
+        calls.push(input);
+        return handler(input);
+      },
+      async proposeExternalQueries(question) {
+        questions.push(question);
+        return [...proposedQueries];
+      },
+    },
+  };
+}
+
 function externalMetadata(
   handler: (query: string) => readonly BookMetadata[] | Promise<readonly BookMetadata[]>,
 ): { readonly provider: MetadataProvider; readonly queries: string[] } {
@@ -761,5 +787,191 @@ describe("API /api/assistant/transcription", () => {
     expect(response.json()).toEqual({
       error: "La transcription audio a échoué. Réessayez ou écrivez votre question.",
     });
+  });
+});
+
+describe("API /api/assistant — recherche par indice", () => {
+  const dragonBall: BookMetadata = {
+    title: "Dragon Ball",
+    author: "Akira Toriyama",
+    isbn: "9782723456789",
+    description: "Les aventures de Son Goku et de Bulma.",
+    tags: ["manga", "shonen"],
+    cover: null,
+    source: "BnF",
+  };
+  const question =
+    "Tu connais un shonen avec un personnage qui s’appelle Bulma ?";
+
+  it("analyse un indice, vérifie le titre proposé et le transmet à la réponse", async () => {
+    const metadata = externalMetadata((query) =>
+      query === "Dragon Ball" ? [dragonBall] : [],
+    );
+    const planner = planningGenerator(
+      (input) => ({
+        answer: "Bulma est un personnage de Dragon Ball.",
+        books: [],
+        externalBooks: input.externalBooks.map((book) => ({
+          id: book.id,
+          reason: "Le personnage Bulma.",
+        })),
+      }),
+      ["Dragon Ball"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    const response = await ask(context.server, context.cookie, question);
+
+    expect(planner.questions).toEqual([question]);
+    expect(metadata.queries).toEqual(["shonen bulma", "Dragon Ball"]);
+    expect(planner.calls).toHaveLength(1);
+    expect(planner.calls[0]?.externalBooks.map((book) => book.title)).toEqual([
+      "Dragon Ball",
+    ]);
+    expect(response.generatedBy).toBe("model");
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["Dragon Ball"]);
+    expect(response.externalBooks[0]?.source).toBe("BnF");
+    expect(response.answer).toContain("Bulma");
+  });
+
+  it("analyse malgré un résultat direct partiel et priorise le titre proposé vérifié", async () => {
+    const spinOff: BookMetadata = {
+      title: "Bulma, son goku et les Dragonballs",
+      author: "Akira Toriyama",
+      isbn: "9782723456796",
+      description: "Un album dérivé de Dragon Ball.",
+      tags: ["manga", "shonen"],
+      cover: null,
+      source: "BnF",
+    };
+    const metadata = externalMetadata((query) => {
+      if (query === "Dragon Ball") return [dragonBall];
+      if (query === "shonen bulma") return [spinOff];
+      return [];
+    });
+    const planner = planningGenerator(
+      (input) => ({
+        answer: "C'est Dragon Ball, d'Akira Toriyama.",
+        books: [],
+        externalBooks: input.externalBooks.map((book) => ({
+          id: book.id,
+          reason: "Titre analysé.",
+        })),
+      }),
+      ["Dragon Ball"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    const response = await ask(context.server, context.cookie, question);
+
+    expect(planner.questions).toEqual([question]);
+    expect(metadata.queries).toEqual(["shonen bulma", "Dragon Ball"]);
+    expect(planner.calls[0]?.externalBooks.map((book) => book.title)).toEqual([
+      "Dragon Ball",
+      "Bulma, son goku et les Dragonballs",
+    ]);
+    expect(response.externalBooks.map((book) => book.title)).toEqual([
+      "Dragon Ball",
+      "Bulma, son goku et les Dragonballs",
+    ]);
+  });
+
+  it("n'affiche pas un titre inventé qui n'existe dans aucun catalogue", async () => {
+    const metadata = externalMetadata(() => []);
+    const planner = planningGenerator(
+      (input) => ({
+        answer: "Je ne trouve pas ce livre.",
+        books: [],
+        externalBooks: input.externalBooks.map((book) => ({
+          id: book.id,
+          reason: "Titre inventé.",
+        })),
+      }),
+      ["Naruto"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    const response = await ask(context.server, context.cookie, question);
+
+    expect(metadata.queries).toEqual(["shonen bulma", "Naruto"]);
+    expect(planner.calls[0]?.externalBooks).toEqual([]);
+    expect(response.externalBooks).toEqual([]);
+    expect(response.answer).toBe("Je ne trouve pas ce livre.");
+  });
+
+  it("ne relance pas d'analyse quand la recherche directe a trouvé un livre", async () => {
+    const metadata = externalMetadata(() => [dragonBall]);
+    const planner = planningGenerator(
+      (input) => ({
+        answer: "La recherche externe a trouvé Dragon Ball.",
+        books: [],
+        externalBooks: input.externalBooks.map((book) => ({
+          id: book.id,
+          reason: "Trouvé directement.",
+        })),
+      }),
+      ["Autre titre"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    await ask(context.server, context.cookie, "Tu connais Dragon Ball ?");
+
+    expect(planner.questions).toEqual([]);
+    expect(metadata.queries).toEqual(["dragon ball"]);
+  });
+
+  it("ne relance pas d'analyse quand un livre local correspond", async () => {
+    const metadata = externalMetadata(() => []);
+    const planner = planningGenerator(
+      () => ({
+        answer: "Un roman.",
+        books: [],
+        externalBooks: [],
+      }),
+      ["Dragon Ball"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    await ask(context.server, context.cookie, "Un polar");
+
+    expect(planner.questions).toEqual([]);
+    expect(metadata.queries).toEqual([]);
+  });
+
+  it("ne relance pas d'analyse pour un ISBN ni pour une panne de catalogues", async () => {
+    const isbnMetadata = externalMetadata(() => []);
+    const isbnPlanner = planningGenerator(
+      () => ({
+        answer: "Aucun résultat.",
+        books: [],
+        externalBooks: [],
+      }),
+      ["Dragon Ball"],
+    );
+    const isbnContext = await seed(isbnPlanner.generator, isbnMetadata.provider);
+    await ask(isbnContext.server, isbnContext.cookie, "ISBN 978-2-07-036822-8");
+    expect(isbnPlanner.questions).toEqual([]);
+    expect(isbnMetadata.queries).toEqual(["9782070368228"]);
+
+    const unavailableMetadata = externalMetadata(() => {
+      throw new Error("Panne des catalogues.");
+    });
+    const unavailablePlanner = planningGenerator(
+      () => ({
+        answer: "Les catalogues sont indisponibles.",
+        books: [],
+        externalBooks: [],
+      }),
+      ["Dragon Ball"],
+    );
+    const unavailableContext = await seed(
+      unavailablePlanner.generator,
+      unavailableMetadata.provider,
+    );
+    const response = await ask(unavailableContext.server, unavailableContext.cookie, question);
+    expect(unavailablePlanner.questions).toEqual([]);
+    expect(unavailableMetadata.queries).toEqual(["shonen bulma"]);
+    expect(unavailablePlanner.calls[0]?.externalStatus).toBe("unavailable");
+    expect(response.externalBooks).toEqual([]);
   });
 });
