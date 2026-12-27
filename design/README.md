@@ -9,6 +9,7 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 - **Liste des livres** : [liste-livres.html](liste-livres.html) — trois directions comparées ; la direction **B — Rayonnage** est retenue et implémentée
 - **Localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère ; maquette implémentée
 - **Mobile** : [mobile.html](mobile.html) — trois directions pour remettre la liste des livres dans le premier écran ; la coque de la direction **A — Liste d'abord** est retenue et implémentée, avec des cartes compactes sur une seule colonne par défaut
+- **Le bibliothécaire à la voix** : [assistant.html](assistant.html) — assistant vocal et RAG sur les livres de la bibliothèque ; trois directions comparées, maquette à valider
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
 `carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les évolutions retenues pour la liste, la localisation et le mobile sont, elles, implémentées dans l'application React (`src/web/`).
@@ -64,6 +65,32 @@ La coque de la direction **A — Liste d'abord** a été retenue et implémenté
 Les trois directions conservent les onglets de statut, la recherche, les filtres, le tri, le choix grille/liste, la fiche, le changement de statut depuis la liste et la réinitialisation des filtres au changement de bibliothèque. La gestion de la bibliothèque passe par son nom (choix et gestion) et par Réglages (compte, emplacements, installation). Le formulaire d'ajout et les écrans de partage et d'emplacements sont simplifiés dans la maquette ; les formulaires complets et les actions de retrait restent ceux de l'application. Aucune règle métier ni route API n'est modifiée.
 
 Le fichier est autonome : polices, couvertures, styles, script et capture de l'application actuelle sont intégrés, sans aucune requête réseau. Le tri et la vue sont mémorisés dans `localStorage` ; les données de démonstration restent en mémoire. Vérifications effectuées : de 320 à 1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur la page et les feuilles principales, focus piégé dans les feuilles et rendu au déclencheur, et 57 vérifications de parcours (onglets, recherche, filtres, tri, vues, fiche, statut, note, ajout, bibliothèques, réglages, connexion).
+
+## Le bibliothécaire à la voix
+
+[assistant.html](assistant.html) explore un assistant nourri par les livres de la bibliothèque : on décrit une envie à la voix ou au clavier, il retrouve les livres concernés, explique pourquoi il les propose et cite leur fiche, leur statut et leur emplacement. L’idée est traitée dans l’issue #114 ; aucune API, aucun schéma et aucune dépendance ne sont modifiés par cette maquette.
+
+Elle compare trois directions :
+
+| Direction | Parti pris | Ce qu'elle change |
+| --- | --- | --- |
+| **A — Le bibliothécaire** | Panneau de conversation à côté de la bibliothèque, voix et réponses sourcées. | Le plus complet pour chercher, expliquer et préciser ; sur mobile, le panneau devient une feuille plein écran. |
+| **B — Dans la recherche** | Champ de recherche naturelle avec micro, résultats dans la liste existante. | Changement minimal et familier, sans historique de conversation. |
+| **C — Pistes de lecture** | Page de chemins proposés à partir du fonds : court ce soir, pile À lire, autour d’un auteur. | Fait découvrir et redécouvrir ce que l’on possède sans attendre une question. |
+
+La direction **A — Le bibliothécaire** est recommandée pour une première version, avec la voix du navigateur et un repli sur la recherche actuelle si la génération n’est pas disponible.
+
+Le prototype :
+
+- met en scène 14 livres de démonstration, avec statut, note, tags, emplacement, prêt en cours et note personnelle ;
+- recherche localement dans ces livres avec des critères (auteur, statut, genre, longueur, ambiance, lieu, mots-clés) puis compose une réponse à partir des seuls titres retenus ;
+- simule la dictée : un clic sur « Parler » saisit une requête d’exemple, l’écrit dans le champ et lance la recherche. La lecture « Écouter la réponse » utilise les voix du navigateur quand elles sont disponibles ;
+- ouvre la fiche de démonstration d’un livre depuis une carte ou depuis la bibliothèque ;
+- inclut un bouton « Effacer » pour réinitialiser la conversation et un rappel permanent du périmètre (« Cherche dans Mon carnet · 14 livres »).
+
+Ce que la maquette ne promet pas : elle n’héberge pas de modèle de langage (la Machine Fly de 512 Mo ne le permettrait pas), n’envoie rien à un fournisseur externe et ne propose aucun livre hors de la bibliothèque. Le fournisseur de génération, la voix réelle et les données personnelles envoyées font partie des questions à trancher avant l’implémentation.
+
+Le fichier est autonome : polices, styles et script sont intégrés, sans ressource externe chargée ; la dictée est simulée et les données restent en mémoire. Vérifications effectuées : 320–1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur les trois directions, parcours rejoués (requêtes d’exemple, dictée simulée, effacement, fiche, recherche naturelle, pistes) et absence d’erreur JavaScript.
 
 ## La localisation des livres
 
