@@ -9,6 +9,11 @@ export interface IsbnFallbackOptions {
   readonly text?: MetadataProvider;
 }
 
+export interface TextFallbackOptions {
+  readonly primary: MetadataProvider;
+  readonly fallback: MetadataProvider;
+}
+
 function hasText(value: string | null): boolean {
   return (value?.trim() ?? "") !== "";
 }
@@ -95,6 +100,32 @@ export function createIsbnFallbackMetadataProvider({
           : (description ?? result.description),
         tags: result.tags.length > 0 ? result.tags : (tags ?? result.tags),
       }));
+    },
+  };
+}
+
+/**
+ * Pour les recherches texte : tente le fournisseur principal, puis le repli
+ * quand le principal échoue ou ne trouve rien.
+ */
+export function createTextFallbackMetadataProvider({
+  primary,
+  fallback,
+}: TextFallbackOptions): MetadataProvider {
+  return {
+    async search(query) {
+      let primaryError: unknown = null;
+      try {
+        const primaryResults = await primary.search(query);
+        if (primaryResults.length > 0) return primaryResults;
+      } catch (error) {
+        primaryError = error;
+      }
+      try {
+        return await fallback.search(query);
+      } catch (fallbackError) {
+        throw primaryError ?? fallbackError;
+      }
     },
   };
 }

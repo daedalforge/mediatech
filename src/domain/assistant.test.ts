@@ -174,7 +174,7 @@ describe("parseAssistantIntent", () => {
     expect(dahlia.genres.map((genre) => genre.label)).toContain("polar");
 
     const camus = intentFor("Quels livres de Camus je n’ai pas ?");
-    expect(camus.externalQuery).toBe("camus");
+    expect(camus.externalQuery).toBe("Albert Camus");
     expect(camus.wantsExternal).toBe(true);
 
     expect(intentFor("Où est rangé Dune ?").externalQuery).toBe("dune");
@@ -184,6 +184,17 @@ describe("parseAssistantIntent", () => {
       "revolution francaise",
     );
     expect(intentFor("ISBN 978-2-07-036822-8").externalQuery).toBe("9782070368228");
+  });
+
+  it("n’invente pas le prénom d’un auteur absent du carnet et ne remplace pas une recherche mêlée", () => {
+    const withoutCamus = parseAssistantIntent(
+      "Quels livres de Camus je n’ai pas ?",
+      BOOKS.filter((book) => book.author !== "Albert Camus"),
+    );
+    expect(withoutCamus.externalQuery).toBe("camus");
+
+    const titleAndAuthor = intentFor("La Peste de Camus");
+    expect(titleAndAuthor.externalQuery).toBe("peste camus");
   });
 
   it("ne demande pas l’extérieur pour un livre simplement non lu", () => {

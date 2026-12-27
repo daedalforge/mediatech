@@ -123,6 +123,36 @@ describe("createMetadataProviderChain", () => {
     expect(openLibraryRelated).not.toHaveBeenCalled();
   });
 
+  it("bascule sur la BnF pour le texte quand Open Library échoue ou ne trouve rien", async () => {
+    const failing = setup({
+      openLibrary: async () => {
+        throw new Error("Open Library indisponible");
+      },
+    });
+    await expect(failing.metadata.search("Naruto")).resolves.toEqual([base]);
+    expect(failing.openLibrary).toHaveBeenCalledWith("Naruto");
+    expect(failing.bnf).toHaveBeenCalledWith("Naruto");
+    expect(failing.googleBooks).not.toHaveBeenCalled();
+    expect(failing.openLibraryRelated).not.toHaveBeenCalled();
+
+    const empty = setup({ openLibrary: async () => [] });
+    await expect(empty.metadata.search("Naruto")).resolves.toEqual([base]);
+    expect(empty.bnf).toHaveBeenCalledWith("Naruto");
+  });
+
+  it("propage l'échec quand Open Library et la BnF échouent pour le texte", async () => {
+    const bothFail = setup({
+      openLibrary: async () => {
+        throw new Error("Open Library indisponible");
+      },
+      bnf: async () => {
+        throw new Error("BnF indisponible");
+      },
+    });
+
+    await expect(bothFail.metadata.search("Naruto")).rejects.toThrow("Open Library indisponible");
+  });
+
   it("s'arrête dès que la BnF a une description", async () => {
     const { metadata, openLibrary, openLibraryRelated, googleBooks } = setup({
       bnf: async () => [withDescription("Résumé BnF.")],
