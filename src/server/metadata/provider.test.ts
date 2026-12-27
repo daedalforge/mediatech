@@ -141,9 +141,137 @@ describe("createOpenLibraryMetadataProvider", () => {
     const [result] = await provider.search("978-0-00-000000-2");
 
     expect(calls.some((call) => call.endsWith("/isbn/9780000000002.json"))).toBe(true);
+    expect(calls.some((call) => call.includes("/editions.json"))).toBe(false);
     expect(result?.description).toBe("Résumé depuis la recherche.");
     expect(result?.title).toBe("Ma série : Tome");
     expect(result?.tags).toEqual(["ma série", "série longue", "aventure"]);
+  });
+
+  it("complète la description d'un ISBN avec celle d'une autre édition du même ouvrage", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL10W",
+              title: "Naruto 03",
+              author_name: ["Masashi Kishimoto"],
+              isbn: ["9782871294276"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL10W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9782871294276.json") {
+        return jsonResponse({ languages: [{ key: "/languages/fre" }] });
+      }
+      if (url.pathname === "/works/OL10W/editions.json") {
+        return jsonResponse({
+          entries: [
+            { description: "An English summary.", languages: [{ key: "/languages/eng" }] },
+            { description: "Un résumé français.", languages: [{ key: "/languages/fre" }] },
+          ],
+        });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("9782871294276");
+
+    expect(result?.description).toBe("Un résumé français.");
+  });
+
+  it("utilise une description d'une autre langue si la langue demandée n'en a pas", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL10W",
+              title: "Naruto 03",
+              author_name: ["Masashi Kishimoto"],
+              isbn: ["9782871294276"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL10W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9782871294276.json") {
+        return jsonResponse({ languages: [{ key: "/languages/fre" }] });
+      }
+      if (url.pathname === "/works/OL10W/editions.json") {
+        return jsonResponse({
+          entries: [
+            { description: "An English summary.", languages: [{ key: "/languages/eng" }] },
+          ],
+        });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("9782871294276");
+
+    expect(result?.description).toBe("An English summary.");
+  });
+
+  it("tolère l'échec de la recherche des autres éditions", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL10W",
+              title: "Naruto 03",
+              author_name: ["Masashi Kishimoto"],
+              isbn: ["9782871294276"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL10W") return jsonResponse({ subjects: [] });
+      if (url.pathname === "/isbn/9782871294276.json") return jsonResponse({});
+      if (url.pathname === "/works/OL10W/editions.json") {
+        return jsonResponse({ error: "indisponible" }, 503);
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("9782871294276");
+
+    expect(result?.description).toBeNull();
+  });
+
+  it("ne cherche pas d'autre édition pour une recherche titre/auteur", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.pathname === "/search.json") {
+        return jsonResponse({
+          docs: [
+            {
+              key: "/works/OL11W",
+              title: "Naruto",
+              author_name: ["Masashi Kishimoto"],
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/works/OL11W") return jsonResponse({ subjects: [] });
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createOpenLibraryMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search("Naruto");
+
+    expect(result?.description).toBeNull();
+    expect(calls.some((call) => call.includes("/editions.json"))).toBe(false);
   });
 
   it("préfixe le titre par la série seulement pour une recherche par ISBN", async () => {
