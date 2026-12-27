@@ -161,7 +161,9 @@ export function googleRelatedFeedQuery(entry: GoogleFeedEntry): string | null {
   const title = sanitizeQueryTerm(entry.title);
   if (title === null) return null;
   const parts = [`intitle:"${title}"`];
-  const author = sanitizeQueryTerm(entry.author);
+  // `inauthor` attend un auteur par clause : les auteurs concaténés par « , »
+  // ne retrouvent pas les autres éditions d'un ouvrage multi-auteurs.
+  const author = sanitizeQueryTerm(entry.author.split(",")[0]?.trim() ?? "");
   if (author !== null) parts.push(`inauthor:"${author}"`);
   return parts.join(" ");
 }

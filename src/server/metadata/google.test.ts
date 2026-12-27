@@ -226,6 +226,61 @@ describe("createGoogleBooksMetadataProvider", () => {
     ).toBe(true);
   });
 
+  it("retrouve une autre édition d'un ouvrage multi-auteurs avec le premier auteur", async () => {
+    const multiAuthorPrintFeed = printFeed.replace(
+      "<dc:creator>Martin Daneau</dc:creator>",
+      "<dc:creator>Martin Daneau</dc:creator>\n    <dc:creator>Jacques Ravenne</dc:creator>",
+    );
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(
+          `var _GBSBookInfo = ${JSON.stringify({
+            [`ISBN:${ORDERLES_ISBN}`]: {
+              info_url: "https://books.google.com/books?id=xBxXswEACAAJ",
+            },
+          })};`,
+          "application/javascript",
+        );
+      }
+      if (url.pathname === "/books/feeds/volumes") {
+        const query = url.searchParams.get("q");
+        if (query === `isbn:${ORDERLES_ISBN}`) return feedResponse(multiAuthorPrintFeed);
+        if (query === 'intitle:"Les Orderles" inauthor:"Martin Daneau"') {
+          return feedResponse(ebookFeed);
+        }
+        throw new Error(`requête inattendue : ${query}`);
+      }
+      if (url.searchParams.get("id") === "xBxXswEACAAJ") {
+        return pageResponse(
+          `<html><head><meta name="title" content="Les Orderles"></head></html>`,
+        );
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ORDERLES_ISBN);
+
+    expect(result).toMatchObject({
+      title: "Les Orderles",
+      author: "Martin Daneau, Jacques Ravenne",
+      isbn: ORDERLES_ISBN,
+      description: expect.stringContaining("redoutables vampires"),
+      tags: [],
+      cover: null,
+    });
+    expect(
+      calls.some(
+        (call) =>
+          new URL(call).searchParams.get("q") ===
+          'intitle:"Les Orderles" inauthor:"Martin Daneau"',
+      ),
+    ).toBe(true);
+  });
+
   it("ignore une page sans titre ni description et une réponse ViewAPI sans livre", async () => {
     const noPageData = createGoogleBooksMetadataProvider({
       fetch: async (input) => {
