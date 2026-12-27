@@ -907,9 +907,9 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
     const dunePanel = page.getByRole("dialog", { name: "Dune" });
     await expect(dunePanel.getByText("Aucun prêt en cours.")).toBeVisible();
-    await dunePanel.getByRole("button", { name: "Enregistrer un prêt" }).click();
+    await dunePanel.getByRole("button", { name: "Nouveau prêt" }).click();
     const loanDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
-    await loanDialog.getByLabel("Prêté à").fill("Marie");
+    await loanDialog.getByLabel("Prêté à", { exact: true }).fill("Marie");
     await loanDialog.getByLabel("Retour prévu le").fill("2099-01-01");
     await loanDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();
     await expect(loanDialog).toBeHidden();
@@ -926,10 +926,10 @@ test.describe("carnet authentifié", () => {
 
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
     const pestePanel = page.getByRole("dialog", { name: "La Peste" });
-    await pestePanel.getByRole("button", { name: "Enregistrer un prêt" }).click();
+    await pestePanel.getByRole("button", { name: "Nouveau prêt" }).click();
     const borrowDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
-    await borrowDialog.getByRole("radio", { name: "Emprunté à quelqu’un" }).check();
-    await borrowDialog.getByLabel("Emprunté à").fill("Paul");
+    await borrowDialog.locator("label", { hasText: "Emprunté à quelqu’un" }).click();
+    await borrowDialog.getByLabel("Emprunté à", { exact: true }).fill("Paul");
     await borrowDialog.getByLabel("Date du prêt").fill("2020-01-01");
     await borrowDialog.getByLabel("Retour prévu le").fill("2020-02-01");
     await borrowDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();

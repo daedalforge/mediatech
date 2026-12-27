@@ -159,7 +159,7 @@ Les routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL
 
 ## Liste, filtres et vues
 
-La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Le filtre par prêt s'appuie sur la route `GET /api/libraries/:libraryId/loans` décrite ci-dessous. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres, la recherche et le filtre d'emplacement ne sont pas persistés et sont réinitialisés au changement de bibliothèque.
+La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Le filtre par prêt s'appuie sur la route `GET /api/libraries/:libraryId/loans` décrite ci-dessous. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres (dont le prêt et l'emplacement) et la recherche ne sont pas persistés et sont réinitialisés au changement de bibliothèque.
 
 ## Livres
 

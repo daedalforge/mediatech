@@ -396,7 +396,7 @@ export function BookPanel({
                     onClick={() => onOpenLoanDialog(book, null)}
                   >
                     <Icon name="i-plus" />
-                    <span>Enregistrer un prêt</span>
+                    <span>Nouveau prêt</span>
                   </button>
                 )}
               </div>

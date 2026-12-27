@@ -2184,7 +2184,7 @@ describe("App — prêts et emprunts", () => {
     const panel = await openPanel(user, "Dune", "Frank Herbert");
     expect(within(panel).getByText("Aucun prêt en cours.")).toBeInTheDocument();
 
-    await user.click(within(panel).getByRole("button", { name: "Enregistrer un prêt" }));
+    await user.click(within(panel).getByRole("button", { name: "Nouveau prêt" }));
     const createDialog = await screen.findByRole("dialog", { name: "Enregistrer un prêt" });
     await user.type(within(createDialog).getByLabelText("Prêté à"), "Marie");
     await user.click(within(createDialog).getByRole("button", { name: "Enregistrer le prêt" }));
