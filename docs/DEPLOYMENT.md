@@ -109,17 +109,17 @@ fly secrets list --app mediatech-daedalforge
 - Le service worker met en cache la coquille de l'application et les fichiers statiques, jamais `/api/*`. Après un déploiement, le navigateur recharge la page depuis le réseau et récupère les nouveaux fichiers ; aucune migration n'est nécessaire.
 - L'action « Installer l'application » et le scan d'ISBN n'ajoutent aucun secret ni variable d'environnement. La caméra reste dans le navigateur et aucune image n'est téléversée.
 
-## Couvertures Google Books (optionnel)
+## Google Books (couvertures et résumés, optionnel)
 
-Open Library Cover et le service Couvertures du Catalogue général de la BnF ne demandent aucune clé. Le repli Google Books utilise par défaut l'API publique ViewAPI, sans clé. Pour utiliser l'API Google Books officielle (recommandé si disponible), créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :
+Open Library et la BnF ne demandent aucune clé. Google Books utilise par défaut l'API publique ViewAPI, sans clé, pour les couvertures et pour résoudre l'ISBN des résumés ; la description du résumé est ensuite lue sur la page Google Books correspondante. Pour utiliser l'API Google Books officielle (recommandé si disponible) pour les couvertures et les résumés, créer une clé API Google Books dans Google Cloud, puis la poser comme secret Fly :
 
 ```bash
 fly secrets set GOOGLE_BOOKS_API_KEY='la-cle-google-books' --app mediatech-daedalforge
 fly secrets list --app mediatech-daedalforge
 ```
 
-- `GOOGLE_BOOKS_API_KEY` est facultative ; sans elle, l'application continue d'interroger ViewAPI.
-- Si l'API officielle échoue malgré la clé, ViewAPI prend le relais.
+- `GOOGLE_BOOKS_API_KEY` est facultative ; sans elle, l'application continue d'interroger ViewAPI et la page Google Books pour les résumés.
+- Si l'API officielle échoue malgré la clé, ViewAPI prend le relais pour les couvertures et les résumés (puis la page Google Books pour les résumés).
 - Les clés ne sont jamais commitées ni affichées dans les journaux.
 
 ## Exploitation

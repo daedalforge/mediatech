@@ -1,0 +1,355 @@
+import { describe, expect, it } from "vitest";
+import { createGoogleBooksMetadataProvider } from "./google.js";
+import type { FetchLike } from "./provider.js";
+
+const ISBN = "9782871294276";
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function textResponse(text: string, contentType: string, status = 200): Response {
+  return new Response(text, { status, headers: { "content-type": contentType } });
+}
+
+function viewApiResponse(infoUrl: string | null): string {
+  const info = infoUrl === null ? {} : { info_url: infoUrl };
+  return `var _GBSBookInfo = ${JSON.stringify({ [`ISBN:${ISBN}`]: info })};`;
+}
+
+function pageResponse(html: string): Response {
+  return new Response(Buffer.from(html, "latin1"), {
+    status: 200,
+    headers: { "content-type": "text/html; charset=ISO-8859-1" },
+  });
+}
+
+describe("createGoogleBooksMetadataProvider", () => {
+  it("utilise l'API officielle quand une clé est configurée", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.hostname === "www.googleapis.com") {
+        return jsonResponse({
+          items: [
+            {
+              volumeInfo: {
+                title: "Naruto 03",
+                authors: ["Masashi Kishimoto"],
+                description: "<p>Un résumé &amp; utile.</p>",
+              },
+            },
+          ],
+        });
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      apiKey: "cle-test",
+    });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result).toEqual({
+      title: "Naruto 03",
+      author: "Masashi Kishimoto",
+      isbn: ISBN,
+      description: "Un résumé & utile.",
+      tags: [],
+      cover: null,
+    });
+    expect(calls).toHaveLength(1);
+    const apiUrl = new URL(calls[0] ?? "");
+    expect(apiUrl.searchParams.get("q")).toBe(`isbn:${ISBN}`);
+    expect(apiUrl.searchParams.get("key")).toBe("cle-test");
+  });
+
+  it("sans clé, lit la description de la page Google Books via ViewAPI", async () => {
+    const calls: string[] = [];
+    const html = `<html><head><meta name="title" content="Naruto, tome 3 &#8212; édition française"><meta name="description" content="Naruto est un gar&#231;on un peu sp&eacute;cial &amp; très ambitieux."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.hostname === "books.google.com" && url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      if (url.hostname === "books.google.com" && url.searchParams.get("id") === "abc") {
+        return pageResponse(html);
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result).toMatchObject({
+      title: "Naruto, tome 3 — édition française",
+      author: "",
+      isbn: ISBN,
+      description: "Naruto est un garçon un peu spécial & très ambitieux.",
+      tags: [],
+      cover: null,
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls.some((call) => call.includes("googleapis.com"))).toBe(false);
+  });
+
+  it("bascule sur ViewAPI et la page si l'API officielle échoue", async () => {
+    const html = `<html><head><meta name="title" content="Naruto, tome 3"><meta name="description" content="Résumé depuis la page."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "www.googleapis.com") return jsonResponse({ error: "quota" }, 429);
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      if (url.searchParams.get("id") === "abc") return pageResponse(html);
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      apiKey: "quota-epuise",
+    });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result?.description).toBe("Résumé depuis la page.");
+  });
+
+  it("complète une notice de l'API officielle sans description avec la page", async () => {
+    const html = `<html><head><meta name="title" content="Naruto, tome 3"><meta name="description" content="Résumé depuis la page."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "www.googleapis.com") {
+        return jsonResponse({ items: [{ volumeInfo: { title: "Naruto 3", authors: ["Masashi Kishimoto"] } }] });
+      }
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      if (url.searchParams.get("id") === "abc") return pageResponse(html);
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      apiKey: "cle-test",
+    });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result).toMatchObject({
+      title: "Naruto 3",
+      author: "Masashi Kishimoto",
+      description: "Résumé depuis la page.",
+    });
+  });
+
+  it("retourne un résultat avec le titre seul si aucune description n'existe", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      return pageResponse(`<html><head><meta name="title" content="Naruto, tome 3"></head></html>`);
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result).toMatchObject({ title: "Naruto, tome 3", description: null });
+  });
+
+  it("ignore une page sans titre ni description et une réponse ViewAPI sans livre", async () => {
+    const noPageData = createGoogleBooksMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.searchParams.get("jscmd") === "viewapi") {
+          return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+        }
+        return pageResponse("<html><head></head></html>");
+      },
+      now: () => 0,
+    });
+    await expect(noPageData.search(ISBN)).resolves.toEqual([]);
+
+    const noInfo = createGoogleBooksMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.searchParams.get("jscmd") === "viewapi") {
+          return textResponse(viewApiResponse(null), "application/javascript");
+        }
+        throw new Error("la page ne doit pas être appelée");
+      },
+      now: () => 0,
+    });
+    await expect(noInfo.search(ISBN)).resolves.toEqual([]);
+  });
+
+  it("ne suit pas une URL de page qui n'est pas un hôte Google Books", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://exemple.test/books?id=abc"), "application/javascript");
+      }
+      throw new Error("la page ne doit pas être appelée");
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    await expect(provider.search(ISBN)).resolves.toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("ne suit pas une URL de page invalide", async () => {
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.searchParams.get("jscmd") === "viewapi") {
+          return textResponse(viewApiResponse("pas une url"), "application/javascript");
+        }
+        throw new Error("la page ne doit pas être appelée");
+      },
+      now: () => 0,
+    });
+
+    await expect(provider.search(ISBN)).resolves.toEqual([]);
+  });
+
+  it("décode les entités HTML et conserve les entités invalides", async () => {
+    const html = `<html><head><meta name="title" content="Naruto"><meta name="description" content="Caf&#xe9; &#x110000; &#99999999; &inconnue; &amp; th&eacute;."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      return pageResponse(html);
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result?.description).toBe("Café &#x110000; &#99999999; &inconnue; & thé.");
+  });
+
+  it("rejette une réponse ViewAPI invalide", async () => {
+    for (const body of ["pas une réponse", "var _GBSBookInfo = {oops", "var _GBSBookInfo = [];"]) {
+      const provider = createGoogleBooksMetadataProvider({
+        fetch: async () => textResponse(body, "application/javascript"),
+        now: () => 0,
+      });
+      await expect(provider.search(ISBN)).rejects.toThrow(/invalide/);
+    }
+  });
+
+  it("ignore un payload officiel illisible et utilise la page", async () => {
+    const html = `<html><head><meta name="title" content="Naruto, tome 3"><meta name="description" content="Résumé depuis la page."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.hostname === "www.googleapis.com") return jsonResponse({ items: "pas un tableau" });
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      return pageResponse(html);
+    };
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: fetchMock,
+      now: () => 0,
+      apiKey: "cle-test",
+    });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result?.description).toBe("Résumé depuis la page.");
+  });
+
+  it("retombe sur la balise title si le meta titre est absent", async () => {
+    const html = `<html><head><title>Naruto, tome 3 - Google Livres</title><meta name="description" content="Résumé."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      return pageResponse(html);
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result?.title).toBe("Naruto, tome 3");
+  });
+
+  it("détecte l'encodage dans la page quand l'en-tête est absent", async () => {
+    const html = `<html><head><meta charset="utf-8"><meta name="title" content="Naruto"><meta name="description" content="Résumé français."></head></html>`;
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(viewApiResponse("https://books.google.com/books?id=abc"), "application/javascript");
+      }
+      return new Response(Buffer.from(html, "utf8"), {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ISBN);
+
+    expect(result?.description).toBe("Résumé français.");
+  });
+
+  it("ignore les recherches qui ne sont pas des ISBN", async () => {
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: async () => {
+        throw new Error("aucune requête attendue");
+      },
+      now: () => 0,
+    });
+
+    await expect(provider.search("Naruto")).resolves.toEqual([]);
+  });
+
+  it("signale une panne quand ViewAPI et la page sont indisponibles", async () => {
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.searchParams.get("jscmd") === "viewapi") return textResponse("down", "text/plain", 503);
+        return pageResponse("<html></html>");
+      },
+      now: () => 0,
+    });
+
+    await expect(provider.search(ISBN)).rejects.toThrow(/503/);
+  });
+
+  it("met les résultats en cache puis recommence après expiration", async () => {
+    let fetchCount = 0;
+    let clock = 0;
+    const fetchMock: FetchLike = async () => {
+      fetchCount += 1;
+      return jsonResponse({
+        items: [{ volumeInfo: { title: "Naruto 03", description: "Un résumé." } }],
+      });
+    };
+    const provider = createGoogleBooksMetadataProvider({
+      fetch: fetchMock,
+      now: () => clock,
+      cacheTtlMs: 1_000,
+      apiKey: "cle-test",
+    });
+
+    await provider.search(ISBN);
+    await provider.search(ISBN);
+    expect(fetchCount).toBe(1);
+
+    clock = 1_001;
+    await provider.search(ISBN);
+    expect(fetchCount).toBe(2);
+  });
+});

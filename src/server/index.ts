@@ -9,7 +9,8 @@ import { loadConfig, type AppConfig } from "./config.js";
 import { openDatabase, type SqliteDatabase } from "./db/database.js";
 import { migrate } from "./db/migrations.js";
 import { createBnFMetadataProvider } from "./metadata/bnf.js";
-import { createIsbnFallbackMetadataProvider } from "./metadata/fallback.js";
+import { createMetadataProviderChain } from "./metadata/compose.js";
+import { createGoogleBooksMetadataProvider } from "./metadata/google.js";
 import { SqliteLibrariesRepository } from "./libraries/repository.js";
 import { SqliteLocationsRepository } from "./locations/repository.js";
 import {
@@ -54,11 +55,16 @@ async function main(): Promise<void> {
     now,
     ...(config.googleBooksApiKey ? { googleBooksApiKey: config.googleBooksApiKey } : {}),
   });
-  const openLibrary = createOpenLibraryMetadataProvider();
-  const metadata = createIsbnFallbackMetadataProvider({
-    primary: createBnFMetadataProvider(),
-    fallback: openLibrary,
-    text: openLibrary,
+  const openLibrary = createOpenLibraryMetadataProvider({ siblingDescriptions: false });
+  const openLibraryRelated = createOpenLibraryMetadataProvider();
+  const googleBooks = createGoogleBooksMetadataProvider({
+    ...(config.googleBooksApiKey ? { apiKey: config.googleBooksApiKey } : {}),
+  });
+  const metadata = createMetadataProviderChain({
+    bnf: createBnFMetadataProvider(),
+    openLibrary,
+    openLibraryRelated,
+    googleBooks,
   });
   const app = buildApp({
     books,
