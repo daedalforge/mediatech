@@ -1628,8 +1628,15 @@ describe("App — couvertures", () => {
     await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
-    const retrieve = within(dialog).getByRole("button", { name: "Récupérer la couverture" });
-    expect(retrieve).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Récupérer la couverture" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Récupérer le résumé" }),
+    ).not.toBeInTheDocument();
     expect(within(dialog).getByText("Couverture manquante")).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText("Titre"), "L’Étranger");
@@ -1673,14 +1680,25 @@ describe("App — couvertures", () => {
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     await user.type(within(dialog).getByLabelText("ISBN"), "9782070409228");
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
-    );
-    expect(within(dialog).getByLabelText("Téléverser une couverture")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Récupérer la couverture" }));
     expect(
-      await within(dialog).findByRole("alert"),
-    ).toHaveTextContent("Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.");
+      await within(dialog).findByText(
+        "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Téléverser une couverture")).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText("Description")).toHaveValue("Un classique."),
+    );
+    expect(within(dialog).getByLabelText("Auteur")).toHaveValue("Victor Hugo");
+    expect(within(dialog).getByLabelText("Tags")).toHaveValue("classique");
+    expect(
+      within(dialog).getByText(
+        "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
+      ),
+    ).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText("Titre, auteur ou ISBN"), "Hugo");
     await user.click(within(dialog).getByRole("button", { name: "Rechercher" }));
