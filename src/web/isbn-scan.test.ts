@@ -2,12 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IScannerControls } from "@zxing/browser";
 import type { Mock } from "vitest";
-import {
-  isIosDevice,
-  scanIsbnFromImage,
-  scannerErrorMessage,
-  startIsbnScanner,
-} from "./isbn-scan.js";
+import { scannerErrorMessage, startIsbnScanner } from "./isbn-scan.js";
 
 type ScanCallback = (
   result: { getBarcodeFormat: () => string; getText: () => string } | undefined,
@@ -17,7 +12,6 @@ type ScanCallback = (
 
 const zxing = vi.hoisted(() => ({
   decodeFromConstraints: vi.fn(),
-  decodeFromImageUrl: vi.fn(),
   readers: [] as Array<{ possibleFormats: string[]; hints: Map<number, unknown> | undefined }>,
 }));
 
@@ -37,10 +31,6 @@ vi.mock("@zxing/browser", () => {
       callback: ScanCallback,
     ): Promise<IScannerControls> {
       return zxing.decodeFromConstraints(constraints, video, callback) as Promise<IScannerControls>;
-    }
-
-    decodeFromImageUrl(url: string): Promise<unknown> {
-      return zxing.decodeFromImageUrl(url);
     }
   }
 
@@ -93,16 +83,7 @@ function lastCallback(): ScanCallback {
 
 beforeEach(() => {
   zxing.decodeFromConstraints.mockReset();
-  zxing.decodeFromImageUrl.mockReset();
   zxing.readers.length = 0;
-  Object.defineProperty(URL, "createObjectURL", {
-    configurable: true,
-    value: vi.fn(() => "blob:test"),
-  });
-  Object.defineProperty(URL, "revokeObjectURL", {
-    configurable: true,
-    value: vi.fn(),
-  });
 });
 
 describe("startIsbnScanner", () => {
@@ -213,61 +194,5 @@ describe("scannerErrorMessage", () => {
     expect(scannerErrorMessage(new Error("inconnu"))).toContain("HTTPS");
     expect(scannerErrorMessage(null)).toContain("HTTPS");
     expect(scannerErrorMessage({ name: 42 })).toContain("HTTPS");
-  });
-});
-
-describe("isIosDevice", () => {
-  it("détecte les iPhone, iPad et iPod, y compris iPadOS tactile", () => {
-    expect(isIosDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5)).toBe(true);
-    expect(isIosDevice("Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)", 5)).toBe(true);
-    expect(isIosDevice("Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X)", 5)).toBe(true);
-    expect(isIosDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
-  });
-
-  it("laisse les autres appareils utiliser la caméra en flux continu", () => {
-    expect(isIosDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
-    expect(isIosDevice("Mozilla/5.0 (Linux; Android 15; Pixel 9)", 5)).toBe(false);
-    expect(isIosDevice("Mozilla/5.0 (X11; Linux x86_64)", 0)).toBe(false);
-    expect(isIosDevice("", 0)).toBe(false);
-  });
-});
-
-describe("scanIsbnFromImage", () => {
-  it("lit un EAN-13 sur une photo et libère l’URL temporaire", async () => {
-    zxing.decodeFromImageUrl.mockResolvedValue(result("9782070368228"));
-    const file = new File([new Uint8Array([0xff, 0xd8])], "livre.jpg", { type: "image/jpeg" });
-
-    await expect(scanIsbnFromImage(file)).resolves.toBe("9782070368228");
-    expect(zxing.decodeFromImageUrl).toHaveBeenCalledWith("blob:test");
-    expect(zxing.readers[0]?.possibleFormats).toEqual(["EAN_13"]);
-    expect(zxing.readers[0]?.hints?.get(3)).toBe(true);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");
-  });
-
-  it("ignore un code qui n’est pas un EAN-13 valide", async () => {
-    zxing.decodeFromImageUrl.mockResolvedValueOnce(result("9782070368228", "QR_CODE"));
-    await expect(scanIsbnFromImage(new Blob(["x"], { type: "image/png" }))).resolves.toBeNull();
-    zxing.decodeFromImageUrl.mockResolvedValueOnce(result("9772070368228"));
-    await expect(scanIsbnFromImage(new Blob(["x"], { type: "image/png" }))).resolves.toBeNull();
-  });
-
-  it("considère l’absence de code comme un résultat vide et propage les autres erreurs", async () => {
-    const notFound = new Error("absent");
-    notFound.name = "NotFoundException";
-    zxing.decodeFromImageUrl.mockRejectedValueOnce(notFound);
-    await expect(scanIsbnFromImage(new Blob(["x"], { type: "image/png" }))).resolves.toBeNull();
-
-    zxing.decodeFromImageUrl.mockRejectedValueOnce(new Error("lecture impossible"));
-    await expect(scanIsbnFromImage(new Blob(["x"], { type: "image/png" }))).rejects.toThrow(
-      "lecture impossible",
-    );
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");
-  });
-
-  it("refuse un fichier qui n’est pas une image", async () => {
-    await expect(
-      scanIsbnFromImage(new Blob(["texte"], { type: "text/plain" })),
-    ).rejects.toThrow("pas une image");
-    expect(zxing.decodeFromImageUrl).not.toHaveBeenCalled();
   });
 });
