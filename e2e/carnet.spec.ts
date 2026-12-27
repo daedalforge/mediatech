@@ -332,6 +332,52 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
   });
 
+  test("récupère le résumé depuis les formulaires d'ajout et de modification", async ({ page }) => {
+    const metadata = {
+      title: "1984",
+      author: "George Orwell",
+      isbn: "9782070368228",
+      description: "Un monde surveillé par Big Brother.",
+      tags: ["science-fiction"],
+      cover: null,
+    };
+    const queries: string[] = [];
+    await page.route("**/api/metadata/search**", async (route) => {
+      queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByLabel("Titre", { exact: true }).fill("1984");
+    await dialog.getByLabel("Auteur", { exact: true }).fill("George Orwell");
+    await dialog.getByLabel("ISBN", { exact: true }).fill("9782070368228");
+    await dialog.getByRole("button", { name: "Récupérer le résumé" }).click();
+    await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue(
+      "Un monde surveillé par Big Brother.",
+    );
+    expect(queries).toEqual(["9782070368228"]);
+    await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de 1984, de George Orwell" }).click();
+    const panel = page.getByRole("dialog", { name: "1984" });
+    await panel.getByRole("button", { name: "Modifier" }).click();
+    const editDialog = page.getByRole("dialog", { name: "Modifier le livre" });
+    await editDialog.getByLabel("Description", { exact: true }).fill("");
+    await editDialog.getByRole("button", { name: "Récupérer le résumé" }).click();
+    await expect(editDialog.getByLabel("Description", { exact: true })).toHaveValue(
+      "Un monde surveillé par Big Brother.",
+    );
+    await expect(editDialog.getByText("Résumé récupéré.")).toBeVisible();
+    await editDialog.getByRole("button", { name: "Annuler" }).click();
+    await expect(editDialog).toBeHidden();
+  });
+
   test("récupère la couverture et l'emplacement directement à l'ajout", async ({ page, request }) => {
     const locationResponse = await request.post(`/api/libraries/${defaultLibraryId}/locations`, {
       data: { name: "Maison" },

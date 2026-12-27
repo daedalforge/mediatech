@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { BookMetadata, CoverResponse, CreateBookPayload } from "../../shared/api.js";
-import type { Location } from "../../domain/types.js";
+import type { Book, Location } from "../../domain/types.js";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
 import { BookFormDialog } from "./BookFormDialog.js";
 
@@ -33,6 +33,8 @@ function renderForm(
   options: {
     readonly locations?: readonly Location[];
     readonly onRetrieveCover?: (isbn: string) => Promise<CoverResponse>;
+    readonly mode?: "add" | "edit";
+    readonly book?: Book | null;
   } = {},
 ): Harness {
   const harness: Harness = {
@@ -54,8 +56,8 @@ function renderForm(
   render(
     <BookFormDialog
       open
-      mode="add"
-      book={null}
+      mode={options.mode ?? "add"}
+      book={options.book ?? null}
       locations={options.locations ?? []}
       onClose={harness.onClose}
       onCreate={harness.onCreate}
@@ -68,6 +70,24 @@ function renderForm(
   );
   return harness;
 }
+
+const BOOK: Book = {
+  id: "b1",
+  libraryId: "l1",
+  title: "La Peste",
+  author: "Albert Camus",
+  isbn: "9782070368228",
+  status: "to-read",
+  rating: null,
+  review: null,
+  description: null,
+  tags: [],
+  cover: null,
+  locationId: null,
+  addedOn: "2026-12-26",
+  startedOn: null,
+  finishedOn: null,
+};
 
 const LOCATIONS: readonly Location[] = [
   {
@@ -255,5 +275,74 @@ describe("BookFormDialog — couverture automatique et emplacement", () => {
         expect.objectContaining({ locationId: null }),
       ),
     );
+  });
+});
+
+describe("BookFormDialog — récupération du résumé", () => {
+  it("récupère le résumé par ISBN dans le formulaire de modification", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([LA_PESTE], { mode: "edit", book: BOOK });
+
+    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+
+    await waitFor(() => expect(harness.onSearchMetadata).toHaveBeenCalledWith("9782070368228"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Description")).toHaveValue("Un roman."),
+    );
+    expect(screen.getByText("Résumé récupéré.")).toBeInTheDocument();
+  });
+
+  it("utilise le titre et l'auteur sans ISBN et ignore les résultats sans résumé", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([
+      { ...LA_PESTE, isbn: null, description: null },
+      { ...LA_PESTE, isbn: null, description: "Un roman." },
+    ]);
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.type(screen.getByLabelText("Auteur"), "Albert Camus");
+
+    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+
+    await waitFor(() =>
+      expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste Albert Camus"),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Description")).toHaveValue("Un roman."),
+    );
+  });
+
+  it("conserve la description et signale l'absence de résumé", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([{ ...LA_PESTE, description: null }]);
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.type(screen.getByLabelText("Description"), "Résumé saisi.");
+
+    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+
+    expect(await screen.findByText("Aucun résumé trouvé pour ce livre.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
+    expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste");
+  });
+
+  it("signale une panne du fournisseur sans effacer la description", async () => {
+    const user = userEvent.setup();
+    renderForm(() => Promise.reject(new Error("Service indisponible.")));
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    await user.type(screen.getByLabelText("Description"), "Résumé saisi.");
+
+    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+
+    expect(await screen.findByText("Service indisponible.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
+  });
+
+  it("désactive le bouton sans ISBN, titre ni auteur", async () => {
+    const user = userEvent.setup();
+    renderForm([LA_PESTE]);
+    const button = screen.getByRole("button", { name: "Récupérer le résumé" });
+
+    expect(button).toBeDisabled();
+    await user.type(screen.getByLabelText("Auteur"), "Albert Camus");
+    expect(button).toBeEnabled();
   });
 });

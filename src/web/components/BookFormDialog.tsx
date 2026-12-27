@@ -14,6 +14,7 @@ import {
   isAllowedCoverContentType,
   MAX_COVER_BYTES,
 } from "../../shared/covers.js";
+import { descriptionQuery, selectDescription } from "../description-lookup.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
@@ -75,11 +76,14 @@ export function BookFormDialog({
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
+  const [descriptionBusy, setDescriptionBusy] = useState(false);
+  const [descriptionNotice, setDescriptionNotice] = useState<LookupMessage | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
   const coverSeq = useRef(0);
+  const descriptionSeq = useRef(0);
   const autoCoverAttempted = useRef<Set<string>>(new Set());
   const coverTouched = useRef(false);
   const pendingCover = useRef<Promise<string | null> | null>(null);
@@ -113,9 +117,12 @@ export function BookFormDialog({
     setUploadBusy(false);
     setPreviewFailed(false);
     setCoverNotice(null);
+    setDescriptionBusy(false);
+    setDescriptionNotice(null);
     setScanOpen(false);
     lookupSeq.current += 1;
     coverSeq.current += 1;
+    descriptionSeq.current += 1;
     autoCoverAttempted.current = new Set();
     coverTouched.current = false;
     pendingCover.current = null;
@@ -139,6 +146,11 @@ export function BookFormDialog({
     autoCoverAttempted.current = new Set();
     pendingCover.current = null;
     setCoverBusy(false);
+  }
+
+  function cancelDescriptionRetrieval(): void {
+    descriptionSeq.current += 1;
+    setDescriptionBusy(false);
   }
 
   function maybeAutoRetrieveCover(value: string, currentCover: string | null): void {
@@ -248,6 +260,7 @@ export function BookFormDialog({
 
   function applyMetadata(candidate: BookMetadata): void {
     cancelCoverRetrieval();
+    cancelDescriptionRetrieval();
     coverTouched.current = false;
     setTitle(candidate.title);
     setAuthor(candidate.author);
@@ -262,6 +275,7 @@ export function BookFormDialog({
       setCover(candidate.cover);
     }
     setCoverNotice(null);
+    setDescriptionNotice(null);
     setTitleError("");
     setServerError("");
     setLookupResults([]);
@@ -283,6 +297,41 @@ export function BookFormDialog({
     if (normalized !== null) autoCoverAttempted.current.add(normalized);
     coverTouched.current = false;
     await retrieveCover(value);
+  }
+
+  async function handleRetrieveDescription(): Promise<void> {
+    if (!open || descriptionBusy || submitting) return;
+    const query = descriptionQuery({ isbn, title, author });
+    if (query === null) {
+      setDescriptionNotice({
+        text: "Ajoutez un ISBN, un titre ou un auteur pour récupérer le résumé.",
+        error: true,
+      });
+      return;
+    }
+    const sequence = descriptionSeq.current + 1;
+    descriptionSeq.current = sequence;
+    setDescriptionBusy(true);
+    setDescriptionNotice({ text: "Recherche du résumé…" });
+    try {
+      const results = await onSearchMetadata(query);
+      if (sequence !== descriptionSeq.current) return;
+      const description = selectDescription(results, isbn.trim() === "" ? null : isbn);
+      if (description === null) {
+        setDescriptionNotice({ text: "Aucun résumé trouvé pour ce livre.", error: true });
+        return;
+      }
+      setDescription(description);
+      setDescriptionNotice({ text: "Résumé récupéré." });
+    } catch (error) {
+      if (sequence !== descriptionSeq.current) return;
+      setDescriptionNotice({
+        text: toErrorMessage(error, "Impossible de récupérer le résumé pour le moment."),
+        error: true,
+      });
+    } finally {
+      if (sequence === descriptionSeq.current) setDescriptionBusy(false);
+    }
   }
 
   async function handleCoverFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -379,6 +428,7 @@ export function BookFormDialog({
   const errorSummaryTitle = titleError
     ? "Corrigez l’erreur suivante avant de continuer."
     : "L’enregistrement a échoué.";
+  const canRetrieveDescription = descriptionQuery({ isbn, title, author }) !== null;
 
   return (
     <>
@@ -714,9 +764,32 @@ export function BookFormDialog({
             rows={3}
             maxLength={700}
             placeholder="Un résumé en quelques lignes…"
+            aria-describedby="book-description-hint"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
+          <div className="field__actions">
+            <button
+              className="btn btn--secondary btn--small"
+              type="button"
+              onClick={() => void handleRetrieveDescription()}
+              disabled={descriptionBusy || submitting || !canRetrieveDescription}
+              aria-busy={descriptionBusy}
+            >
+              {descriptionBusy ? "Recherche…" : "Récupérer le résumé"}
+            </button>
+          </div>
+          <p className="field__hint" id="book-description-hint">
+            Le résumé est recherché par ISBN, ou par titre et auteur.
+          </p>
+          {descriptionNotice ? (
+            <p
+              className={descriptionNotice.error ? "field__message is-error" : "field__message"}
+              role={descriptionNotice.error ? "alert" : "status"}
+            >
+              {descriptionNotice.text}
+            </p>
+          ) : null}
         </div>
 
         <div className="form-actions">
