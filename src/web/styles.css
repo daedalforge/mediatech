@@ -855,13 +855,6 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .scanner__video{display:block;width:100%;height:100%;object-fit:cover}
 .scanner__frame{position:absolute;inset:23% 10%;border:2px solid rgba(255,255,255,.92);border-radius:7px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);pointer-events:none}
 .scanner__status{margin-top:9px;min-height:1.45em;font-size:12.5px;line-height:1.5;color:var(--ink-2)}
-.scanner-capture{margin-top:16px}
-.scanner-capture__button{position:relative;width:100%;margin-top:10px;overflow:hidden}
-.scanner-capture__button--disabled{opacity:.55;cursor:not-allowed}
-.scanner-capture__button:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.scanner-capture__input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.scanner-capture__input:disabled{cursor:not-allowed}
-.scanner-capture .field__hint{margin-top:10px}
 .scanner__error{margin-top:14px;padding:11px 12px;border:1px solid var(--danger);border-radius:6px;background:var(--danger-light);color:var(--danger);font-size:13px;line-height:1.5}
 .scan-manual{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .scan-manual__row{display:flex;gap:8px;margin-top:9px}
