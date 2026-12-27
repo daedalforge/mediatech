@@ -876,6 +876,68 @@ describe("API /api/assistant — recherche par indice", () => {
     ]);
   });
 
+  it("analyse un personnage même si des shonens locaux correspondent au genre", async () => {
+    const metadata = externalMetadata((query) =>
+      query === "Dragon Ball" ? [dragonBall] : [],
+    );
+    const planner = planningGenerator(
+      (input) => ({
+        answer: "Dragon Ball est le shonen qui met en scène Bulma.",
+        books: [],
+        externalBooks: input.externalBooks.map((book) => ({
+          id: book.id,
+          reason: "Personnage Bulma.",
+        })),
+      }),
+      ["Dragon Ball"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+    await createBook(context.server, context.cookie, context.libraryId, {
+      title: "Naruto",
+      author: "Masashi Kishimoto",
+      tags: ["manga", "shonen"],
+    });
+    await createBook(context.server, context.cookie, context.libraryId, {
+      title: "One Piece",
+      author: "Eiichiro Oda",
+      tags: ["manga", "shonen"],
+    });
+    const question =
+      "trouve moi un shonen avec un personnage qui s’appelle bulma.";
+
+    const response = await ask(context.server, context.cookie, question);
+
+    expect(planner.questions).toEqual([question]);
+    expect(metadata.queries).toEqual(["shonen bulma", "Dragon Ball"]);
+    expect(planner.calls[0]?.books.map((book) => book.title)).toEqual(
+      expect.arrayContaining(["Naruto", "One Piece"]),
+    );
+    expect(planner.calls[0]?.externalBooks.map((book) => book.title)).toEqual([
+      "Dragon Ball",
+    ]);
+    expect(response.generatedBy).toBe("model");
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["Dragon Ball"]);
+  });
+
+  it("n'analyse pas les questions de résumé ou d'histoire d'un livre local", async () => {
+    const metadata = externalMetadata(() => []);
+    const planner = planningGenerator(
+      () => ({
+        answer: "La Peste est un roman d'Albert Camus.",
+        books: [],
+        externalBooks: [],
+      }),
+      ["Dragon Ball"],
+    );
+    const context = await seed(planner.generator, metadata.provider);
+
+    await ask(context.server, context.cookie, "Quel est le résumé de La Peste ?");
+    await ask(context.server, context.cookie, "Raconte-moi l’histoire de Dune");
+
+    expect(planner.questions).toEqual([]);
+    expect(metadata.queries).toEqual([]);
+  });
+
   it("n'affiche pas un titre inventé qui n'existe dans aucun catalogue", async () => {
     const metadata = externalMetadata(() => []);
     const planner = planningGenerator(

@@ -168,7 +168,7 @@ const RECOMMENDATION_PATTERN =
 const SIMILARITY_PATTERN =
   /\b(apres|comme|similaire|similaires|ressemble|ressemblant|style|dans l esprit|proche|proches)\b/;
 const CLUE_ANALYSIS_PATTERN =
-  /\b(personnage|personnages|heros|heroine|intrigue|intrigues|appelle|appellent|appeler|nomme|nommee|nommes|nommees|scenario|synopsis|histoire|raconte|raconter|resume|resumer|sujet|univers)\b/;
+  /\b(personnage|personnages|heros|heroine|intrigue|intrigues|appelle|appellent|appeler|nomme|nommee|nommes|nommees|scenario|synopsis|univers)\b/;
 const EXTERNAL_REQUEST_PATTERN =
   /\b(hors (?:de )?(?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|en dehors de (?:ma |mes |mon |nos |notre |votre |vos )?bibliotheques?|(?:pas|absent) (?:dans|de) (?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|pas dans (?:mon |mes |le |la )?carnet|je n ai pas(?! (?:encore )?l(?:u|us|ue|lues)\b)|je ne possede pas|recherche (?:hors bibliotheque|externe)|catalogues? externes?)\b/;
 const EXTERNAL_QUERY_KEEP = new Set(

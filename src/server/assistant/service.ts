@@ -386,13 +386,16 @@ export class AssistantService {
     const ranking = rankAssistantBooks(context.books, intent);
     const shouldSearchExternal =
       intent.externalQuery !== "" &&
-      (intent.wantsExternal || ranking.items.length === 0 || ranking.near);
+      (intent.wantsExternal ||
+        intent.wantsClueAnalysis ||
+        ranking.items.length === 0 ||
+        ranking.near);
     let external: ExternalLookup = shouldSearchExternal
       ? await this.lookupExternalQueries([intent.externalQuery], context)
       : { status: "not-requested", books: [] };
     if (
       shouldSearchExternal &&
-      (ranking.items.length === 0 || ranking.near) &&
+      (ranking.items.length === 0 || ranking.near || intent.wantsClueAnalysis) &&
       normalizedIsbnQuery(intent.externalQuery) === null &&
       external.status !== "unavailable" &&
       (external.status === "empty" || intent.wantsClueAnalysis)

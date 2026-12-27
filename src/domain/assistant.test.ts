@@ -192,6 +192,32 @@ describe("parseAssistantIntent", () => {
         .wantsClueAnalysis,
     ).toBe(true);
     expect(intentFor("Tu connais Les Fourmis ?").wantsClueAnalysis).toBe(false);
+    expect(intentFor("Quel est le résumé de La Peste ?").wantsClueAnalysis).toBe(false);
+    expect(intentFor("Raconte-moi l’histoire de Dune").wantsClueAnalysis).toBe(false);
+  });
+
+  it("peut trouver un shonen local par son genre sans bloquer l’analyse d’un personnage", () => {
+    const localManga = [
+      ...BOOKS,
+      makeBook("naruto", "Naruto", {
+        author: "Masashi Kishimoto",
+        tags: ["manga", "shonen"],
+      }),
+      makeBook("one-piece", "One Piece", {
+        author: "Eiichiro Oda",
+        tags: ["manga", "shonen"],
+      }),
+    ];
+    const intent = parseAssistantIntent(
+      "trouve moi un shonen avec un personnage qui s’appelle bulma.",
+      localManga,
+    );
+    const ranking = rankAssistantBooks(localManga, intent);
+
+    expect(intent.wantsClueAnalysis).toBe(true);
+    expect(ranking.items.map((item) => item.book.title)).toEqual(
+      expect.arrayContaining(["Naruto", "One Piece"]),
+    );
   });
 
   it("n’invente pas le prénom d’un auteur absent du carnet et ne remplace pas une recherche mêlée", () => {
