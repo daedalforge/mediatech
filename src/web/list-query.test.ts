@@ -4,17 +4,22 @@ import {
   BOOK_SORTS,
   DEFAULT_LIST_PREFERENCES,
   DEFAULT_MOBILE_VIEW,
+  INFO_FILTERS,
   LIST_PREFERENCES_KEY,
   LOAN_FILTERS,
   MOBILE_VIEW_KEY,
   activeFacetCount,
+  infoFacetCounts,
+  infoFilterLabel,
   loadListPreferences,
   loadMobileView,
   loanFacetCounts,
   loanFilterLabel,
+  matchesInfoFilter,
   matchesLoanFilter,
   matchesFacetFilters,
   matchesRatingFilter,
+  missingInfoFields,
   ratingFacetCounts,
   saveListPreferences,
   saveMobileView,
@@ -345,6 +350,55 @@ describe("filtre par prêt", () => {
       borrowed: 1,
       overdue: 1,
       none: 3,
+    });
+  });
+});
+
+describe("filtre informations manquantes", () => {
+  const complete: Book = {
+    ...book({ id: "complet", title: "Livre complet" }),
+    author: "Autrice",
+    isbn: "9782070368228",
+    tags: ["roman"],
+    description: "Un résumé.",
+    cover: "https://exemple.test/cover.jpg",
+    locationId: "maison-salon",
+  };
+
+  it("détecte chaque information absente d’un livre", () => {
+    expect(missingInfoFields(complete)).toEqual([]);
+    expect(missingInfoFields({ ...complete, author: "  " })).toEqual(["author"]);
+    expect(missingInfoFields({ ...complete, isbn: "" })).toEqual(["isbn"]);
+    expect(missingInfoFields({ ...complete, tags: [] })).toEqual(["tags"]);
+    expect(missingInfoFields({ ...complete, description: " " })).toEqual(["description"]);
+    expect(missingInfoFields({ ...complete, cover: null })).toEqual(["cover"]);
+    expect(missingInfoFields({ ...complete, locationId: null })).toEqual(["location"]);
+    expect(
+      missingInfoFields({
+        ...complete,
+        author: "",
+        isbn: null,
+        tags: [],
+        description: null,
+        cover: "",
+        locationId: null,
+      }),
+    ).toEqual(["author", "isbn", "tags", "description", "cover", "location"]);
+  });
+
+  it("filtre les livres incomplets et compte le périmètre fourni", () => {
+    const incomplete = { ...complete, id: "incomplet", cover: null };
+    expect(matchesInfoFilter(complete, "all")).toBe(true);
+    expect(matchesInfoFilter(complete, "missing")).toBe(false);
+    expect(matchesInfoFilter(incomplete, "missing")).toBe(true);
+    expect(INFO_FILTERS.map((option) => option.label)).toEqual([
+      "Toutes les informations",
+      "Informations manquantes",
+    ]);
+    expect(infoFilterLabel("missing")).toBe("Informations manquantes");
+    expect(infoFacetCounts([complete, incomplete, BOOKS[0]!])).toEqual({
+      all: 3,
+      missing: 2,
     });
   });
 });

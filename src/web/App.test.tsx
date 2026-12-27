@@ -2096,12 +2096,60 @@ describe("App — liste Rayonnage", () => {
     await user.click(screen.getByRole("button", { name: "Filtres" }));
     const dialog = await screen.findByRole("dialog", { name: "Filtres" });
     await user.click(within(dialog).getByRole("checkbox", { name: /#bd/ }));
+    await user.click(within(dialog).getByRole("radio", { name: /Informations manquantes/ }));
     await user.click(within(dialog).getByRole("button", { name: /Voir/ }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Filtres" })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { name: "Astérix" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+  });
+
+  it("filtre les livres aux informations manquantes", async () => {
+    const user = userEvent.setup();
+    const complete = createDomainBook(
+      {
+        id: "complet",
+        libraryId: "l1",
+        title: "Livre complet",
+        author: "Autrice",
+        isbn: "9782070368228",
+        description: "Un résumé.",
+        tags: ["roman"],
+        cover: "https://exemple.test/complet.jpg",
+        locationId: "loc-etagere-a",
+      },
+      "2025-01-01",
+    );
+    const incomplete = createDomainBook(
+      {
+        id: "incomplet",
+        libraryId: "l1",
+        title: "Livre incomplet",
+        author: "Auteur",
+        isbn: "9782070360420",
+        description: "Un résumé.",
+        tags: ["roman"],
+        locationId: "loc-etagere-a",
+      },
+      "2025-01-02",
+    );
+    const fake = createFakeApi([complete, incomplete], { locations: { l1: LOCATIONS } });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Livre complet" });
+
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+    await user.click(within(rail).getByRole("radio", { name: /Informations manquantes/ }));
+    expect(screen.getByRole("heading", { name: "Livre incomplet" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Livre complet" })).not.toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: "Filtres actifs" });
+    expect(within(chips).getByText("Informations manquantes")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Retirer le filtre Informations manquantes" }),
+    );
+    expect(screen.getByRole("heading", { name: "Livre complet" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filtres actifs" })).not.toBeInTheDocument();
   });
 
   it("passe en vue liste, trie par en-tête et mémorise tri et vue", async () => {

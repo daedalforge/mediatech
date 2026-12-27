@@ -78,6 +78,9 @@ function makeBooks(): Record<string, Book[]> {
         libraryId: "l1",
         title: "Dune",
         author: "Frank Herbert",
+        isbn: "9782266307307",
+        description: "Sur Arrakis, planète désertique.",
+        cover: "https://exemple.test/dune.jpg",
         status: "read",
         rating: 5,
         tags: ["classique", "science-fiction"],
@@ -238,6 +241,28 @@ describe("carnet mobile — cartes par défaut", () => {
     expect(screen.queryByText("« Dune »")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     await waitFor(() => expect(screen.queryByText("#classique")).not.toBeInTheDocument());
+  });
+
+  it("filtre les livres aux informations manquantes depuis la feuille", async () => {
+    const user = userEvent.setup();
+    await renderMobile();
+
+    await user.click(screen.getByRole("button", { name: /Rechercher et filtrer/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Rechercher et filtrer" });
+    await user.click(within(dialog).getByRole("radio", { name: /Informations manquantes/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Voir 1 livre" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Rechercher et filtrer" })).not.toBeInTheDocument(),
+    );
+
+    expect(screen.getByText("La Peste")).toBeInTheDocument();
+    expect(screen.queryByText("Dune")).not.toBeInTheDocument();
+    expect(screen.getByText("Informations manquantes")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Retirer le filtre Informations manquantes" }),
+    );
+    expect(screen.getByText("Dune")).toBeInTheDocument();
   });
 
   it("choisit et gère les bibliothèques par les feuilles", async () => {

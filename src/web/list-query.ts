@@ -9,6 +9,20 @@ export const LOAN_FILTERS = [
   { key: "none", label: "Sans prêt" },
 ] as const;
 export type LoanFilter = (typeof LOAN_FILTERS)[number]["key"];
+export const INFO_FILTERS = [
+  { key: "all", label: "Toutes les informations" },
+  { key: "missing", label: "Informations manquantes" },
+] as const;
+export type InfoFilter = (typeof INFO_FILTERS)[number]["key"];
+export const MISSING_INFO_FIELDS = [
+  "author",
+  "isbn",
+  "tags",
+  "description",
+  "cover",
+  "location",
+] as const;
+export type MissingInfoField = (typeof MISSING_INFO_FIELDS)[number];
 export type BookView = "grid" | "list";
 export type FacetKey = "tags" | "rating";
 export type SortHeaderKind = "title" | "rating" | "added" | "location";
@@ -96,6 +110,42 @@ export function matchesLoanFilter(loan: LoanView | null, filter: LoanFilter): bo
 
 export function loanFilterLabel(filter: LoanFilter): string {
   return LOAN_FILTERS.find((option) => option.key === filter)?.label ?? filter;
+}
+
+/** Liste les informations partagées d'un livre qui sont absentes. */
+export function missingInfoFields(
+  book: Pick<Book, "author" | "isbn" | "tags" | "description" | "cover" | "locationId">,
+): MissingInfoField[] {
+  const missing: MissingInfoField[] = [];
+  if (book.author.trim() === "") missing.push("author");
+  if (book.isbn === null || book.isbn.trim() === "") missing.push("isbn");
+  if (book.tags.length === 0) missing.push("tags");
+  if (book.description === null || book.description.trim() === "") missing.push("description");
+  if (book.cover === null || book.cover.trim() === "") missing.push("cover");
+  if (book.locationId === null) missing.push("location");
+  return missing;
+}
+
+export function matchesInfoFilter(
+  book: Pick<Book, "author" | "isbn" | "tags" | "description" | "cover" | "locationId">,
+  filter: InfoFilter,
+): boolean {
+  return filter === "all" || missingInfoFields(book).length > 0;
+}
+
+export function infoFilterLabel(filter: InfoFilter): string {
+  return INFO_FILTERS.find((option) => option.key === filter)?.label ?? filter;
+}
+
+/** Compte les livres par complétion ; le périmètre fourni ignore déjà ce filtre. */
+export function infoFacetCounts(
+  books: readonly Pick<Book, "author" | "isbn" | "tags" | "description" | "cover" | "locationId">[],
+): Record<InfoFilter, number> {
+  let missing = 0;
+  for (const book of books) {
+    if (missingInfoFields(book).length > 0) missing += 1;
+  }
+  return { all: books.length, missing };
 }
 
 /** Compte les livres par état de prêt ; le périmètre fourni ignore déjà ce filtre. */
