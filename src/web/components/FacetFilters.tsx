@@ -1,6 +1,8 @@
 import { useId } from "react";
 import {
+  LOAN_FILTERS,
   RATING_FILTERS,
+  type LoanFilter,
   type FacetSelection,
   type RatingFilter,
 } from "../list-query.js";
@@ -10,8 +12,11 @@ interface FacetFiltersProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly loanFilter: LoanFilter;
+  readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onLoanChange: (filter: LoanFilter) => void;
 }
 
 export function FacetFilters({
@@ -19,11 +24,15 @@ export function FacetFilters({
   tagOptions,
   tagCounts,
   ratingCounts,
+  loanFilter,
+  loanCounts,
   onTagChange,
   onRatingChange,
+  onLoanChange,
 }: FacetFiltersProps) {
   const uid = useId();
   const ratingName = `rating-${uid}`;
+  const loanName = `loan-${uid}`;
 
   return (
     <div className="facets">
@@ -64,6 +73,24 @@ export function FacetFilters({
               />
               <span className="check-row__label">{option.label}</span>
               <span className="check-row__count">{ratingCounts[option.key]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="facet">
+        <legend className="facet__legend">Prêt</legend>
+        <div className="facet__options">
+          {LOAN_FILTERS.map((option) => (
+            <label className="check-row" key={option.key}>
+              <input
+                type="radio"
+                name={loanName}
+                checked={loanFilter === option.key}
+                onChange={() => onLoanChange(option.key)}
+              />
+              <span className="check-row__label">{option.label}</span>
+              <span className="check-row__count">{loanCounts[option.key]}</span>
             </label>
           ))}
         </div>

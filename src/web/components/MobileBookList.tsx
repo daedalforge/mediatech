@@ -1,16 +1,18 @@
-import type { Book, ReadingStatus } from "../../domain/types.js";
+import type { Book, LoanView, ReadingStatus } from "../../domain/types.js";
 import { Icon } from "../icons.js";
 import { Cover } from "./Cover.js";
+import { LoanBadge } from "./LoanBadge.js";
 import { StatusSelect } from "./StatusSelect.js";
 
 interface MobileBookListProps {
   readonly books: readonly Book[];
+  readonly loans: ReadonlyMap<string, LoanView>;
   readonly onOpen: (id: string, trigger: HTMLElement) => void;
   readonly onStatusChange: (id: string, status: ReadingStatus) => Promise<void>;
 }
 
 /** Lignes compactes de la liste mobile : couverture, titre, auteur, note et statut. */
-export function MobileBookList({ books, onOpen, onStatusChange }: MobileBookListProps) {
+export function MobileBookList({ books, loans, onOpen, onStatusChange }: MobileBookListProps) {
   return (
     <ul className="mobile-book-list" role="list">
       {books.map((book) => (
@@ -48,6 +50,11 @@ export function MobileBookList({ books, onOpen, onStatusChange }: MobileBookList
                   </>
                 ) : null}
               </span>
+              {loans.get(book.id) ? (
+                <span className="mobile-book-link__loan">
+                  <LoanBadge loan={loans.get(book.id)!} showDue={false} />
+                </span>
+              ) : null}
             </span>
           </button>
           <StatusSelect

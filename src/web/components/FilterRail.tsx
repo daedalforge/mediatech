@@ -1,5 +1,6 @@
 import type {
   FacetSelection,
+  LoanFilter,
   RatingFilter,
 } from "../list-query.js";
 import { FacetFilters } from "./FacetFilters.js";
@@ -9,9 +10,12 @@ interface FilterRailProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly loanFilter: LoanFilter;
+  readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly canClearFilters: boolean;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onLoanChange: (filter: LoanFilter) => void;
   readonly onClearFilters: () => void;
 }
 
@@ -20,9 +24,12 @@ export function FilterRail({
   tagOptions,
   tagCounts,
   ratingCounts,
+  loanFilter,
+  loanCounts,
   canClearFilters,
   onTagChange,
   onRatingChange,
+  onLoanChange,
   onClearFilters,
 }: FilterRailProps) {
   return (
@@ -39,15 +46,19 @@ export function FilterRail({
         </button>
       </div>
       <p className="filter-rail__hint">
-        Les groupes se cumulent ; dans un même groupe, les choix s’additionnent.
+        Les groupes se cumulent ; dans un même groupe, les choix s’additionnent. Le filtre de
+        prêt choisit un seul état à la fois.
       </p>
       <FacetFilters
         facets={facets}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
+        loanFilter={loanFilter}
+        loanCounts={loanCounts}
         onTagChange={onTagChange}
         onRatingChange={onRatingChange}
+        onLoanChange={onLoanChange}
       />
     </aside>
   );

@@ -130,6 +130,7 @@ function createFakeApi(initialLibraries: LibrarySummary[] = makeLibraries()) {
     listLibraries: vi.fn(async () => libraries),
     listInvitations: vi.fn(async () => [INVITATION]),
     listBooks: vi.fn(async (libraryId: string) => booksByLibrary[libraryId] ?? []),
+    listLoans: vi.fn(async () => ({ today: TODAY, loans: [] })),
     listLocations: vi.fn(async () => LOCATIONS),
     listLibraryMembers: vi.fn(async () => ({
       members: [{ userId: USER.id, displayName: USER.displayName, role: "owner" as const, joinedAt: TODAY }],

@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { Book, Rating, ReadingStatus } from "../domain/types.js";
+import type { Book, LoanView, Rating, ReadingStatus } from "../domain/types.js";
 import {
   BOOK_SORTS,
   DEFAULT_LIST_PREFERENCES,
   DEFAULT_MOBILE_VIEW,
   LIST_PREFERENCES_KEY,
+  LOAN_FILTERS,
   MOBILE_VIEW_KEY,
   activeFacetCount,
   loadListPreferences,
   loadMobileView,
+  loanFacetCounts,
+  loanFilterLabel,
+  matchesLoanFilter,
   matchesFacetFilters,
   matchesRatingFilter,
   ratingFacetCounts,
@@ -22,6 +26,29 @@ import {
   type FacetSelection,
   type PreferenceStorage,
 } from "./list-query.js";
+
+const loans: Record<string, LoanView> = {
+  dune: {
+    id: "loan-dune",
+    bookId: "dune",
+    direction: "lent",
+    counterparty: "Marie",
+    loanedOn: "2024-03-01",
+    dueOn: "2024-04-01",
+    returnedOn: null,
+    state: "active",
+  },
+  etranger: {
+    id: "loan-etranger",
+    bookId: "etranger",
+    direction: "borrowed",
+    counterparty: "Paul",
+    loanedOn: "2024-03-01",
+    dueOn: "2024-02-01",
+    returnedOn: null,
+    state: "overdue",
+  },
+};
 
 function book(overrides: Partial<Book> & { id: string; title: string }): Book {
   const status: ReadingStatus = overrides.status ?? "to-read";
@@ -284,5 +311,40 @@ describe("préférences de liste", () => {
     expect(() => saveMobileView("grid", failing)).not.toThrow();
     expect(loadMobileView(failing)).toBe("grid");
     expect(MOBILE_VIEW_KEY).toBe("mediatech-mobile-view-v2");
+  });
+});
+
+describe("filtre par prêt", () => {
+  it("distingue les prêtés, les empruntés, les retards et l'absence de prêt", () => {
+    expect(matchesLoanFilter(null, "all")).toBe(true);
+    expect(matchesLoanFilter(loans.dune ?? null, "all")).toBe(true);
+    expect(matchesLoanFilter(null, "none")).toBe(true);
+    expect(matchesLoanFilter(loans.dune ?? null, "none")).toBe(false);
+    expect(matchesLoanFilter(loans.dune ?? null, "lent")).toBe(true);
+    expect(matchesLoanFilter(loans.etranger ?? null, "lent")).toBe(false);
+    expect(matchesLoanFilter(loans.etranger ?? null, "borrowed")).toBe(true);
+    expect(matchesLoanFilter(loans.dune ?? null, "borrowed")).toBe(false);
+    expect(matchesLoanFilter(loans.etranger ?? null, "overdue")).toBe(true);
+    expect(matchesLoanFilter(loans.dune ?? null, "overdue")).toBe(false);
+    expect(matchesLoanFilter(null, "overdue")).toBe(false);
+    expect(LOAN_FILTERS.map((option) => option.label)).toEqual([
+      "Tous les prêts",
+      "Prêtés",
+      "Empruntés",
+      "En retard",
+      "Sans prêt",
+    ]);
+    expect(loanFilterLabel("overdue")).toBe("En retard");
+  });
+
+  it("compte les livres par état de prêt dans le périmètre fourni", () => {
+    const activeLoan = (bookId: string): LoanView | null => loans[bookId] ?? null;
+    expect(loanFacetCounts(BOOKS, activeLoan)).toEqual({
+      all: 5,
+      lent: 1,
+      borrowed: 1,
+      overdue: 1,
+      none: 3,
+    });
   });
 });

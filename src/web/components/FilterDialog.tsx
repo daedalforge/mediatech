@@ -1,5 +1,6 @@
 import type {
   FacetSelection,
+  LoanFilter,
   RatingFilter,
 } from "../list-query.js";
 import { plural } from "../format.js";
@@ -13,10 +14,13 @@ interface FilterDialogProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly loanFilter: LoanFilter;
+  readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly visibleCount: number;
   readonly canClearFilters: boolean;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onLoanChange: (filter: LoanFilter) => void;
   readonly onClearFilters: () => void;
   readonly onClose: () => void;
 }
@@ -27,10 +31,13 @@ export function FilterDialog({
   tagOptions,
   tagCounts,
   ratingCounts,
+  loanFilter,
+  loanCounts,
   visibleCount,
   canClearFilters,
   onTagChange,
   onRatingChange,
+  onLoanChange,
   onClearFilters,
   onClose,
 }: FilterDialogProps) {
@@ -48,15 +55,20 @@ export function FilterDialog({
         </button>
       </div>
       <p className="dialog__text">
-        Affinez la liste par tag (types compris) ou par note. Les groupes se cumulent ; dans un même groupe, les choix s’additionnent.
+        Affinez la liste par tag (types compris), par note ou par prêt. Les groupes se cumulent ;
+        dans un même groupe, les choix s’additionnent. Le filtre de prêt choisit un seul état à la
+        fois.
       </p>
       <FacetFilters
         facets={facets}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
+        loanFilter={loanFilter}
+        loanCounts={loanCounts}
         onTagChange={onTagChange}
         onRatingChange={onRatingChange}
+        onLoanChange={onLoanChange}
       />
       <div className="form-actions list-filter-dialog__actions">
         <button

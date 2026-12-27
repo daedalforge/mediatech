@@ -1,4 +1,4 @@
-import type { Book, Location, User } from "../domain/types.js";
+import type { Book, LoanView, Location, User } from "../domain/types.js";
 import type {
   AuthResponse,
   BookMetadata,
@@ -6,15 +6,18 @@ import type {
   CreateLibraryPayload,
   CoverMetadata,
   CoverResponse,
+  CreateLoanPayload,
   CreateLocationPayload,
   InvitationForUser,
   InviteMemberPayload,
   LibraryInvitation,
   LibraryMembersResponse,
+  LibraryLoansResponse,
   LibrarySummary,
   LoginPayload,
   RegisterPayload,
   UpdateBookPayload,
+  UpdateLoanPayload,
   UpdateLibraryPayload,
   UpdateLocationPayload,
 } from "../shared/api.js";
@@ -50,6 +53,16 @@ export interface LibraryApi {
   acceptInvitation(invitationId: string): Promise<void>;
   declineInvitation(invitationId: string): Promise<void>;
   listBooks(libraryId: string): Promise<Book[]>;
+  listLoans(libraryId: string): Promise<LibraryLoansResponse>;
+  createLoan(libraryId: string, bookId: string, payload: CreateLoanPayload): Promise<LoanView>;
+  updateLoan(
+    libraryId: string,
+    bookId: string,
+    loanId: string,
+    payload: UpdateLoanPayload,
+  ): Promise<LoanView>;
+  returnLoan(libraryId: string, bookId: string, loanId: string): Promise<LoanView>;
+  deleteLoan(libraryId: string, bookId: string, loanId: string): Promise<void>;
   retrieveCover(isbn: string): Promise<CoverResponse>;
   getCoverMetadata(isbn: string): Promise<CoverMetadata | null>;
   uploadCover(libraryId: string, image: Blob): Promise<CoverResponse>;
@@ -160,6 +173,37 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     declineInvitation: (invitationId) =>
       requestVoid(`/api/invitations/${encodeURIComponent(invitationId)}/decline`, { method: "POST" }),
     listBooks: (libraryId) => request<Book[]>(libraryPath(libraryId, "/books")),
+    listLoans: (libraryId) => request<LibraryLoansResponse>(libraryPath(libraryId, "/loans")),
+    createLoan: (libraryId, bookId, payload) =>
+      request<LoanView>(
+        libraryPath(libraryId, `/books/${encodeURIComponent(bookId)}/loans`),
+        jsonRequest("POST", payload),
+      ),
+    updateLoan: (libraryId, bookId, loanId, payload) =>
+      request<LoanView>(
+        libraryPath(
+          libraryId,
+          `/books/${encodeURIComponent(bookId)}/loans/${encodeURIComponent(loanId)}`,
+        ),
+        jsonRequest("PATCH", payload),
+      ),
+    returnLoan: (libraryId, bookId, loanId) =>
+      request<LoanView>(
+        libraryPath(
+          libraryId,
+          `/books/${encodeURIComponent(bookId)}/loans/${encodeURIComponent(loanId)}/return`,
+        ),
+        { method: "POST" },
+      ),
+    deleteLoan: async (libraryId, bookId, loanId) => {
+      await requestVoid(
+        libraryPath(
+          libraryId,
+          `/books/${encodeURIComponent(bookId)}/loans/${encodeURIComponent(loanId)}`,
+        ),
+        { method: "DELETE" },
+      );
+    },
     retrieveCover: (isbn) =>
       request<CoverResponse>(`/api/covers/isbn/${encodeURIComponent(isbn)}/resolve`, {
         method: "POST",

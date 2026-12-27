@@ -72,7 +72,7 @@ export function LibraryToolbar({
         <SearchBox
           inputId="search-input"
           formLabel="Rechercher dans vos livres"
-          label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type ou emplacement"
+          label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type, emplacement ou personne du prêt en cours"
           placeholder="Rechercher dans toute la bibliothèque"
           value={query}
           onChange={onQueryChange}

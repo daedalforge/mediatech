@@ -123,3 +123,61 @@ export interface Book {
   /** Date de fin de la dernière lecture (AAAA-MM-JJ). */
   finishedOn: string | null;
 }
+
+/** Sens d'un prêt : le livre est prêté (sorti) ou emprunté (à rendre). */
+export const LOAN_DIRECTIONS = ["lent", "borrowed"] as const;
+export type LoanDirection = (typeof LOAN_DIRECTIONS)[number];
+
+export const LOAN_DIRECTION_LABELS: Record<LoanDirection, string> = {
+  lent: "Prêté",
+  borrowed: "Emprunté",
+};
+
+/** État d'un prêt calculé à partir des dates. */
+export const LOAN_STATES = ["active", "overdue", "returned"] as const;
+export type LoanState = (typeof LOAN_STATES)[number];
+
+export const LOAN_STATE_LABELS: Record<LoanState, string> = {
+  active: "En cours",
+  overdue: "En retard",
+  returned: "Rendu",
+};
+
+/** Prêt ou emprunt d'un livre de la bibliothèque. */
+export interface Loan {
+  id: string;
+  bookId: string;
+  direction: LoanDirection;
+  /** Nom libre de la personne : prêteur ou emprunteur, sans compte requis. */
+  counterparty: string;
+  /** Date du prêt (AAAA-MM-JJ). */
+  loanedOn: string;
+  /** Date de retour prévue (AAAA-MM-JJ), facultative. */
+  dueOn: string | null;
+  /** Date de retour effective (AAAA-MM-JJ), ou `null` si le prêt est en cours. */
+  returnedOn: string | null;
+}
+
+/** Prêt enrichi de son état, calculé par le serveur avec la date du jour. */
+export interface LoanView extends Loan {
+  state: LoanState;
+}
+
+/** Données nécessaires à la création d'un prêt. */
+export interface NewLoan {
+  id: string;
+  bookId: string;
+  direction: LoanDirection;
+  counterparty: string;
+  /** Par défaut, la date du jour fournie par le serveur. */
+  loanedOn?: string | undefined;
+  dueOn?: string | null | undefined;
+}
+
+/** Modification partielle d'un prêt ; le retour est géré séparément. */
+export interface LoanPatch {
+  direction?: LoanDirection | undefined;
+  counterparty?: string | undefined;
+  loanedOn?: string | undefined;
+  dueOn?: string | null | undefined;
+}

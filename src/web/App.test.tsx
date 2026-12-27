@@ -3,13 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBook as createDomainBook, updateBook as updateDomainBook } from "../domain/library.js";
-import type { Book, Location, User } from "../domain/types.js";
+import {
+  createLoan as createDomainLoan,
+  returnLoan as returnDomainLoan,
+  updateLoan as updateDomainLoan,
+  withLoanState,
+} from "../domain/loans.js";
+import type { Book, Loan, LoanView, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
 import { coverUrlForIsbn, MAX_COVER_BYTES } from "../shared/covers.js";
 import { LIST_PREFERENCES_KEY } from "./list-query.js";
 import type {
   BookMetadata,
   CreateBookPayload,
+  CreateLoanPayload,
   CreateLibraryPayload,
   CreateLocationPayload,
   InvitationForUser,
@@ -20,6 +27,7 @@ import type {
   LoginPayload,
   RegisterPayload,
   UpdateBookPayload,
+  UpdateLoanPayload,
   UpdateLibraryPayload,
   UpdateLocationPayload,
 } from "../shared/api.js";
@@ -230,6 +238,26 @@ const ASTERIX = createDomainBook(
   },
   "2025-03-01",
 );
+const LOAN_DUNE: LoanView = {
+  id: "loan-dune",
+  bookId: DUNE.id,
+  direction: "lent",
+  counterparty: "Marie",
+  loanedOn: "2026-12-01",
+  dueOn: "2026-12-31",
+  returnedOn: null,
+  state: "active",
+};
+const LOAN_PESTE: LoanView = {
+  id: "loan-peste",
+  bookId: PESTE.id,
+  direction: "borrowed",
+  counterparty: "Paul",
+  loanedOn: "2026-12-01",
+  dueOn: "2026-12-20",
+  returnedOn: null,
+  state: "overdue",
+};
 const DUNE_AT_A: Book = { ...DUNE, locationId: "loc-etagere-a" };
 const PESTE_AT_SALON: Book = { ...PESTE, locationId: "loc-salon" };
 const HOBBIT_AT_BUREAU: Book = { ...HOBBIT, locationId: "loc-bureau-pro" };
@@ -255,6 +283,19 @@ interface FakeOptions {
   readonly pendingInvitations?: Readonly<Record<string, readonly LibraryInvitation[]>>;
   readonly invitations?: readonly InvitationForUser[];
   readonly locations?: Readonly<Record<string, readonly Location[]>>;
+  readonly loans?: readonly LoanView[];
+}
+
+function loanBase(loan: LoanView): Loan {
+  return {
+    id: loan.id,
+    bookId: loan.bookId,
+    direction: loan.direction,
+    counterparty: loan.counterparty,
+    loanedOn: loan.loanedOn,
+    dueOn: loan.dueOn,
+    returnedOn: loan.returnedOn,
+  };
 }
 
 interface Calls {
@@ -277,6 +318,16 @@ interface Calls {
   invitationAccepts: string[];
   invitationDeclines: string[];
   bookLists: string[];
+  loanLists: string[];
+  loanCreates: Array<{ libraryId: string; bookId: string; payload: CreateLoanPayload }>;
+  loanUpdates: Array<{
+    libraryId: string;
+    bookId: string;
+    loanId: string;
+    payload: UpdateLoanPayload;
+  }>;
+  loanReturns: Array<{ libraryId: string; bookId: string; loanId: string }>;
+  loanDeletes: Array<{ libraryId: string; bookId: string; loanId: string }>;
   coverRetrievals: string[];
   coverMetadataRequests: string[];
   coverUploads: Array<{ libraryId: string; name: string; type: string; size: number }>;
@@ -300,10 +351,12 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
   let locationsByLibrary: Record<string, Location[]> = Object.fromEntries(
     Object.entries(options.locations ?? {}).map(([libraryId, entries]) => [libraryId, [...entries]]),
   );
+  let loans: Loan[] = (options.loans ?? []).map(loanBase);
   let bookIdCounter = 0;
   let libraryIdCounter = 0;
   let invitationCounter = 0;
   let locationIdCounter = 0;
+  let loanIdCounter = 0;
   let bookListAttempts = 0;
   let libraryListAttempts = 0;
   let sessionAttempts = 0;
@@ -327,6 +380,11 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     invitationAccepts: [],
     invitationDeclines: [],
     bookLists: [],
+    loanLists: [],
+    loanCreates: [],
+    loanUpdates: [],
+    loanReturns: [],
+    loanDeletes: [],
     coverRetrievals: [],
     coverMetadataRequests: [],
     coverUploads: [],
@@ -533,6 +591,70 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       calls.bookLists.push(libraryId);
       return books.filter((book) => book.libraryId === libraryId);
     },
+    listLoans: async (libraryId) => {
+      calls.loanLists.push(libraryId);
+      return {
+        today: TODAY,
+        loans: loans
+          .filter((loan) =>
+            books.some((book) => book.id === loan.bookId && book.libraryId === libraryId),
+          )
+          .map((loan) => withLoanState(loan, TODAY)),
+      };
+    },
+    createLoan: async (libraryId, bookId, payload) => {
+      calls.loanCreates.push({ libraryId, bookId, payload });
+      if (!books.some((book) => book.id === bookId && book.libraryId === libraryId)) {
+        throw new Error("Livre introuvable.");
+      }
+      if (loans.some((loan) => loan.bookId === bookId && loan.returnedOn === null)) {
+        throw new Error("Ce livre a déjà un prêt en cours.");
+      }
+      const loan = createDomainLoan(
+        {
+          id: `loan-${++loanIdCounter}`,
+          bookId,
+          direction: payload.direction,
+          counterparty: payload.counterparty,
+          loanedOn: payload.loanedOn,
+          dueOn: payload.dueOn,
+        },
+        TODAY,
+      );
+      loans = [...loans, loan];
+      return withLoanState(loan, TODAY);
+    },
+    updateLoan: async (libraryId, bookId, loanId, payload) => {
+      calls.loanUpdates.push({ libraryId, bookId, loanId, payload });
+      const existing = loans.find((loan) => loan.id === loanId && loan.bookId === bookId);
+      if (!existing || !books.some((book) => book.id === bookId && book.libraryId === libraryId)) {
+        throw new Error("Prêt introuvable.");
+      }
+      const updated = updateDomainLoan(existing, payload);
+      loans = loans.map((loan) => (loan.id === loanId ? updated : loan));
+      return withLoanState(updated, TODAY);
+    },
+    returnLoan: async (libraryId, bookId, loanId) => {
+      calls.loanReturns.push({ libraryId, bookId, loanId });
+      const existing = loans.find((loan) => loan.id === loanId && loan.bookId === bookId);
+      if (!existing || !books.some((book) => book.id === bookId && book.libraryId === libraryId)) {
+        throw new Error("Prêt introuvable.");
+      }
+      if (existing.returnedOn !== null) throw new Error("Ce prêt est déjà rendu.");
+      const returned = returnDomainLoan(existing, TODAY);
+      loans = loans.map((loan) => (loan.id === loanId ? returned : loan));
+      return withLoanState(returned, TODAY);
+    },
+    deleteLoan: async (libraryId, bookId, loanId) => {
+      calls.loanDeletes.push({ libraryId, bookId, loanId });
+      if (
+        !loans.some((loan) => loan.id === loanId && loan.bookId === bookId) ||
+        !books.some((book) => book.id === bookId && book.libraryId === libraryId)
+      ) {
+        throw new Error("Prêt introuvable.");
+      }
+      loans = loans.filter((loan) => loan.id !== loanId);
+    },
     retrieveCover: async (isbn) => {
       calls.coverRetrievals.push(isbn);
       const cover = coverUrlForIsbn(isbn);
@@ -576,6 +698,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
         throw new Error("Livre introuvable.");
       }
       books = books.filter((book) => book.id !== id);
+      loans = loans.filter((loan) => loan.bookId !== id);
     },
     searchMetadata: async (query) => {
       calls.searches.push(query);
@@ -2075,5 +2198,101 @@ describe("App — installer l'application", () => {
     const dialog = await screen.findByRole("dialog", { name: "Installer Mediatech" });
     expect(within(dialog).getByText("iPhone et iPad")).toBeInTheDocument();
     expect(within(dialog).getByText("Android")).toBeInTheDocument();
+  });
+});
+
+describe("App — prêts et emprunts", () => {
+  it("enregistre, modifie, clôt puis supprime un prêt depuis la fiche", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    const panel = await openPanel(user, "Dune", "Frank Herbert");
+    expect(within(panel).getByText("Aucun prêt en cours.")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Nouveau prêt" }));
+    const createDialog = await screen.findByRole("dialog", { name: "Enregistrer un prêt" });
+    await user.type(within(createDialog).getByLabelText("Prêté à"), "Marie");
+    await user.click(within(createDialog).getByRole("button", { name: "Enregistrer le prêt" }));
+
+    await waitFor(() => expect(fake.calls.loanCreates).toHaveLength(1));
+    expect(fake.calls.loanCreates[0]).toMatchObject({
+      libraryId: "l1",
+      bookId: "b1",
+      payload: { direction: "lent", counterparty: "Marie", loanedOn: "2026-12-25" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Enregistrer un prêt" })).not.toBeInTheDocument(),
+    );
+    expect(within(panel).getByText(/Prêté à Marie/)).toBeInTheDocument();
+    expect(screen.getByText(/1 prêté/)).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Modifier le prêt" }));
+    const editDialog = await screen.findByRole("dialog", { name: "Modifier le prêt" });
+    expect(within(editDialog).getByLabelText("Prêté à")).toHaveValue("Marie");
+    await user.clear(within(editDialog).getByLabelText("Prêté à"));
+    await user.type(within(editDialog).getByLabelText("Prêté à"), "Paul");
+    await user.click(within(editDialog).getByRole("button", { name: "Enregistrer les modifications" }));
+
+    await waitFor(() => expect(fake.calls.loanUpdates).toHaveLength(1));
+    expect(fake.calls.loanUpdates[0]?.payload).toMatchObject({ counterparty: "Paul" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Modifier le prêt" })).not.toBeInTheDocument(),
+    );
+    expect(within(panel).getByText(/Prêté à Paul/)).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Marquer comme rendu" }));
+    await waitFor(() => expect(fake.calls.loanReturns).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(panel).getByText("Aucun prêt en cours.")).toBeInTheDocument(),
+    );
+    expect(within(panel).getByText(/Prêté à Paul · rendu le/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 prêté/)).not.toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Supprimer le prêt de Paul" }));
+    const confirm = await screen.findByRole("dialog", { name: "Supprimer ce prêt ?" });
+    await user.click(within(confirm).getByRole("button", { name: "Supprimer le prêt" }));
+    await waitFor(() => expect(fake.calls.loanDeletes).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(panel).queryByText(/Prêté à Paul · rendu le/)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("filtre les livres par prêt et cherche par personne", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE, HOBBIT], {
+      loans: [LOAN_DUNE, LOAN_PESTE],
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    expect(screen.getByText(/1 prêté/)).toBeInTheDocument();
+    expect(screen.getByText(/1 emprunté/)).toBeInTheDocument();
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+
+    await user.click(within(rail).getByRole("radio", { name: /Prêtés/ }));
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "La Peste" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Filtres actifs" })).getByText("Prêtés"),
+    ).toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("radio", { name: /Empruntés/ }));
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("radio", { name: /En retard/ }));
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("radio", { name: /Sans prêt/ }));
+    expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "La Peste" })).not.toBeInTheDocument();
+
+    await user.click(within(rail).getByRole("button", { name: "Réinitialiser" }));
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox"), "paul");
+    expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
   });
 });

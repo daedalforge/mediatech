@@ -3,6 +3,7 @@ import {
   READING_STATUSES,
   READING_STATUS_LABELS,
   type Book,
+  type LoanView,
   type Rating,
   type ReadingStatus,
 } from "../../domain/types.js";
@@ -17,6 +18,7 @@ import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import { Cover } from "./Cover.js";
 import { Drawer } from "./Drawer.js";
+import { LoanBadge } from "./LoanBadge.js";
 import { TagList } from "./TagList.js";
 
 const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
@@ -24,11 +26,15 @@ const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
 interface BookPanelProps {
   readonly book: Book | null;
   readonly locationLabel: string | null;
+  readonly loans: readonly LoanView[];
   readonly onClose: () => void;
   readonly returnFocusRef: RefObject<HTMLElement | null>;
   readonly onEdit: (book: Book) => void;
   readonly onRemove: (book: Book) => void;
   readonly onMove: (book: Book) => void;
+  readonly onOpenLoanDialog: (book: Book, loan: LoanView | null) => void;
+  readonly onReturnLoan: (book: Book, loan: LoanView) => Promise<void>;
+  readonly onDeleteLoan: (book: Book, loan: LoanView) => void;
   readonly onRetrieveCover: (book: Book) => Promise<void>;
   readonly onUploadCover: (book: Book, image: File) => Promise<void>;
   readonly onLoadCoverMetadata: (isbn: string) => Promise<CoverMetadata | null>;
@@ -45,11 +51,15 @@ interface ReviewState {
 export function BookPanel({
   book,
   locationLabel,
+  loans,
   onClose,
   returnFocusRef,
   onEdit,
   onRemove,
   onMove,
+  onOpenLoanDialog,
+  onReturnLoan,
+  onDeleteLoan,
   onRetrieveCover,
   onUploadCover,
   onLoadCoverMetadata,
@@ -66,6 +76,7 @@ export function BookPanel({
   const [coverVersion, setCoverVersion] = useState(0);
   const [coverMetadata, setCoverMetadata] = useState<CoverMetadata | null>(null);
   const [panelError, setPanelError] = useState("");
+  const [loanBusyId, setLoanBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     setReviewText(book?.review ?? "");
@@ -74,6 +85,7 @@ export function BookPanel({
     setCoverBusy(false);
     setUploadBusy(false);
     setPanelError("");
+    setLoanBusyId(null);
   }, [book?.id]);
 
   useEffect(() => {
@@ -179,6 +191,26 @@ export function BookPanel({
       setReviewBusy(false);
     }
   }
+
+  async function handleLoanReturn(loan: LoanView): Promise<void> {
+    if (!book || loanBusyId !== null) return;
+    setPanelError("");
+    setLoanBusyId(loan.id);
+    try {
+      await onReturnLoan(book, loan);
+    } catch (error) {
+      setPanelError(toErrorMessage(error, "Le prêt n’a pas pu être clôturé."));
+    } finally {
+      setLoanBusyId(null);
+    }
+  }
+
+  const activeLoan = book ? (loans.find((loan) => loan.returnedOn === null) ?? null) : null;
+  const loanHistory = book
+    ? loans
+        .filter((loan) => loan.returnedOn !== null)
+        .sort((first, second) => (second.returnedOn ?? "").localeCompare(first.returnedOn ?? ""))
+    : [];
 
   return (
     <Drawer
@@ -342,6 +374,101 @@ export function BookPanel({
                   )}
                 </div>
               </div>
+            </section>
+
+            <section className="panel__section" aria-labelledby="panel-loan-label">
+              <div className="panel__section-head">
+                <h3 className="panel__label" id="panel-loan-label">Prêt</h3>
+                {activeLoan ? (
+                  <button
+                    className="btn btn--secondary btn--small"
+                    type="button"
+                    onClick={() => onOpenLoanDialog(book, activeLoan)}
+                    aria-label="Modifier le prêt"
+                  >
+                    <Icon name="i-pencil" />
+                    <span>Modifier</span>
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn--secondary btn--small"
+                    type="button"
+                    onClick={() => onOpenLoanDialog(book, null)}
+                  >
+                    <Icon name="i-plus" />
+                    <span>Nouveau prêt</span>
+                  </button>
+                )}
+              </div>
+              {activeLoan ? (
+                <div
+                  className={`loan-panel${activeLoan.state === "overdue" ? " is-overdue" : ""}`}
+                >
+                  <LoanBadge loan={activeLoan} showDue={false} />
+                  <dl className="loan-panel__dates">
+                    <div className="dates__row">
+                      <dt>Depuis le</dt>
+                      <dd>
+                        <time dateTime={activeLoan.loanedOn}>{formatFrDate(activeLoan.loanedOn)}</time>
+                      </dd>
+                    </div>
+                    {activeLoan.dueOn ? (
+                      <div className="dates__row">
+                        <dt>Retour prévu</dt>
+                        <dd>
+                          <time dateTime={activeLoan.dueOn}>{formatFrDate(activeLoan.dueOn)}</time>
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  <div className="loan-panel__actions">
+                    <button
+                      className="btn btn--primary btn--small"
+                      type="button"
+                      onClick={() => void handleLoanReturn(activeLoan)}
+                      disabled={loanBusyId !== null}
+                      aria-busy={loanBusyId === activeLoan.id}
+                    >
+                      {loanBusyId === activeLoan.id ? "Enregistrement…" : "Marquer comme rendu"}
+                    </button>
+                    <button
+                      className="linklike linklike--danger linklike--small"
+                      type="button"
+                      onClick={() => onDeleteLoan(book, activeLoan)}
+                    >
+                      Supprimer le prêt
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="loan-panel loan-panel--empty">
+                  <p className="loan-panel__empty">Aucun prêt en cours.</p>
+                  <p className="loan-panel__note">
+                    Partagé avec les membres de la bibliothèque. Un livre ne peut avoir qu’un prêt
+                    en cours.
+                  </p>
+                </div>
+              )}
+              {loanHistory.length > 0 ? (
+                <div className="loan-panel__history">
+                  <h4 className="loan-panel__history-title">Historique</h4>
+                  <ul className="loan-history">
+                    {loanHistory.map((loan) => (
+                      <li key={loan.id} className="loan-history__item">
+                        <LoanBadge loan={loan} />
+                        <button
+                          className="icon-btn loan-history__delete"
+                          type="button"
+                          onClick={() => onDeleteLoan(book, loan)}
+                          aria-label={`Supprimer le prêt de ${loan.counterparty}`}
+                        >
+                          <Icon name="i-trash" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </section>
 
             {book.tags.length > 0 ? (

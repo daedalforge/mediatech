@@ -15,7 +15,7 @@ Quick reminders (details in PLAYBOOK.md):
 - Covers are fetched server-side by ISBN (Open Library Cover, then Google Books fallback), validated, size-limited and cached; members can also upload a cover image (JPEG/PNG/WebP/GIF, 2 MB max, validated by signature and stored in SQLite) as a fallback; never fetch arbitrary user-provided URLs
 - List filters, sorting and views are client-side pure helpers; only sort and view are stored in `localStorage` (the mobile view has its own compact-list preference), filters reset on library change, and no API change is required
 - Mobile (≤ 640 px) uses the “list first” shell: compact top bar, sticky status tabs, one search/filter sheet, floating add button, compact rows by default, and library/settings sheets; keep desktop, API and business rules unchanged
-- Keep the product simple: no loans, purchases, resales or stock management; reading tracking stays personal per member
+- Keep the product simple: no purchases, resales or stock management; loans are limited to a shared per-book state and history; reading tracking stays personal per member
 - Conventional commits; never commit secrets
 - After any code change: `npm run typecheck` and `npm run build`; never weaken compiler flags
 - Production deployment, Fly.io bootstrap, access protection and costs: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Never commit secrets; deploy only through the workflow after green CI on `main`

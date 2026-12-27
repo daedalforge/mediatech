@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Book, Location, User } from "../domain/types.js";
+import type { Book, LoanView, Location, User } from "../domain/types.js";
 import type { InvitationForUser, LibraryInvitation, LibrarySummary } from "../shared/api.js";
 import { createLibraryApi, LibraryApiError, type FetchLike } from "./api.js";
 
@@ -67,6 +67,17 @@ const book: Book = {
   addedOn: "2026-12-25",
   startedOn: null,
   finishedOn: null,
+};
+
+const loan: LoanView = {
+  id: "loan-1",
+  bookId: "b1",
+  direction: "lent",
+  counterparty: "Marie",
+  loanedOn: "2026-12-25",
+  dueOn: "2027-01-10",
+  returnedOn: null,
+  state: "active",
 };
 
 interface Call {
@@ -309,6 +320,47 @@ describe("createLibraryApi — livres", () => {
       "/api/libraries/l%201",
       "/api/metadata/search?q=La+Peste+%26+Camus",
     ]);
+  });
+});
+
+describe("createLibraryApi — prêts", () => {
+  it("liste, crée, modifie, clôt et supprime des prêts", async () => {
+    const { calls, fetchMock } = recordCalls((call) => {
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "GET") return responseJson({ today: "2026-12-25", loans: [loan] });
+      return responseJson(loan, call.method === "POST" && !call.path.endsWith("/return") ? 201 : 200);
+    });
+    const api = createLibraryApi(fetchMock);
+    expect(await api.listLoans("l1")).toEqual({ today: "2026-12-25", loans: [loan] });
+    expect(
+      await api.createLoan("l1", "b1", {
+        direction: "lent",
+        counterparty: "Marie",
+        dueOn: "2027-01-10",
+      }),
+    ).toEqual(loan);
+    expect(await api.updateLoan("l1", "b1", "loan-1", { dueOn: null })).toEqual(loan);
+    expect(await api.returnLoan("l1", "b1", "loan-1")).toEqual(loan);
+    await api.deleteLoan("l1", "b1", "loan-1");
+
+    expect(calls[0]).toMatchObject({ path: "/api/libraries/l1/loans", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/libraries/l1/books/b1/loans", method: "POST" });
+    expect(calls[1]?.body).toBe(
+      JSON.stringify({ direction: "lent", counterparty: "Marie", dueOn: "2027-01-10" }),
+    );
+    expect(calls[2]).toMatchObject({
+      path: "/api/libraries/l1/books/b1/loans/loan-1",
+      method: "PATCH",
+    });
+    expect(calls[2]?.body).toBe(JSON.stringify({ dueOn: null }));
+    expect(calls[3]).toMatchObject({
+      path: "/api/libraries/l1/books/b1/loans/loan-1/return",
+      method: "POST",
+    });
+    expect(calls[4]).toMatchObject({
+      path: "/api/libraries/l1/books/b1/loans/loan-1",
+      method: "DELETE",
+    });
   });
 });
 

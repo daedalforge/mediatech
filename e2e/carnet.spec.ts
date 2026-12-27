@@ -922,4 +922,57 @@ test.describe("carnet authentifié", () => {
     const dialogOverflow = await page.evaluate("(() => { const element = document.querySelector('dialog[open]'); return element ? element.scrollWidth - element.clientWidth : 0; })()");
     expect(dialogOverflow).toBe(0);
   });
+
+  test("enregistre, filtre et rend des prêts et emprunts", async ({ page, request }) => {
+    await seedBook(request, { title: "Dune", author: "Frank Herbert" });
+    await seedBook(request, { title: "La Peste", author: "Albert Camus" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.locator(".summary")).toContainText("2 livres · 0 en cours · 0 lu");
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    const dunePanel = page.getByRole("dialog", { name: "Dune" });
+    await expect(dunePanel.getByText("Aucun prêt en cours.")).toBeVisible();
+    await dunePanel.getByRole("button", { name: "Nouveau prêt" }).click();
+    const loanDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
+    await loanDialog.getByLabel("Prêté à", { exact: true }).fill("Marie");
+    await loanDialog.getByLabel("Retour prévu le").fill("2099-01-01");
+    await loanDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();
+    await expect(loanDialog).toBeHidden();
+    await expect(dunePanel.getByText(/Prêté à Marie/)).toBeVisible();
+    await expect(page.locator(".summary")).toContainText("1 prêté");
+    await dunePanel.getByRole("button", { name: "Fermer la fiche" }).click();
+
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /Prêtés/ }).check();
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "La Peste" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Retirer le filtre Prêtés" }).click();
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const pestePanel = page.getByRole("dialog", { name: "La Peste" });
+    await pestePanel.getByRole("button", { name: "Nouveau prêt" }).click();
+    const borrowDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
+    await borrowDialog.locator("label", { hasText: "Emprunté à quelqu’un" }).click();
+    await borrowDialog.getByLabel("Emprunté à", { exact: true }).fill("Paul");
+    await borrowDialog.getByLabel("Date du prêt").fill("2020-01-01");
+    await borrowDialog.getByLabel("Retour prévu le").fill("2020-02-01");
+    await borrowDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();
+    await expect(borrowDialog).toBeHidden();
+    await expect(pestePanel.getByText(/En retard · Emprunté à Paul/)).toBeVisible();
+    await expect(page.locator(".summary")).toContainText("1 emprunté");
+    await pestePanel.getByRole("button", { name: "Fermer la fiche" }).click();
+
+    await rail.getByRole("radio", { name: /En retard/ }).check();
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Retirer le filtre En retard" }).click();
+
+    await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    await dunePanel.getByRole("button", { name: "Marquer comme rendu" }).click();
+    await expect(dunePanel.getByText("Aucun prêt en cours.")).toBeVisible();
+    await expect(dunePanel.getByText(/Prêté à Marie · rendu le/)).toBeVisible();
+    await expect(page.locator(".summary")).not.toContainText("1 prêté");
+  });
 });

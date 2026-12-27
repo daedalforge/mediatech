@@ -1,4 +1,10 @@
-import { RATING_FILTERS, type FacetSelection, type RatingFilter } from "../list-query.js";
+import {
+  RATING_FILTERS,
+  loanFilterLabel,
+  type FacetSelection,
+  type LoanFilter,
+  type RatingFilter,
+} from "../list-query.js";
 import { plural } from "../format.js";
 import { FilterChip } from "./FilterChip.js";
 
@@ -7,12 +13,14 @@ interface MobileListSummaryProps {
   readonly facets: FacetSelection;
   readonly tagOrder: readonly string[];
   readonly locationLabel: string | null;
+  readonly loanFilter: LoanFilter;
   readonly visibleCount: number;
   readonly canClearFilters: boolean;
   readonly onRemoveQuery: () => void;
   readonly onRemoveTag: (tag: string) => void;
   readonly onRemoveRating: () => void;
   readonly onRemoveLocation: () => void;
+  readonly onRemoveLoan: () => void;
   readonly onClearFilters: () => void;
 }
 
@@ -26,12 +34,14 @@ export function MobileListSummary({
   facets,
   tagOrder,
   locationLabel,
+  loanFilter,
   visibleCount,
   canClearFilters,
   onRemoveQuery,
   onRemoveTag,
   onRemoveRating,
   onRemoveLocation,
+  onRemoveLoan,
   onClearFilters,
 }: MobileListSummaryProps) {
   const trimmedQuery = query.trim();
@@ -40,7 +50,8 @@ export function MobileListSummary({
     trimmedQuery !== "" ||
     selectedTags.length > 0 ||
     facets.rating !== "all" ||
-    locationLabel !== null;
+    locationLabel !== null ||
+    loanFilter !== "all";
   if (!hasCriteria) return null;
 
   return (
@@ -76,6 +87,13 @@ export function MobileListSummary({
             label={locationLabel}
             removeLabel="Retirer le filtre d’emplacement"
             onRemove={onRemoveLocation}
+          />
+        ) : null}
+        {loanFilter !== "all" ? (
+          <FilterChip
+            label={loanFilterLabel(loanFilter)}
+            removeLabel={`Retirer le filtre ${loanFilterLabel(loanFilter)}`}
+            onRemove={onRemoveLoan}
           />
         ) : null}
         {canClearFilters ? (
