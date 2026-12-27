@@ -48,7 +48,7 @@ const PARITY_PATTERNS = [
 ];
 
 /** Encode les 95 modules d'un EAN-13 valide, pour une caméra factice de test. */
-function ean13Modules(isbn: string): string {
+export function ean13Modules(isbn: string): string {
   if (!/^\d{13}$/.test(isbn)) throw new Error("Un EAN-13 de 13 chiffres est attendu.");
   const pattern = PARITY_PATTERNS[Number(isbn.charAt(0))];
   if (!pattern) throw new Error("Premier chiffre EAN-13 invalide.");

@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { normalizeIsbn } from "../../domain/isbn.js";
 import {
+  isIosDevice,
+  scanIsbnFromImage,
   scannerErrorMessage,
   startIsbnScanner,
   type IsbnScanSession,
+  type ReadIsbnFromImage,
   type StartIsbnScan,
 } from "../isbn-scan.js";
 import { Icon } from "../icons.js";
@@ -15,16 +18,23 @@ interface ScanIsbnDialogProps {
   readonly onDetected: (isbn: string) => void;
   /** Point d'injection pour les tests ; le scanner ZXing réel est utilisé par défaut. */
   readonly startScan?: StartIsbnScan;
+  /** Point d'injection pour les tests ; la lecture ZXing réelle est utilisée par défaut. */
+  readonly readImage?: ReadIsbnFromImage;
 }
 
-type ScanStatus = "starting" | "scanning" | "detected" | "error";
+type ScanStatus = "starting" | "scanning" | "capture" | "decoding" | "detected" | "error";
+
+const IMAGE_ERROR =
+  "Aucun code-barres lisible sur cette photo. Rapprochez-vous, restez stable, puis reprenez une photo, ou saisissez l’ISBN.";
 
 export function ScanIsbnDialog({
   open,
   onClose,
   onDetected,
   startScan = startIsbnScanner,
+  readImage = scanIsbnFromImage,
 }: ScanIsbnDialogProps) {
+  const nativeCapture = isIosDevice();
   const [status, setStatus] = useState<ScanStatus>("starting");
   const [error, setError] = useState("");
   const [manualIsbn, setManualIsbn] = useState("");
@@ -32,6 +42,7 @@ export function ScanIsbnDialog({
   const videoRef = useRef<HTMLVideoElement>(null);
   const manualInputRef = useRef<HTMLInputElement>(null);
   const onDetectedRef = useRef(onDetected);
+  const captureRequest = useRef(0);
 
   useEffect(() => {
     onDetectedRef.current = onDetected;
@@ -39,6 +50,7 @@ export function ScanIsbnDialog({
 
   useEffect(() => {
     if (open) return;
+    captureRequest.current += 1;
     setStatus("starting");
     setError("");
     setManualIsbn("");
@@ -47,11 +59,12 @@ export function ScanIsbnDialog({
 
   useEffect(() => {
     if (!open) return;
-    setStatus("starting");
+    setStatus(nativeCapture ? "capture" : "starting");
     setError("");
     setManualIsbn("");
     setManualError("");
 
+    if (nativeCapture) return;
     const video = videoRef.current;
     if (!video) {
       setStatus("error");
@@ -94,7 +107,33 @@ export function ScanIsbnDialog({
       window.clearTimeout(timer);
       session?.stop();
     };
-  }, [open, startScan]);
+  }, [nativeCapture, open, startScan]);
+
+  async function handleImageSelected(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.currentTarget.files?.[0] ?? null;
+    event.currentTarget.value = "";
+    if (!file) return;
+    const request = ++captureRequest.current;
+    setStatus("decoding");
+    setError("");
+    try {
+      const isbn = await readImage(file);
+      if (request !== captureRequest.current) return;
+      if (isbn === null) {
+        setStatus("error");
+        setError(IMAGE_ERROR);
+        manualInputRef.current?.focus();
+        return;
+      }
+      setStatus("detected");
+      onDetectedRef.current(isbn);
+    } catch {
+      if (request !== captureRequest.current) return;
+      setStatus("error");
+      setError(IMAGE_ERROR);
+      manualInputRef.current?.focus();
+    }
+  }
 
   function handleManualSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -113,13 +152,17 @@ export function ScanIsbnDialog({
 
   const scanning = status === "starting" || status === "scanning" || status === "detected";
   const statusText =
-    status === "starting"
-      ? "Ouverture de la caméra…"
-      : status === "scanning"
-        ? "Placez le code-barres au dos du livre dans le cadre, horizontal ou vertical. La caméra s’arrête dès que l’ISBN est reconnu."
-        : status === "detected"
-          ? "ISBN reconnu."
-          : "";
+    status === "capture"
+      ? "Prenez une photo du code-barres du livre."
+      : status === "decoding"
+        ? "Lecture de la photo…"
+        : status === "starting"
+          ? "Ouverture de la caméra…"
+          : status === "scanning"
+            ? "Placez le code-barres au dos du livre dans le cadre, horizontal ou vertical. La caméra s’arrête dès que l’ISBN est reconnu."
+            : status === "detected"
+              ? "ISBN reconnu."
+              : "";
 
   return (
     <Modal open={open} className="dialog dialog--scan" labelledBy="scan-heading" onClose={onClose}>
@@ -134,20 +177,50 @@ export function ScanIsbnDialog({
         Aucune image n’est envoyée au serveur.
       </p>
 
-      <div className={`scanner${scanning ? "" : " scanner--hidden"}`}>
-        <div className="scanner__viewport">
-          <video ref={videoRef} className="scanner__video" muted playsInline aria-hidden="true" />
-          <span className="scanner__frame" aria-hidden="true" />
-        </div>
-        <p className="scanner__status" role="status" aria-live="polite">
-          {statusText}
-        </p>
-        {status === "scanning" ? (
-          <p className="field__hint">
-            Si le code-barres est flou, éloignez légèrement le téléphone pour permettre la mise au point.
+      {nativeCapture ? (
+        <div className="scanner-capture">
+          <p className="scanner__status" role="status" aria-live="polite">
+            {statusText}
           </p>
-        ) : null}
-      </div>
+          <label
+            className={`btn btn--primary scanner-capture__button${
+              status === "decoding" || status === "detected"
+                ? " scanner-capture__button--disabled"
+                : ""
+            }`}
+          >
+            <Icon name="i-camera" />
+            <span>Prendre une photo du code-barres</span>
+            <input
+              className="scanner-capture__input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={status === "decoding" || status === "detected"}
+              onChange={(event) => void handleImageSelected(event)}
+            />
+          </label>
+          <p className="field__hint">
+            Sur iPhone et iPad, Mediatech utilise l’appareil photo natif : l’autorisation n’est
+            pas redemandée à chaque ouverture de l’application.
+          </p>
+        </div>
+      ) : (
+        <div className={`scanner${scanning ? "" : " scanner--hidden"}`}>
+          <div className="scanner__viewport">
+            <video ref={videoRef} className="scanner__video" muted playsInline aria-hidden="true" />
+            <span className="scanner__frame" aria-hidden="true" />
+          </div>
+          <p className="scanner__status" role="status" aria-live="polite">
+            {statusText}
+          </p>
+          {status === "scanning" ? (
+            <p className="field__hint">
+              Si le code-barres est flou, éloignez légèrement le téléphone pour permettre la mise au point.
+            </p>
+          ) : null}
+        </div>
+      )}
 
       {status === "error" ? (
         <p className="scanner__error" role="alert">{error}</p>
