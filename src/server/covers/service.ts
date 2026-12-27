@@ -1,4 +1,12 @@
 import { ALLOWED_COVER_CONTENT_TYPES, MAX_COVER_BYTES } from "../../shared/covers.js";
+import {
+  createGoogleFeedClient,
+  findGoogleFeedEntryByIsbn,
+  googleRelatedFeedQuery,
+  normalizeGoogleImageUrl,
+  selectRelatedGoogleFeedEntry,
+  type GoogleFeedClient,
+} from "../metadata/google-feed.js";
 import type { CoverCacheRecord, CoverCacheStore } from "./repository.js";
 
 export type CoverFetch = typeof fetch;
@@ -12,6 +20,7 @@ export interface CoverServiceOptions {
   readonly openLibraryCoverBaseUrl?: string;
   readonly googleBooksApiBaseUrl?: string;
   readonly googleBooksViewApiBaseUrl?: string;
+  readonly googleBooksFeedBaseUrl?: string;
   readonly googleBooksApiKey?: string;
   readonly bnfCoverBaseUrl?: string;
   readonly missingCacheTtlMs?: number;
@@ -36,15 +45,11 @@ const DEFAULT_USER_AGENT = "Mediatech/0.2 (carnet de lecture personnel)";
 const DEFAULT_OPEN_LIBRARY_COVER_BASE_URL = "https://covers.openlibrary.org";
 const DEFAULT_GOOGLE_BOOKS_API_BASE_URL = "https://www.googleapis.com/books/v1/volumes";
 const DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL = "https://books.google.com/books";
+const DEFAULT_GOOGLE_BOOKS_FEED_BASE_URL = "https://books.google.com/books/feeds/volumes";
 const DEFAULT_BNF_COVER_BASE_URL =
   "https://openapi.bnf.fr/couverture/image/image/recupererImage";
 const DEFAULT_MISSING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_IMAGE_TYPES = new Set<string>(ALLOWED_COVER_CONTENT_TYPES);
-const GOOGLE_IMAGE_HOSTS = ["books.google.com", "books.googleusercontent.com"];
-
-function isGoogleImageHost(hostname: string): boolean {
-  return GOOGLE_IMAGE_HOSTS.includes(hostname) || hostname.endsWith(".googleusercontent.com");
-}
 
 function googleCoverUrl(value: unknown): string | null {
   if (typeof value !== "object" || value === null || !("items" in value)) return null;
@@ -61,15 +66,8 @@ function googleCoverUrl(value: unknown): string | null {
     const links = imageLinks as { thumbnail?: unknown; smallThumbnail?: unknown };
     const raw = typeof links.thumbnail === "string" ? links.thumbnail : links.smallThumbnail;
     if (typeof raw !== "string" || raw.trim() === "") continue;
-    try {
-      const parsed = new URL(raw);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
-      if (!isGoogleImageHost(parsed.hostname)) continue;
-      parsed.protocol = "https:";
-      return parsed.toString();
-    } catch {
-      continue;
-    }
+    const normalized = normalizeGoogleImageUrl(raw);
+    if (normalized !== null) return normalized;
   }
   return null;
 }
@@ -91,15 +89,7 @@ function googleViewApiCoverUrl(text: string, isbn: string): string | null {
   if (typeof info !== "object" || info === null || Array.isArray(info)) return null;
   const raw = (info as { thumbnail_url?: unknown }).thumbnail_url;
   if (typeof raw !== "string" || raw.trim() === "") return null;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    if (!isGoogleImageHost(parsed.hostname)) return null;
-    parsed.protocol = "https:";
-    return parsed.toString();
-  } catch {
-    return null;
-  }
+  return normalizeGoogleImageUrl(raw);
 }
 
 /** Résout et met en cache une couverture par ISBN, sans accepter d'URL fournie par l'utilisateur. */
@@ -113,6 +103,7 @@ export class CoverService {
   private readonly openLibraryCoverBaseUrl: string;
   private readonly googleBooksApiBaseUrl: string;
   private readonly googleBooksViewApiBaseUrl: string;
+  private readonly googleFeed: GoogleFeedClient;
   private readonly googleBooksApiKey: string;
   private readonly bnfCoverBaseUrl: string;
   private readonly missingCacheTtlMs: number;
@@ -127,6 +118,12 @@ export class CoverService {
     this.openLibraryCoverBaseUrl = (options.openLibraryCoverBaseUrl ?? DEFAULT_OPEN_LIBRARY_COVER_BASE_URL).replace(/\/$/, "");
     this.googleBooksApiBaseUrl = options.googleBooksApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_API_BASE_URL;
     this.googleBooksViewApiBaseUrl = options.googleBooksViewApiBaseUrl ?? DEFAULT_GOOGLE_BOOKS_VIEW_API_BASE_URL;
+    this.googleFeed = createGoogleFeedClient({
+      fetch: this.fetchImpl,
+      timeoutMs: this.timeoutMs,
+      userAgent: this.userAgent,
+      baseUrl: options.googleBooksFeedBaseUrl ?? DEFAULT_GOOGLE_BOOKS_FEED_BASE_URL,
+    });
     this.googleBooksApiKey = (options.googleBooksApiKey ?? "").trim();
     this.bnfCoverBaseUrl = options.bnfCoverBaseUrl ?? DEFAULT_BNF_COVER_BASE_URL;
     this.missingCacheTtlMs = options.missingCacheTtlMs ?? DEFAULT_MISSING_CACHE_TTL_MS;
@@ -219,6 +216,8 @@ export class CoverService {
 
   private async googleBooks(isbn: string): Promise<CoverImage | null> {
     let officialError: unknown = null;
+    let viewError: unknown = null;
+    let feedError: unknown = null;
     let definitiveMissing = false;
     if (this.googleBooksApiKey !== "") {
       try {
@@ -234,9 +233,48 @@ export class CoverService {
       if (image) return image;
       definitiveMissing = true;
     } catch (error) {
-      if (!definitiveMissing) throw officialError ?? error;
+      viewError = error;
+    }
+    try {
+      const image = await this.googleBooksFeed(isbn);
+      if (image) return image;
+      definitiveMissing = true;
+    } catch (error) {
+      feedError = error;
+    }
+    if (!definitiveMissing) {
+      throw officialError ?? viewError ?? feedError ?? new CoverServiceError();
     }
     return null;
+  }
+
+  private async imageFromGoogleThumbnail(url: string | null): Promise<CoverImage | null> {
+    if (url === null) return null;
+    const response = await this.fetchWithTimeout(url, "image/*");
+    return this.imageFromResponse(response, "google-books");
+  }
+
+  /**
+   * Flux Atom public de Google Books : vignette de l'édition exacte, sinon celle d'une
+   * autre édition du même ouvrage (par exemple un ISBN numérique voisin).
+   */
+  private async googleBooksFeed(isbn: string): Promise<CoverImage | null> {
+    const entries = await this.googleFeed.search(`isbn:${isbn}`);
+    const exact = findGoogleFeedEntryByIsbn(entries, isbn) ?? entries[0] ?? null;
+    if (!exact) return null;
+    if (exact.thumbnailUrl !== null) {
+      try {
+        const image = await this.imageFromGoogleThumbnail(exact.thumbnailUrl);
+        if (image) return image;
+      } catch {
+        // Une vignette exacte indisponible ne bloque pas la recherche d'une autre édition.
+      }
+    }
+    const query = googleRelatedFeedQuery(exact);
+    if (query === null) return null;
+    const relatedEntries = await this.googleFeed.search(query);
+    const related = selectRelatedGoogleFeedEntry(relatedEntries, exact, "thumbnail");
+    return this.imageFromGoogleThumbnail(related?.thumbnailUrl ?? null);
   }
 
   private async googleBooksApi(isbn: string): Promise<CoverImage | null> {

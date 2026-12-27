@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom'
+  xmlns:dc='http://purl.org/dc/terms'
+  xmlns:openSearch='http://a9.com/-/spec/opensearchrss/1.0/'>
+  <title type='text'>Search results for isbn:9782897860363</title>
+  <openSearch:totalResults>1</openSearch:totalResults>
+  <entry>
+    <id>http://www.google.com/books/feeds/volumes/xBxXswEACAAJ</id>
+    <title type='text'>Les Orderles</title>
+    <link rel='http://schemas.google.com/books/2008/info' type='text/html'
+      href='http://books.google.com/books?id=xBxXswEACAAJ&amp;dq=isbn:9782897860363&amp;source=gbs_gdata'/>
+    <dc:creator>Martin Daneau</dc:creator>
+    <dc:date>2017-08</dc:date>
+    <dc:format>284 pages</dc:format>
+    <dc:identifier>xBxXswEACAAJ</dc:identifier>
+    <dc:identifier>ISBN:2897860367</dc:identifier>
+    <dc:identifier>ISBN:9782897860363</dc:identifier>
+    <dc:language>fr</dc:language>
+    <dc:title>Les Orderles</dc:title>
+  </entry>
+</feed>

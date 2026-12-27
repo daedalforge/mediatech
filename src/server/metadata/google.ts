@@ -1,5 +1,11 @@
 import { z } from "zod";
 import type { BookMetadata } from "../../shared/api.js";
+import {
+  createGoogleFeedClient,
+  findGoogleFeedEntryByIsbn,
+  googleRelatedFeedQuery,
+  selectRelatedGoogleFeedEntry,
+} from "./google-feed.js";
 import { normalizedIsbnQuery } from "./isbn.js";
 import type { FetchLike, MetadataProvider } from "./provider.js";
 import { cleanOptionalText } from "./text.js";
@@ -12,6 +18,7 @@ export interface GoogleBooksMetadataProviderOptions {
   readonly userAgent?: string;
   readonly apiBaseUrl?: string;
   readonly viewApiBaseUrl?: string;
+  readonly feedBaseUrl?: string;
   readonly apiKey?: string;
 }
 
@@ -187,6 +194,12 @@ export function createGoogleBooksMetadataProvider(
   const viewApiBaseUrl = options.viewApiBaseUrl ?? DEFAULT_VIEW_API_BASE_URL;
   const apiKey = (options.apiKey ?? "").trim();
   const cache = new Map<string, { expiresAt: number; results: BookMetadata[] }>();
+  const feed = createGoogleFeedClient({
+    fetch: fetchImpl,
+    timeoutMs,
+    userAgent,
+    ...(options.feedBaseUrl ? { baseUrl: options.feedBaseUrl } : {}),
+  });
 
   async function fetchOfficial(isbn: string): Promise<GoogleBookData | null> {
     const api = new URL(apiBaseUrl);
@@ -256,14 +269,41 @@ export function createGoogleBooksMetadataProvider(
     return fetchPage(infoUrl);
   }
 
+  /**
+   * Flux Atom public de Google Books : la notice exacte de l'ISBN, puis une autre
+   * édition du même ouvrage quand elle seule porte une description.
+   */
+  async function fetchFeedData(isbn: string): Promise<GoogleBookData | null> {
+    const entries = await feed.search(`isbn:${isbn}`);
+    const exact = findGoogleFeedEntryByIsbn(entries, isbn) ?? entries[0] ?? null;
+    if (!exact) return null;
+    const title = cleanGoogleText(exact.title, 120);
+    const author = cleanOptionalText(exact.author, 80) ?? "";
+    let description = cleanGoogleText(exact.description, 700);
+    if (description === null) {
+      const query = googleRelatedFeedQuery(exact);
+      if (query !== null) {
+        try {
+          const relatedEntries = await feed.search(query);
+          const related = selectRelatedGoogleFeedEntry(relatedEntries, exact, "description");
+          description = cleanGoogleText(related?.description, 700);
+        } catch {
+          // La description d'une autre édition est un complément : son échec ne bloque pas.
+        }
+      }
+    }
+    if (title === null && description === null) return null;
+    return { title, author, description };
+  }
+
   async function fetchGoogleBookData(isbn: string): Promise<GoogleBookData | null> {
     let official: GoogleBookData | null = null;
     let officialError: unknown = null;
-    let officialAttempted = false;
+    let officialAnswered = false;
     if (apiKey !== "") {
-      officialAttempted = true;
       try {
         official = await fetchOfficial(isbn);
+        officialAnswered = true;
       } catch (error) {
         officialError = error;
       }
@@ -272,20 +312,39 @@ export function createGoogleBooksMetadataProvider(
 
     let view: GoogleBookData | null = null;
     let viewError: unknown = null;
+    let viewAnswered = false;
     try {
       view = await fetchViewApi(isbn);
+      viewAnswered = true;
     } catch (error) {
       viewError = error;
     }
 
-    const title = official?.title ?? view?.title ?? null;
-    const author = official?.author ?? "";
-    const description = official?.description ?? view?.description ?? null;
+    let feedData: GoogleBookData | null = null;
+    let feedError: unknown = null;
+    let feedAnswered = false;
+    if (view?.description === null || view?.description === undefined) {
+      try {
+        feedData = await fetchFeedData(isbn);
+        feedAnswered = true;
+      } catch (error) {
+        feedError = error;
+      }
+    }
+
+    const title = official?.title ?? feedData?.title ?? view?.title ?? null;
+    const author =
+      [official?.author, feedData?.author, view?.author].find(
+        (value) => value !== undefined && value.trim() !== "",
+      ) ?? "";
+    const description = official?.description ?? view?.description ?? feedData?.description ?? null;
     if (title !== null || description !== null) {
       return { title, author, description };
     }
 
-    if ((!officialAttempted || officialError !== null) && viewError !== null) throw viewError;
+    if (!officialAnswered && !viewAnswered && !feedAnswered) {
+      throw officialError ?? viewError ?? feedError ?? new Error("Google Books indisponible.");
+    }
     return null;
   }
 

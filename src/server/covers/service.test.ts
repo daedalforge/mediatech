@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type SqliteDatabase } from "../db/database.js";
 import { migrate } from "../db/migrations.js";
@@ -8,6 +9,15 @@ import {
   type CoverFetch,
   type CoverServiceOptions,
 } from "./service.js";
+
+const printFeed = readFileSync(
+  new URL("../metadata/__fixtures__/google-feed-orderles-print.xml", import.meta.url),
+  "utf8",
+);
+const ebookFeed = readFileSync(
+  new URL("../metadata/__fixtures__/google-feed-orderles-ebook.xml", import.meta.url),
+  "utf8",
+);
 
 let db: SqliteDatabase | null = null;
 
@@ -60,6 +70,13 @@ function viewApiResponse(isbn: string, url: string | null) {
   return new Response(`var _GBSBookInfo = ${JSON.stringify(payload)};`, {
     status: 200,
     headers: { "content-type": "application/javascript" },
+  });
+}
+
+function feedResponse(xml: string): Response {
+  return new Response(xml, {
+    status: 200,
+    headers: { "content-type": "application/atom+xml; charset=UTF-8" },
   });
 }
 
@@ -247,6 +264,36 @@ describe("CoverService", () => {
     expect(calls[4]).toContain("books.google.com/books/content?id=fallback");
   });
 
+  it("retrouve la couverture dans une autre édition du flux Google Books", async () => {
+    const calls: string[] = [];
+    const { service } = setup(async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.hostname === "openapi.bnf.fr") return bnfMissing();
+      if (url.hostname === "covers.openlibrary.org") return new Response(null, { status: 404 });
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return viewApiResponse("9782897860363", null);
+      }
+      if (url.pathname === "/books/feeds/volumes") {
+        return feedResponse(
+          url.searchParams.get("q") === "isbn:9782897860363" ? printFeed : ebookFeed,
+        );
+      }
+      if (url.pathname === "/books/content") return imageResponse([4, 5], "image/jpeg");
+      throw new Error("requête inattendue : " + url.toString());
+    });
+
+    const image = await service.resolve("9782897860363");
+
+    expect(image).toMatchObject({ source: "google-books", contentType: "image/jpeg" });
+    expect(image?.data).toEqual(Buffer.from([4, 5]));
+    expect(calls).toHaveLength(6);
+    expect(calls[2]).toContain("books.google.com/books?jscmd=viewapi");
+    expect(calls[3]).toContain("books.google.com/books/feeds/volumes?q=isbn%3A9782897860363");
+    expect(calls[4]).toContain("books.google.com/books/feeds/volumes?q=intitle");
+    expect(calls[5]).toContain("books.google.com/books/content?id=eDw7DwAAQBAJ");
+  });
+
   it("considère une absence ViewAPI comme définitive même si l’API Google échoue", async () => {
     const calls: string[] = [];
     const { repository, service } = setup(
@@ -269,7 +316,7 @@ describe("CoverService", () => {
     );
 
     expect(await service.resolve("9782070368228")).toBeNull();
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     expect(repository.find("9782070368228")).toMatchObject({ status: "missing", data: null });
   });
 
@@ -326,12 +373,12 @@ describe("CoverService", () => {
     }, () => now);
 
     await expect(service.resolve("9782070368228")).rejects.toBeInstanceOf(CoverServiceError);
-    expect(attempts).toBe(3);
+    expect(attempts).toBe(4);
     expect(repository.find("9782070368228")).toBeNull();
 
     now = new Date(now.getTime() + 25 * 60 * 60 * 1000);
     await expect(service.resolve("9782070368228")).rejects.toBeInstanceOf(CoverServiceError);
-    expect(attempts).toBe(6);
+    expect(attempts).toBe(8);
   });
 
   it("met en cache négativement un ISBN sans image et retente après expiration", async () => {
@@ -347,14 +394,14 @@ describe("CoverService", () => {
     }, () => now);
 
     expect(await service.resolve("9782266307307")).toBeNull();
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
     expect(repository.find("9782266307307")).toMatchObject({ status: "missing", data: null });
     expect(await service.resolve("9782266307307")).toBeNull();
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
 
     now = new Date(now.getTime() + 25 * 60 * 60 * 1000);
     expect(await service.resolve("9782266307307")).toBeNull();
-    expect(calls).toBe(6);
+    expect(calls).toBe(8);
   });
 
   it("refuse une image de type invalide ou trop volumineuse", async () => {
@@ -395,6 +442,6 @@ describe("CoverService", () => {
     });
 
     expect(await service.resolve("9782070368228")).toBeNull();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
   });
 });

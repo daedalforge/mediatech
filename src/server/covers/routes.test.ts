@@ -94,7 +94,7 @@ describe("API couvertures", () => {
     });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: "Aucune couverture trouvée pour cet ISBN." });
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
 
     const invalid = await server.app.inject({
       method: "GET",
@@ -103,7 +103,7 @@ describe("API couvertures", () => {
     });
     expect(invalid.statusCode).toBe(400);
     expect(invalid.json()).toEqual({ error: "ISBN invalide." });
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
   });
 
   it("sert une couverture Google Books via ViewAPI sans clé API", async () => {
@@ -221,14 +221,14 @@ describe("API couvertures", () => {
     });
     expect(response.statusCode).toBe(502);
     expect(response.json()).toEqual({ error: "Le service de couvertures est indisponible." });
-    expect(attempts).toBe(3);
+    expect(attempts).toBe(4);
 
     await server.app.inject({
       method: "POST",
       url: "/api/covers/isbn/9782070368228/resolve",
       headers: { cookie: account.cookie },
     });
-    expect(attempts).toBe(6);
+    expect(attempts).toBe(8);
   });
 
   it("exige une session", async () => {
