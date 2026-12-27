@@ -1,4 +1,5 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { isbn10FromIsbn13, isbn13FromIsbn10 } from "../../domain/isbn.js";
 import type { BookMetadata } from "../../shared/api.js";
 import { composeSeriesTitle, metadataTags } from "./format.js";
 import { normalizedIsbnQuery } from "./isbn.js";
@@ -100,6 +101,13 @@ function seriesTitle(fields: readonly BnfField[]): string | null {
 
 function fold(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** L'ISBN fourni puis son équivalent 10/13 : certaines notices anciennes ne sont indexées que sous une forme. */
+function isbnVariants(isbn: string): readonly string[] {
+  const alternate =
+    isbn.length === 13 ? isbn10FromIsbn13(isbn) : isbn13FromIsbn10(isbn);
+  return alternate === null || alternate === isbn ? [isbn] : [isbn, alternate];
 }
 
 /** Déduit un tag de type de livre à partir des genres et sujets BnF. */
@@ -219,21 +227,28 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
     const cached = cache.get(isbn);
     if (cached && cached.expiresAt > now()) return cached.results;
 
-    const url = new URL("/api/SRU", baseUrl);
-    url.searchParams.set("version", "1.2");
-    url.searchParams.set("operation", "searchRetrieve");
-    url.searchParams.set("query", `bib.isbn all \"${isbn}\"`);
-    url.searchParams.set("recordSchema", "unimarcXchange");
-    url.searchParams.set("maximumRecords", String(SEARCH_LIMIT));
+    for (const variant of isbnVariants(isbn)) {
+      const url = new URL("/api/SRU", baseUrl);
+      url.searchParams.set("version", "1.2");
+      url.searchParams.set("operation", "searchRetrieve");
+      url.searchParams.set("query", `bib.isbn all \"${variant}\"`);
+      url.searchParams.set("recordSchema", "unimarcXchange");
+      url.searchParams.set("maximumRecords", String(SEARCH_LIMIT));
 
-    const response = await fetchImpl(url, {
-      headers: { Accept: "application/xml", "User-Agent": userAgent },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) throw new Error(`La BnF a répondu ${response.status}.`);
-    const results = parseResponse(await response.text(), isbn);
-    cache.set(isbn, { expiresAt: now() + cacheTtlMs, results });
-    return results;
+      const response = await fetchImpl(url, {
+        headers: { Accept: "application/xml", "User-Agent": userAgent },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) throw new Error(`La BnF a répondu ${response.status}.`);
+      const results = parseResponse(await response.text(), isbn);
+      if (results.length > 0) {
+        cache.set(isbn, { expiresAt: now() + cacheTtlMs, results });
+        return results;
+      }
+    }
+
+    cache.set(isbn, { expiresAt: now() + cacheTtlMs, results: [] });
+    return [];
   }
 
   return { search };

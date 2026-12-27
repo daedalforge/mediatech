@@ -76,6 +76,47 @@ describe("createBnFMetadataProvider", () => {
     expect(fetchCalls).toBe(1);
   });
 
+  it("réessaie avec l'ISBN-10 quand la notice BnF n'est indexée que sous cette forme", async () => {
+    const queries: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      const query = url.searchParams.get("query") ?? "";
+      queries.push(query);
+      if (query === 'bib.isbn all "9782871294177"') return xmlResponse(emptySru());
+      return xmlResponse(
+        oneSruRecord(
+          `<mxc:datafield tag="330" ind1=" " ind2=" "><mxc:subfield code="a">Sasuke, Sakura et Naruto passent un test.</mxc:subfield></mxc:datafield>`,
+        ),
+      );
+    };
+    const provider = createBnFMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const results = await provider.search("978-2-87129-417-7");
+
+    expect(queries).toEqual([
+      'bib.isbn all "9782871294177"',
+      'bib.isbn all "2871294178"',
+    ]);
+    expect(results[0]).toMatchObject({
+      isbn: "9782871294177",
+      description: "Sasuke, Sakura et Naruto passent un test.",
+    });
+  });
+
+  it("ne tente pas d'équivalent ISBN-10 pour un ISBN-13 en 979", async () => {
+    const queries: string[] = [];
+    const provider = createBnFMetadataProvider({
+      fetch: async (input) => {
+        queries.push(new URL(String(input)).searchParams.get("query") ?? "");
+        return xmlResponse(emptySru());
+      },
+      now: () => 0,
+    });
+
+    await expect(provider.search("9791032305966")).resolves.toEqual([]);
+    expect(queries).toEqual(['bib.isbn all "9791032305966"']);
+  });
+
   it("choisit les auteurs et illustrateurs, avec repli si aucun rôle reconnu", async () => {
     const fields = `
       <mxc:datafield tag="330" ind1=" " ind2=" "><mxc:subfield code="a">Résumé</mxc:subfield></mxc:datafield>
@@ -151,10 +192,10 @@ describe("createBnFMetadataProvider", () => {
     });
     await provider.search("9782505123347");
     await provider.search("978-2-505-12334-7");
-    expect(fetchCount).toBe(1);
+    expect(fetchCount).toBe(2);
     clock = 1_001;
     await provider.search("9782505123347");
-    expect(fetchCount).toBe(2);
+    expect(fetchCount).toBe(4);
   });
 
   it("rejette les erreurs HTTP, les diagnostics SRU et les réponses invalides", async () => {

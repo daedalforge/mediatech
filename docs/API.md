@@ -210,10 +210,11 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN sans résultat. Réponse : tableau de candidats `{ title, author, isbn, description, tags, cover }`. Exige une session. |
+| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN via Open Library, avec repli BnF pour les ISBN sans résultat ou sans description. Réponse : tableau de candidats `{ title, author, isbn, description, tags, cover }`. Exige une session. |
 
 - fournisseur principal : Open Library (`https://openlibrary.org`), avec timeout de 5 s, User-Agent et cache mémoire de 5 minutes ;
-- repli : pour une requête ISBN-10/ISBN-13 (avec ou sans tirets) sans résultat Open Library, ou si Open Library échoue, l'API interroge la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), même timeout et même cache ;
+- repli : pour une requête ISBN-10/ISBN-13 (avec ou sans tirets) sans résultat Open Library, si Open Library échoue, ou pour compléter une description absente, l'API interroge la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), même timeout et même cache ; si la BnF ne renvoie rien pour l'ISBN fourni, la requête est réessayée avec l'ISBN équivalent (10 ou 13) lorsqu'il existe (978 uniquement pour l'ISBN-10) ;
+- une description déjà fournie par Open Library n'est jamais remplacée : le résumé BnF complète seulement les résultats qui n'en ont pas ; si la BnF échoue alors qu'Open Library a renvoyé au moins un résultat, ceux-ci sont conservés sans résumé, sinon l'erreur BnF est propagée ;
 - la recherche accepte un titre, un auteur ou un ISBN ; les recherches titre/auteur ne sont pas envoyées à la BnF ;
 - les résultats Open Library ne proposent pas de type ; la BnF ajoute aux tags le type déduit des genres/sujets (`manga`, `bd`, `roman` ou `essai`) et fournit une couverture nulle (l'interface peut ensuite récupérer une couverture par ISBN ou afficher la couverture de repli) ;
 - les tags viennent de la série et de la collection fournies par le fournisseur, puis des sujets Open Library ou des genres/sujets BnF, limités à trois ; le tag de type déduit par la BnF, la série et la collection sont inclus en priorité ;
