@@ -191,4 +191,66 @@ test.describe("carnet mobile — cartes par défaut", () => {
     expect(addAccessibility.violations).toEqual([]);
     await add.getByRole("button", { name: "Annuler" }).click();
   });
+
+  test("les tags trop nombreux restent dans la carte sans décaler le bouton Ajouter", async ({
+    page,
+    request,
+  }) => {
+    const account = await createAccount(request, "Alex mobile");
+    await attachSession(page, account);
+    const libraryId = await firstLibraryId(request);
+    const created = await request.post(`/api/libraries/${libraryId}/books`, {
+      data: {
+        title: "Naruto 01",
+        author: "Masashi Kishimoto",
+        tags: [
+          "manga",
+          "naruto",
+          "un-tag-particulièrement-long-qui-ne-doit-pas-déborder",
+          "action",
+          "aventure",
+          "shōnen",
+        ],
+      },
+    });
+    expect(created.status()).toBe(201);
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+    await expect(page.locator(".book-item")).toHaveCount(1);
+    await expect(page.locator(".book-item .tag")).toHaveCount(4);
+    await expect(page.locator(".book-item .tag--more")).toHaveText("+3");
+    await expect(page.locator(".book-item")).not.toContainText("action");
+
+    const geometry = (await page.evaluate(`(() => {
+      const card = document.querySelector(".book-item");
+      const tags = Array.from(document.querySelectorAll(".book-item .tag"));
+      const cardRect = card?.getBoundingClientRect();
+      const fab = document.querySelector(".mobile-fab")?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        tagOverflow: cardRect
+          ? tags.some((tag) => {
+              const rect = tag.getBoundingClientRect();
+              return rect.right > cardRect.right + 0.5 || rect.left < cardRect.left - 0.5;
+            })
+          : true,
+        fabRight: fab?.right ?? -1,
+        fabBottom: fab?.bottom ?? -1,
+      };
+    })()`)) as {
+      scrollWidth: number;
+      viewportWidth: number;
+      viewportHeight: number;
+      tagOverflow: boolean;
+      fabRight: number;
+      fabBottom: number;
+    };
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
+    expect(geometry.tagOverflow).toBe(false);
+    expect(geometry.fabRight).toBeLessThanOrEqual(geometry.viewportWidth);
+    expect(geometry.fabBottom).toBeLessThanOrEqual(geometry.viewportHeight);
+  });
 });

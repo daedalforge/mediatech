@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom'
+  xmlns:dc='http://purl.org/dc/terms'
+  xmlns:openSearch='http://a9.com/-/spec/opensearchrss/1.0/'>
+  <title type='text'>Search results for intitle:"Les Orderles" inauthor:"Martin Daneau"</title>
+  <openSearch:totalResults>1</openSearch:totalResults>
+  <entry>
+    <id>http://www.google.com/books/feeds/volumes/eDw7DwAAQBAJ</id>
+    <title type='text'>Les Orderles</title>
+    <link rel='http://schemas.google.com/books/2008/thumbnail' type='image/x-unknown'
+      href='http://books.google.com/books/content?id=eDw7DwAAQBAJ&amp;printsec=frontcover&amp;img=1&amp;zoom=5&amp;edge=curl&amp;source=gbs_gdata'/>
+    <link rel='http://schemas.google.com/books/2008/info' type='text/html'
+      href='http://books.google.com/books?id=eDw7DwAAQBAJ&amp;dq=intitle:%22Les+Orderles%22&amp;source=gbs_gdata'/>
+    <dc:creator>Martin Daneau</dc:creator>
+    <dc:date>2017-10-24T00:00:00-04:00</dc:date>
+    <dc:description>On appelle ces redoutables vampires habitant la tour des Cieux l’armée des Esseulés. Ils sont trois et figurent parmi les plus puissants vampires n’ayant jamais existé.</dc:description>
+    <dc:format>131 pages</dc:format>
+    <dc:format>book</dc:format>
+    <dc:identifier>eDw7DwAAQBAJ</dc:identifier>
+    <dc:identifier>ISBN:9782897860387</dc:identifier>
+    <dc:identifier>ISBN:2897860383</dc:identifier>
+    <dc:language>fr</dc:language>
+    <dc:publisher>Éditions AdA</dc:publisher>
+    <dc:title>Les Orderles</dc:title>
+  </entry>
+</feed>

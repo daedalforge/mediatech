@@ -1,8 +1,18 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createGoogleBooksMetadataProvider } from "./google.js";
 import type { FetchLike } from "./provider.js";
 
 const ISBN = "9782871294276";
+const ORDERLES_ISBN = "9782897860363";
+const printFeed = readFileSync(
+  new URL("./__fixtures__/google-feed-orderles-print.xml", import.meta.url),
+  "utf8",
+);
+const ebookFeed = readFileSync(
+  new URL("./__fixtures__/google-feed-orderles-ebook.xml", import.meta.url),
+  "utf8",
+);
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -24,6 +34,13 @@ function pageResponse(html: string): Response {
   return new Response(Buffer.from(html, "latin1"), {
     status: 200,
     headers: { "content-type": "text/html; charset=ISO-8859-1" },
+  });
+}
+
+function feedResponse(xml: string): Response {
+  return new Response(xml, {
+    status: 200,
+    headers: { "content-type": "application/atom+xml; charset=UTF-8" },
   });
 }
 
@@ -165,6 +182,50 @@ describe("createGoogleBooksMetadataProvider", () => {
     expect(result).toMatchObject({ title: "Naruto, tome 3", description: null });
   });
 
+  it("complète la description avec une autre édition du flux Google Books", async () => {
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(
+          `var _GBSBookInfo = ${JSON.stringify({
+            [`ISBN:${ORDERLES_ISBN}`]: {
+              info_url: "https://books.google.com/books?id=xBxXswEACAAJ",
+            },
+          })};`,
+          "application/javascript",
+        );
+      }
+      if (url.pathname === "/books/feeds/volumes") {
+        return feedResponse(url.searchParams.get("q") === `isbn:${ORDERLES_ISBN}` ? printFeed : ebookFeed);
+      }
+      if (url.searchParams.get("id") === "xBxXswEACAAJ") {
+        return pageResponse(
+          `<html><head><meta name="title" content="La Couronne du Vampire"></head></html>`,
+        );
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(ORDERLES_ISBN);
+
+    expect(result).toMatchObject({
+      title: "Les Orderles",
+      author: "Martin Daneau",
+      isbn: ORDERLES_ISBN,
+      description: expect.stringContaining("redoutables vampires"),
+      tags: [],
+      cover: null,
+    });
+    expect(
+      calls.some((call) =>
+        new URL(call).searchParams.get("q")?.includes('intitle:"Les Orderles"'),
+      ),
+    ).toBe(true);
+  });
+
   it("ignore une page sans titre ni description et une réponse ViewAPI sans livre", async () => {
     const noPageData = createGoogleBooksMetadataProvider({
       fetch: async (input) => {
@@ -204,7 +265,7 @@ describe("createGoogleBooksMetadataProvider", () => {
     const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
 
     await expect(provider.search(ISBN)).resolves.toEqual([]);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it("ne suit pas une URL de page invalide", async () => {

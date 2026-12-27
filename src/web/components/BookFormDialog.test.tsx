@@ -278,21 +278,56 @@ describe("BookFormDialog — couverture automatique et emplacement", () => {
   });
 });
 
-describe("BookFormDialog — récupération du résumé", () => {
-  it("récupère le résumé par ISBN dans le formulaire de modification", async () => {
+describe("BookFormDialog — recherche des informations manquantes", () => {
+  it("complète description, tags et couverture en modification sans écraser l'auteur", async () => {
     const user = userEvent.setup();
     const harness = renderForm([LA_PESTE], { mode: "edit", book: BOOK });
+    const button = screen.getByRole("button", {
+      name: "Rechercher les informations manquantes",
+    });
+    expect(button).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+    await user.click(button);
 
     await waitFor(() => expect(harness.onSearchMetadata).toHaveBeenCalledWith("9782070368228"));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Description")).toHaveValue("Un roman."),
-    );
-    expect(screen.getByText("Résumé récupéré.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Un roman."));
+    expect(screen.getByLabelText("Auteur")).toHaveValue("Albert Camus");
+    expect(screen.getByLabelText("Tags")).toHaveValue("roman");
+    await waitFor(() => expect(harness.onRetrieveCover).toHaveBeenCalledWith("9782070368228"));
+    expect(
+      await screen.findByText(
+        "Informations manquantes récupérées : description, tags, couverture.",
+      ),
+    ).toBeInTheDocument();
   });
 
-  it("utilise le titre et l'auteur sans ISBN et ignore les résultats sans résumé", async () => {
+  it("ne lance que la couverture quand seul ce champ manque et préserve le reste", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], {
+      mode: "edit",
+      book: {
+        ...BOOK,
+        author: "Auteur saisi",
+        description: "Résumé saisi.",
+        tags: ["classique"],
+      },
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
+
+    await waitFor(() => expect(harness.onRetrieveCover).toHaveBeenCalledWith("9782070368228"));
+    expect(harness.onSearchMetadata).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Auteur")).toHaveValue("Auteur saisi");
+    expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
+    expect(screen.getByLabelText("Tags")).toHaveValue("classique");
+    expect(
+      await screen.findByText("Information manquante récupérée : couverture."),
+    ).toBeInTheDocument();
+  });
+
+  it("utilise le titre et l'auteur sans ISBN et ne cherche pas de couverture", async () => {
     const user = userEvent.setup();
     const harness = renderForm([
       { ...LA_PESTE, isbn: null, description: null },
@@ -301,26 +336,35 @@ describe("BookFormDialog — récupération du résumé", () => {
     await user.type(screen.getByLabelText("Titre"), "La Peste");
     await user.type(screen.getByLabelText("Auteur"), "Albert Camus");
 
-    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+    await user.click(
+      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
 
     await waitFor(() =>
       expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste Albert Camus"),
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText("Description")).toHaveValue("Un roman."),
-    );
+    await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Un roman."));
+    expect(screen.getByLabelText("Tags")).toHaveValue("roman");
+    expect(harness.onRetrieveCover).not.toHaveBeenCalled();
   });
 
-  it("conserve la description et signale l'absence de résumé", async () => {
+  it("conserve la saisie et signale l'absence de résultat", async () => {
     const user = userEvent.setup();
-    const harness = renderForm([{ ...LA_PESTE, description: null }]);
+    const harness = renderForm([
+      { ...LA_PESTE, author: "", description: null, tags: [] },
+    ]);
     await user.type(screen.getByLabelText("Titre"), "La Peste");
     await user.type(screen.getByLabelText("Description"), "Résumé saisi.");
 
-    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+    await user.click(
+      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
 
-    expect(await screen.findByText("Aucun résumé trouvé pour ce livre.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Aucune information trouvée dans le catalogue."),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
+    expect(screen.getByLabelText("Tags")).toHaveValue("");
     expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste");
   });
 
@@ -330,7 +374,9 @@ describe("BookFormDialog — récupération du résumé", () => {
     await user.type(screen.getByLabelText("Titre"), "La Peste");
     await user.type(screen.getByLabelText("Description"), "Résumé saisi.");
 
-    await user.click(screen.getByRole("button", { name: "Récupérer le résumé" }));
+    await user.click(
+      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    );
 
     expect(await screen.findByText("Service indisponible.")).toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
@@ -339,10 +385,30 @@ describe("BookFormDialog — récupération du résumé", () => {
   it("désactive le bouton sans ISBN, titre ni auteur", async () => {
     const user = userEvent.setup();
     renderForm([LA_PESTE]);
-    const button = screen.getByRole("button", { name: "Récupérer le résumé" });
+    const button = screen.getByRole("button", {
+      name: "Rechercher les informations manquantes",
+    });
 
     expect(button).toBeDisabled();
     await user.type(screen.getByLabelText("Auteur"), "Albert Camus");
     expect(button).toBeEnabled();
+  });
+
+  it("désactive le bouton quand tous les champs sont renseignés", () => {
+    renderForm([], {
+      mode: "edit",
+      book: {
+        ...BOOK,
+        author: "Albert Camus",
+        description: "Résumé saisi.",
+        tags: ["roman"],
+        cover: "/api/covers/isbn/9782070368228",
+      },
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).toBeDisabled();
+    expect(screen.getByText("Toutes les informations sont déjà renseignées.")).toBeInTheDocument();
   });
 });

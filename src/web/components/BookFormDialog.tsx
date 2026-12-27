@@ -14,10 +14,10 @@ import {
   isAllowedCoverContentType,
   MAX_COVER_BYTES,
 } from "../../shared/covers.js";
-import { descriptionQuery, selectDescription } from "../description-lookup.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
+import { planMissingInfo, selectMissingMetadata } from "../missing-info.js";
 import { Cover } from "./Cover.js";
 import { LocationPicker } from "./LocationPicker.js";
 import { Modal } from "./Modal.js";
@@ -76,14 +76,14 @@ export function BookFormDialog({
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
-  const [descriptionBusy, setDescriptionBusy] = useState(false);
-  const [descriptionNotice, setDescriptionNotice] = useState<LookupMessage | null>(null);
+  const [missingInfoBusy, setMissingInfoBusy] = useState(false);
+  const [missingInfoNotice, setMissingInfoNotice] = useState<LookupMessage | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
   const coverSeq = useRef(0);
-  const descriptionSeq = useRef(0);
+  const missingInfoSeq = useRef(0);
   const autoCoverAttempted = useRef<Set<string>>(new Set());
   const coverTouched = useRef(false);
   const pendingCover = useRef<Promise<string | null> | null>(null);
@@ -117,12 +117,12 @@ export function BookFormDialog({
     setUploadBusy(false);
     setPreviewFailed(false);
     setCoverNotice(null);
-    setDescriptionBusy(false);
-    setDescriptionNotice(null);
+    setMissingInfoBusy(false);
+    setMissingInfoNotice(null);
     setScanOpen(false);
     lookupSeq.current += 1;
     coverSeq.current += 1;
-    descriptionSeq.current += 1;
+    missingInfoSeq.current += 1;
     autoCoverAttempted.current = new Set();
     coverTouched.current = false;
     pendingCover.current = null;
@@ -148,9 +148,9 @@ export function BookFormDialog({
     setCoverBusy(false);
   }
 
-  function cancelDescriptionRetrieval(): void {
-    descriptionSeq.current += 1;
-    setDescriptionBusy(false);
+  function cancelMissingInfoRetrieval(): void {
+    missingInfoSeq.current += 1;
+    setMissingInfoBusy(false);
   }
 
   function maybeAutoRetrieveCover(value: string, currentCover: string | null): void {
@@ -241,6 +241,8 @@ export function BookFormDialog({
   function handleScannedIsbn(value: string): void {
     const scannedIsbn = normalizeIsbn(value);
     if (scannedIsbn === null) return;
+    cancelMissingInfoRetrieval();
+    setMissingInfoNotice(null);
     if (mode === "add") {
       cancelCoverRetrieval();
       if (!coverTouched.current) {
@@ -260,7 +262,7 @@ export function BookFormDialog({
 
   function applyMetadata(candidate: BookMetadata): void {
     cancelCoverRetrieval();
-    cancelDescriptionRetrieval();
+    cancelMissingInfoRetrieval();
     coverTouched.current = false;
     setTitle(candidate.title);
     setAuthor(candidate.author);
@@ -275,7 +277,7 @@ export function BookFormDialog({
       setCover(candidate.cover);
     }
     setCoverNotice(null);
-    setDescriptionNotice(null);
+    setMissingInfoNotice(null);
     setTitleError("");
     setServerError("");
     setLookupResults([]);
@@ -286,51 +288,104 @@ export function BookFormDialog({
     titleRef.current?.focus();
   }
 
-  async function handleRetrieveCover(): Promise<void> {
-    if (!open || coverBusy || submitting) return;
-    const value = isbn.trim();
-    if (value === "") {
-      setCoverNotice({ text: "Ajoutez un ISBN pour récupérer une couverture.", error: true });
+  async function handleRetrieveMissingInfo(): Promise<void> {
+    if (!open || missingInfoBusy || submitting) return;
+    const state = {
+      isbn,
+      title,
+      author,
+      tags: normalizeTags(tagsText.split(",")),
+      description,
+      hasCover: cover !== null,
+    };
+    const plan = planMissingInfo(state);
+    if (!plan.hasMissing) {
+      setMissingInfoNotice({ text: "Toutes les informations sont déjà renseignées." });
       return;
     }
-    const normalized = normalizeIsbn(value);
-    if (normalized !== null) autoCoverAttempted.current.add(normalized);
-    coverTouched.current = false;
-    await retrieveCover(value);
-  }
+    if (!plan.canSearch) {
+      setMissingInfoNotice({
+        text:
+          plan.needsCover && !plan.needsMetadata
+            ? "Ajoutez un ISBN pour récupérer la couverture."
+            : "Ajoutez un ISBN, un titre ou un auteur pour rechercher les informations manquantes.",
+        error: true,
+      });
+      return;
+    }
 
-  async function handleRetrieveDescription(): Promise<void> {
-    if (!open || descriptionBusy || submitting) return;
-    const query = descriptionQuery({ isbn, title, author });
-    if (query === null) {
-      setDescriptionNotice({
-        text: "Ajoutez un ISBN, un titre ou un auteur pour récupérer le résumé.",
-        error: true,
-      });
-      return;
-    }
-    const sequence = descriptionSeq.current + 1;
-    descriptionSeq.current = sequence;
-    setDescriptionBusy(true);
-    setDescriptionNotice({ text: "Recherche du résumé…" });
+    const sequence = missingInfoSeq.current + 1;
+    missingInfoSeq.current = sequence;
+    setMissingInfoBusy(true);
+    setMissingInfoNotice({ text: "Recherche des informations manquantes…" });
+    const filled: string[] = [];
+    const failures: string[] = [];
     try {
-      const results = await onSearchMetadata(query);
-      if (sequence !== descriptionSeq.current) return;
-      const description = selectDescription(results, isbn.trim() === "" ? null : isbn);
-      if (description === null) {
-        setDescriptionNotice({ text: "Aucun résumé trouvé pour ce livre.", error: true });
-        return;
+      if (plan.needsMetadata) {
+        if (plan.metadataQuery === null) {
+          failures.push("ajoutez un ISBN, un titre ou un auteur");
+        } else {
+          try {
+            const results = await onSearchMetadata(plan.metadataQuery);
+            if (sequence !== missingInfoSeq.current) return;
+            const patch = selectMissingMetadata(results, state);
+            if (patch.author !== undefined) {
+              const authorValue = patch.author;
+              setAuthor((current) => (current.trim() === "" ? authorValue : current));
+              filled.push("auteur");
+            }
+            if (patch.description !== undefined) {
+              const descriptionValue = patch.description;
+              setDescription((current) =>
+                current.trim() === "" ? descriptionValue : current,
+              );
+              filled.push("description");
+            }
+            if (patch.tags !== undefined) {
+              const tagsValue = patch.tags.join(", ");
+              setTagsText((current) => (current.trim() === "" ? tagsValue : current));
+              filled.push("tags");
+            }
+            if (patch.filled.length === 0) {
+              failures.push("aucune information trouvée dans le catalogue");
+            }
+          } catch (error) {
+            if (sequence !== missingInfoSeq.current) return;
+            failures.push(
+              toErrorMessage(error, "La recherche de métadonnées est indisponible."),
+            );
+          }
+        }
       }
-      setDescription(description);
-      setDescriptionNotice({ text: "Résumé récupéré." });
-    } catch (error) {
-      if (sequence !== descriptionSeq.current) return;
-      setDescriptionNotice({
-        text: toErrorMessage(error, "Impossible de récupérer le résumé pour le moment."),
-        error: true,
-      });
+      if (plan.searchCover) {
+        const pending = pendingCover.current;
+        const coverValue =
+          pending !== null ? await pending : await retrieveCover(isbn.trim());
+        if (sequence !== missingInfoSeq.current) return;
+        if (coverValue !== null) filled.push("couverture");
+        else failures.push("couverture introuvable");
+      }
     } finally {
-      if (sequence === descriptionSeq.current) setDescriptionBusy(false);
+      if (sequence === missingInfoSeq.current) {
+        setMissingInfoBusy(false);
+        const failureDetail = failures.join(" ; ").replace(/[.\s]+$/, "");
+        if (filled.length > 0) {
+          const singular = filled.length === 1;
+          const message = `Information${singular ? "" : "s"} manquante${singular ? "" : "s"} récupérée${singular ? "" : "s"} : ${filled.join(", ")}.`;
+          setMissingInfoNotice({
+            text: failures.length === 0 ? message : `${message} ${failureDetail}.`,
+            ...(failures.length > 0 ? { error: true } : {}),
+          });
+        } else {
+          setMissingInfoNotice({
+            text:
+              failures.length > 0
+                ? `${failureDetail}.`.replace(/^./, (char) => char.toUpperCase())
+                : "Aucune information manquante trouvée.",
+            error: failures.length > 0,
+          });
+        }
+      }
     }
   }
 
@@ -351,6 +406,8 @@ export function BookFormDialog({
       return;
     }
     cancelCoverRetrieval();
+    cancelMissingInfoRetrieval();
+    setMissingInfoNotice(null);
     setUploadBusy(true);
     setCoverNotice({ text: "Téléversement de la couverture…" });
     try {
@@ -372,6 +429,8 @@ export function BookFormDialog({
 
   function handleRemoveCover(): void {
     cancelCoverRetrieval();
+    cancelMissingInfoRetrieval();
+    setMissingInfoNotice(null);
     setCover(null);
     coverTouched.current = true;
     setCoverNotice({ text: "Couverture retirée." });
@@ -428,7 +487,24 @@ export function BookFormDialog({
   const errorSummaryTitle = titleError
     ? "Corrigez l’erreur suivante avant de continuer."
     : "L’enregistrement a échoué.";
-  const canRetrieveDescription = descriptionQuery({ isbn, title, author }) !== null;
+  const missingInfoPlan = planMissingInfo({
+    isbn,
+    title,
+    author,
+    tags: normalizeTags(tagsText.split(",")),
+    description,
+    hasCover: cover !== null,
+  });
+  let missingInfoHint =
+    "Complète l’auteur, les tags, la description et la couverture à partir de l’ISBN, ou du titre et de l’auteur. Les champs déjà renseignés ne sont pas modifiés.";
+  if (!missingInfoPlan.hasMissing) {
+    missingInfoHint = "Toutes les informations sont déjà renseignées.";
+  } else if (!missingInfoPlan.canSearch) {
+    missingInfoHint =
+      missingInfoPlan.needsCover && !missingInfoPlan.needsMetadata
+        ? "Ajoutez un ISBN pour récupérer la couverture."
+        : "Ajoutez un ISBN, un titre ou un auteur pour rechercher les informations manquantes.";
+  }
 
   return (
     <>
@@ -443,7 +519,7 @@ export function BookFormDialog({
       {mode === "add" ? (
         <form className="lookup" role="search" aria-labelledby="lookup-title" onSubmit={(event) => void handleLookup(event)}>
           <h3 className="lookup__title" id="lookup-title">Rechercher un livre</h3>
-          <p className="lookup__hint" id="lookup-hint">Par titre, auteur ou ISBN. Les ISBN absents d’Open Library sont cherchés à la BnF.</p>
+          <p className="lookup__hint" id="lookup-hint">Par titre, auteur ou ISBN. La BnF est interrogée en priorité pour les ISBN.</p>
           <div className="lookup__row">
             <label className="sr-only" htmlFor="lookup-input">Titre, auteur ou ISBN</label>
             <input
@@ -597,6 +673,8 @@ export function BookFormDialog({
               onChange={(event) => {
                 const nextIsbn = event.target.value;
                 setIsbn(nextIsbn);
+                cancelMissingInfoRetrieval();
+                setMissingInfoNotice(null);
                 if (mode === "add") {
                   cancelCoverRetrieval();
                   if (!coverTouched.current) {
@@ -610,6 +688,34 @@ export function BookFormDialog({
               onBlur={() => maybeAutoRetrieveCover(isbn, coverTouched.current ? cover : null)}
             />
           </div>
+        </div>
+
+        <div className="field form-recovery">
+          <button
+            className="btn btn--secondary btn--small"
+            type="button"
+            onClick={() => void handleRetrieveMissingInfo()}
+            disabled={submitting || missingInfoBusy || !missingInfoPlan.canSearch}
+            aria-busy={missingInfoBusy}
+            aria-describedby="missing-info-hint"
+          >
+            {missingInfoBusy
+              ? "Recherche des informations manquantes…"
+              : "Rechercher les informations manquantes"}
+          </button>
+          <p className="field__hint" id="missing-info-hint">
+            {missingInfoHint}
+          </p>
+          {missingInfoNotice ? (
+            <p
+              className={
+                missingInfoNotice.error ? "field__message is-error" : "field__message"
+              }
+              role={missingInfoNotice.error ? "alert" : "status"}
+            >
+              {missingInfoNotice.text}
+            </p>
+          ) : null}
         </div>
 
         {mode === "add" ? (
@@ -678,19 +784,9 @@ export function BookFormDialog({
                     : "Ajoutez un ISBN pour récupérer une couverture, ou téléversez une image."
                   : mode === "add"
                     ? "La couverture est récupérée automatiquement par ISBN. Vous pouvez aussi téléverser une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."
-                    : "Récupérez la couverture par ISBN ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
+                    : "Utilisez « Rechercher les informations manquantes » pour récupérer la couverture par ISBN, ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
               </p>
               <div className="cover-field__actions">
-                <button
-                  className="btn btn--secondary btn--small"
-                  type="button"
-                  onClick={() => void handleRetrieveCover()}
-                  disabled={coverBusy || uploadBusy || submitting || isbn.trim() === ""}
-                  aria-busy={coverBusy}
-                  aria-describedby="cover-hint"
-                >
-                  {coverBusy ? "Recherche…" : "Récupérer la couverture"}
-                </button>
                 <label
                   className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy || submitting ? " is-disabled" : ""}`}
                   aria-disabled={uploadBusy || coverBusy || submitting ? true : undefined}
@@ -768,28 +864,10 @@ export function BookFormDialog({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <div className="field__actions">
-            <button
-              className="btn btn--secondary btn--small"
-              type="button"
-              onClick={() => void handleRetrieveDescription()}
-              disabled={descriptionBusy || submitting || !canRetrieveDescription}
-              aria-busy={descriptionBusy}
-            >
-              {descriptionBusy ? "Recherche…" : "Récupérer le résumé"}
-            </button>
-          </div>
           <p className="field__hint" id="book-description-hint">
-            Le résumé est recherché par ISBN, ou par titre et auteur.
+            Le résumé peut être complété avec « Rechercher les informations manquantes » à
+            partir de l’ISBN, ou du titre et de l’auteur.
           </p>
-          {descriptionNotice ? (
-            <p
-              className={descriptionNotice.error ? "field__message is-error" : "field__message"}
-              role={descriptionNotice.error ? "alert" : "status"}
-            >
-              {descriptionNotice.text}
-            </p>
-          ) : null}
         </div>
 
         <div className="form-actions">

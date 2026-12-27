@@ -317,7 +317,7 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     const dialog = await openAddDialog(page);
     await dialog.getByLabel("Titre, auteur ou ISBN", { exact: true }).fill("9782070368228");
-    await dialog.getByRole("button", { name: "Rechercher" }).click();
+    await dialog.getByRole("button", { name: "Rechercher", exact: true }).click();
     const result = dialog.getByRole("button", { name: /Préremplir le formulaire avec 1984/ });
     await expect(result).toBeVisible();
     await result.click();
@@ -332,7 +332,7 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
   });
 
-  test("récupère le résumé depuis les formulaires d'ajout et de modification", async ({ page }) => {
+  test("recherche les informations manquantes depuis les formulaires d'ajout et de modification", async ({ page }) => {
     const metadata = {
       title: "1984",
       author: "George Orwell",
@@ -350,16 +350,36 @@ test.describe("carnet authentifié", () => {
         body: JSON.stringify([metadata]),
       });
     });
+    await page.route("**/api/covers/**", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.endsWith("/resolve")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ cover: "/api/covers/isbn/9782070368228" }),
+        });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: "image/png",
+          body: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "base64",
+          ),
+        });
+      }
+    });
 
     await page.goto("/");
     const dialog = await openAddDialog(page);
     await dialog.getByLabel("Titre", { exact: true }).fill("1984");
     await dialog.getByLabel("Auteur", { exact: true }).fill("George Orwell");
     await dialog.getByLabel("ISBN", { exact: true }).fill("9782070368228");
-    await dialog.getByRole("button", { name: "Récupérer le résumé" }).click();
+    await dialog.getByRole("button", { name: "Rechercher les informations manquantes" }).click();
     await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue(
       "Un monde surveillé par Big Brother.",
     );
+    await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("science-fiction");
     expect(queries).toEqual(["9782070368228"]);
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(dialog).toBeHidden();
@@ -369,11 +389,13 @@ test.describe("carnet authentifié", () => {
     await panel.getByRole("button", { name: "Modifier" }).click();
     const editDialog = page.getByRole("dialog", { name: "Modifier le livre" });
     await editDialog.getByLabel("Description", { exact: true }).fill("");
-    await editDialog.getByRole("button", { name: "Récupérer le résumé" }).click();
+    await editDialog.getByRole("button", { name: "Rechercher les informations manquantes" }).click();
     await expect(editDialog.getByLabel("Description", { exact: true })).toHaveValue(
       "Un monde surveillé par Big Brother.",
     );
-    await expect(editDialog.getByText("Résumé récupéré.")).toBeVisible();
+    await expect(
+      editDialog.getByText("Information manquante récupérée : description."),
+    ).toBeVisible();
     await editDialog.getByRole("button", { name: "Annuler" }).click();
     await expect(editDialog).toBeHidden();
   });

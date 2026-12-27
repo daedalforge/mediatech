@@ -39,7 +39,7 @@ export function BookCard({ book, locationLabel, onOpen, onStatusChange }: BookCa
         <BookLocation label={locationLabel} />
         {book.tags.length > 0 ? (
           <div className="book-tags">
-            <TagList tags={book.tags} />
+            <TagList tags={book.tags} max={3} />
           </div>
         ) : null}
       </div>
