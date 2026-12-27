@@ -54,9 +54,11 @@ async function main(): Promise<void> {
     now,
     ...(config.googleBooksApiKey ? { googleBooksApiKey: config.googleBooksApiKey } : {}),
   });
+  const openLibrary = createOpenLibraryMetadataProvider();
   const metadata = createIsbnFallbackMetadataProvider({
-    primary: createOpenLibraryMetadataProvider(),
-    fallback: createBnFMetadataProvider(),
+    primary: createBnFMetadataProvider(),
+    fallback: openLibrary,
+    text: openLibrary,
   });
   const app = buildApp({
     books,

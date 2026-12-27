@@ -5,33 +5,54 @@ import type { MetadataProvider } from "./provider.js";
 export interface IsbnFallbackOptions {
   readonly primary: MetadataProvider;
   readonly fallback: MetadataProvider;
+  /** Fournisseur des recherches qui ne portent pas sur un ISBN ; le principal par défaut. */
+  readonly text?: MetadataProvider;
 }
 
-function hasDescription(result: BookMetadata): boolean {
-  return (result.description?.trim() ?? "") !== "";
+function hasText(value: string | null): boolean {
+  return (value?.trim() ?? "") !== "";
+}
+
+function isComplete(result: BookMetadata): boolean {
+  return hasText(result.author) && hasText(result.description) && result.tags.length > 0;
+}
+
+function firstAuthor(results: readonly BookMetadata[]): string | null {
+  for (const result of results) {
+    if (hasText(result.author)) return result.author;
+  }
+  return null;
 }
 
 function firstDescription(results: readonly BookMetadata[]): string | null {
   for (const result of results) {
-    const description = result.description?.trim() ?? "";
-    if (description !== "") return description;
+    if (hasText(result.description)) return result.description?.trim() ?? null;
+  }
+  return null;
+}
+
+function firstTags(results: readonly BookMetadata[]): readonly string[] | null {
+  for (const result of results) {
+    if (result.tags.length > 0) return result.tags;
   }
   return null;
 }
 
 /**
  * Utilise le fournisseur principal puis le repli pour les requêtes ISBN : quand le principal
- * échoue, ne trouve rien, ou renvoie des résultats sans description, le repli est interrogé.
- * Une description manquante est complétée sans écraser celle du principal. Les recherches
- * titre/auteur restent sur le principal.
+ * échoue, ne trouve rien, ou renvoie des résultats incomplets, le repli est interrogé.
+ * Les champs manquants (auteur, description, tags) sont complétés sans écraser ceux du
+ * principal. Les recherches titre/auteur passent par le fournisseur texte, le principal par défaut.
  */
 export function createIsbnFallbackMetadataProvider({
   primary,
   fallback,
+  text,
 }: IsbnFallbackOptions): MetadataProvider {
+  const textProvider = text ?? primary;
   return {
     async search(query) {
-      if (!normalizedIsbnQuery(query.trim())) return primary.search(query);
+      if (!normalizedIsbnQuery(query.trim())) return textProvider.search(query);
 
       let primaryResults: BookMetadata[] = [];
       let primaryFailed = false;
@@ -43,7 +64,9 @@ export function createIsbnFallbackMetadataProvider({
         primaryError = error;
       }
 
-      if (!primaryFailed && primaryResults.some(hasDescription)) return primaryResults;
+      if (!primaryFailed && primaryResults.length > 0 && primaryResults.every(isComplete)) {
+        return primaryResults;
+      }
 
       let fallbackResults: BookMetadata[];
       try {
@@ -60,11 +83,18 @@ export function createIsbnFallbackMetadataProvider({
 
       if (primaryResults.length === 0) return fallbackResults;
 
+      const author = firstAuthor(fallbackResults);
       const description = firstDescription(fallbackResults);
-      if (description === null) return primaryResults;
-      return primaryResults.map((result) =>
-        hasDescription(result) ? result : { ...result, description },
-      );
+      const tags = firstTags(fallbackResults);
+      if (author === null && description === null && tags === null) return primaryResults;
+      return primaryResults.map((result) => ({
+        ...result,
+        author: hasText(result.author) ? result.author : (author ?? result.author),
+        description: hasText(result.description)
+          ? result.description
+          : (description ?? result.description),
+        tags: result.tags.length > 0 ? result.tags : (tags ?? result.tags),
+      }));
     },
   };
 }
