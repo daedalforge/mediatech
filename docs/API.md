@@ -250,9 +250,10 @@ Un livre ne peut avoir qu'un seul prêt en cours (index unique partiel `book_loa
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
-| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN : pour un ISBN, la BnF est interrogée en priorité, puis Open Library, Google Books (API, ViewAPI/page et flux Atom public pour une autre édition) pour la description et enfin les autres éditions Open Library ; pour un titre ou un auteur, Open Library. Réponse : tableau de candidats `{ title, author, isbn, description, tags, cover }`. Exige une session. |
+| `GET` | `/api/metadata/search?q=...` | Recherche par titre, auteur ou ISBN : pour un ISBN, la BnF est interrogée en priorité, puis Open Library, Google Books (API, ViewAPI/page et flux Atom public pour une autre édition) pour la description et enfin les autres éditions Open Library ; pour un titre ou un auteur, Open Library. Réponse : tableau de candidats `{ title, author, isbn, description, tags, cover, source }`. Exige une session. |
 
 - fournisseur principal pour un ISBN : la BnF Catalogue général (SRU, `https://catalogue.bnf.fr`), avec timeout de 5 s, User-Agent et cache mémoire de 5 minutes ; si la BnF ne renvoie rien pour l'ISBN fourni, la requête est réessayée avec l'ISBN équivalent (10 ou 13) lorsqu'il existe (978 uniquement pour l'ISBN-10) ;
+- chaque candidat porte une source quand elle est connue : `BnF`, `Open Library` ou `Google Books` ; ce champ est facultatif pour les fournisseurs qui ne l'indiquent pas ;
 - fournisseur pour les titres/auteurs et repli des ISBN : Open Library (`https://openlibrary.org`), même timeout, User-Agent et cache ; pour un ISBN, Open Library est interrogée si la BnF échoue, ne trouve rien ou ne fournit pas toutes les informations (auteur, tags, description) ;
 - les champs déjà fournis par la source prioritaire (auteur, description, tags) ne sont jamais remplacés : le repli complète seulement ceux qui manquent ; si une source échoue alors que l'autre a renvoyé au moins un résultat, ces résultats sont conservés, sinon l'erreur est propagée (sans aucun résultat des sources, l'API renvoie `502`) ;
 - lorsqu'une notice BnF d'ISBN n'a pas de résumé, une seconde recherche BnF cible une autre édition de la même série et du même tome (même titre principal, sous-titre, langue et auteur) pour compléter le résumé sans modifier les autres champs ; l'échec de cette seconde recherche est ignoré ;
@@ -267,7 +268,7 @@ Un livre ne peut avoir qu'un seul prêt en cours (index unique partiel `book_loa
 
 ## Assistant bibliothécaire
 
-La route cherche dans **toutes les bibliothèques accessibles** au compte connecté (possédées ou partagées), avec son propre suivi de lecture. Elle ne renvoie jamais un livre d'une bibliothèque inaccessible et n'utilise pas les avis personnels.
+La route cherche dans **toutes les bibliothèques accessibles** au compte connecté (possédées ou partagées), avec son propre suivi de lecture. Pour les livres absents, elle interroge aussi les catalogues externes déjà utilisés pour l'ajout (BnF, Open Library, Google Books). Elle ne renvoie jamais un livre d'une bibliothèque inaccessible et n'utilise pas les avis personnels.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
@@ -292,15 +293,32 @@ Exemple de réponse :
       "reason": "polar"
     }
   ],
+  "externalBooks": [
+    {
+      "id": "external-1",
+      "title": "Les Fourmis",
+      "author": "Bernard Werber",
+      "isbn": "9782253067377",
+      "description": "Un roman où les fourmis ont une civilisation.",
+      "tags": ["roman", "science-fiction"],
+      "cover": null,
+      "source": "Open Library",
+      "reason": "Hors bibliothèque"
+    }
+  ],
   "generatedBy": "local",
   "scope": { "libraryCount": 2, "bookCount": 5 }
 }
 ```
 
 - `books` ne contient que des livres réels de la portée accessible, avec leur raison de sélection ; l'interface les rattache à leur bibliothèque et peut changer de bibliothèque active pour ouvrir la fiche.
+- `externalBooks` contient les notices hors bibliothèque, avec leur `source` ; il est vide quand aucune recherche externe n'a été demandée ou qu'elle n'a rien trouvé. L'interface les affiche à part, marquées « Hors bibliothèque », et propose de les ajouter via le formulaire d'ajout prérempli. Aucun ajout n'est automatique.
+- La recherche externe est déclenchée quand aucun livre local ne correspond et que la question contient un titre, un auteur, un ISBN ou un thème exploitable, ou quand la demande est explicite (« hors bibliothèque », « que je n'ai pas »). Elle envoie uniquement les mots utiles de la question aux catalogues ; les notices déjà possédées (ISBN canonique ou titre et auteur) sont écartées et les résultats sont limités à trois.
+- Le mode local compose une réponse vérifiable à partir des notices externes ; si les catalogues sont indisponibles, la réponse l'indique sans casser les résultats locaux. Le mode IA reçoit les notices externes avec leur source et ne peut citer que les identifiants fournis. La recherche web, les avis et les critiques ne font pas partie de ce niveau.
 - Toute requête exige une session valide ; une session absente ou expirée répond `401`. Aucune bibliothèque n'est passée dans l'URL : la portée est toujours l'ensemble des bibliothèques accessibles au compte connecté.
+- `scope` compte les bibliothèques et livres locaux ; les notices externes ne sont pas comptées dans `bookCount`.
 - `generatedBy` vaut `model` quand une réponse a été rédigée par le fournisseur IA configuré, et `local` sinon (aucune clé, réponse invalide ou fournisseur indisponible). Le repli local reste toujours disponible.
-- Le contexte transmis au fournisseur contient le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours éventuel. Il ne contient jamais l'avis ni la note personnelle (étoiles), ni le suivi d'un autre membre. Le nombre de pages n'est pas stocké et ne doit pas être inventé.
+- Le contexte transmis au fournisseur contient, pour les livres locaux, le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours éventuel ; pour les notices externes, le titre, l'auteur, l'ISBN, les tags, la description et la source, sans statut, emplacement ni prêt locaux. Il ne contient jamais l'avis ni la note personnelle (étoiles), ni le suivi d'un autre membre. Le nombre de pages n'est pas stocké et ne doit pas être inventé.
 - Configuration facultative : `ASSISTANT_API_KEY`, `ASSISTANT_MODEL` et, si le fournisseur n'est pas OpenAI, `ASSISTANT_API_BASE_URL`. La clé et le modèle doivent être fournis ensemble. L'API appelée est compatible avec `/chat/completions` d'OpenAI et le mode JSON ; les messages et la clé ne sont jamais journalisés.
 - Aucune migration ni persistance de conversation : l'historique reste dans la mémoire du navigateur et peut être effacé.
 

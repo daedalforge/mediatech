@@ -31,6 +31,8 @@ interface BookFormDialogProps {
   readonly open: boolean;
   readonly mode: "add" | "edit";
   readonly book: Book | null;
+  /** Métadonnées d'un livre externe à reprendre dans le formulaire d'ajout. */
+  readonly initialMetadata?: BookMetadata | null;
   /** Livres déjà présents dans la bibliothèque active, pour signaler un doublon à l'ajout. */
   readonly existingBooks?: readonly Book[];
   readonly locations: readonly Location[];
@@ -53,6 +55,7 @@ export function BookFormDialog({
   open,
   mode,
   book,
+  initialMetadata = null,
   existingBooks = [],
   locations,
   onClose,
@@ -105,20 +108,34 @@ export function BookFormDialog({
       return;
     }
     const editing = mode === "edit" ? book : null;
-    setTitle(editing?.title ?? "");
-    setAuthor(editing?.author ?? "");
-    setIsbn(editing?.isbn ?? "");
+    const prefill = mode === "add" ? initialMetadata : null;
+    setTitle(editing?.title ?? prefill?.title ?? "");
+    setAuthor(editing?.author ?? prefill?.author ?? "");
+    setIsbn(editing?.isbn ?? prefill?.isbn ?? "");
     setStatus(editing?.status ?? "to-read");
-    setTagsText((editing?.tags ?? []).join(", "));
-    setDescription(editing?.description ?? "");
-    setCover(editing?.cover ?? null);
+    setTagsText((editing?.tags ?? prefill?.tags ?? []).join(", "));
+    setDescription(editing?.description ?? prefill?.description ?? "");
+    const initialCover = editing
+      ? editing.cover
+      : prefill?.cover
+        ? prefill.isbn
+          ? (coverUrlForIsbn(prefill.isbn) ?? prefill.cover)
+          : prefill.cover
+        : null;
+    setCover(initialCover);
     setLocationId(editing?.locationId ?? null);
     setTitleError("");
     setServerError("");
     setSubmitting(false);
     setLookupQuery("");
     setLookupResults([]);
-    setLookupMessage(null);
+    setLookupMessage(
+      prefill
+        ? {
+            text: `Informations préremplies depuis ${prefill.source ?? "un catalogue externe"}. Vérifiez-les puis ajoutez le livre.`,
+          }
+        : null,
+    );
     setLookupBusy(false);
     setCoverBusy(false);
     setUploadBusy(false);
@@ -133,7 +150,7 @@ export function BookFormDialog({
     autoCoverAttempted.current = new Set();
     coverTouched.current = false;
     pendingCover.current = null;
-  }, [open, mode, book?.id]);
+  }, [open, mode, book?.id, initialMetadata]);
 
   async function handleLookup(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();

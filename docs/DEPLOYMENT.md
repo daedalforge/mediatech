@@ -124,20 +124,23 @@ fly secrets list --app mediatech-daedalforge
 
 ## Assistant IA (optionnel)
 
-Sans configuration, « Le bibliothécaire » fonctionne avec la recherche et la rédaction locales : aucune donnée ne quitte le serveur. Pour activer la rédaction par un modèle de langage, créer une clé chez un fournisseur compatible avec l'API Chat Completions d'OpenAI (OpenAI, Mistral, etc.), puis poser la clé et le modèle ensemble :
+Sans configuration, « Le bibliothécaire » fonctionne avec la recherche et la rédaction locales : aucune donnée n'est envoyée à un fournisseur de langage. La recherche hors bibliothèque (niveau A) interroge les catalogues publics (BnF, Open Library, Google Books) avec les mots utiles de la question, sans le suivi de lecture, les avis ou les notes. Pour activer la rédaction par un modèle de langage, créer une clé chez un fournisseur compatible avec l'API Chat Completions d'OpenAI (OpenAI, Mistral, OVHcloud, etc.), puis poser la clé et le modèle ensemble :
 
 ```bash
 fly secrets set ASSISTANT_API_KEY='la-cle-du-fournisseur' ASSISTANT_MODEL='le-modele' --app mediatech-daedalforge
 # Exemple avec Mistral :
 fly secrets set ASSISTANT_API_KEY='la-cle-mistral' ASSISTANT_MODEL='mistral-small-latest' ASSISTANT_API_BASE_URL='https://api.mistral.ai/v1' --app mediatech-daedalforge
+# Exemple avec OVHcloud (gpt-oss-20b, moins cher que le 120b) :
+fly secrets set ASSISTANT_API_KEY='la-cle-ovh' ASSISTANT_MODEL='gpt-oss-20b' ASSISTANT_API_BASE_URL='https://oai.endpoints.kepler.ai.cloud.ovh.net/v1' --app mediatech-daedalforge
 fly secrets list --app mediatech-daedalforge
 ```
 
 - `ASSISTANT_API_BASE_URL` est facultative et vaut `https://api.openai.com/v1` par défaut. `ASSISTANT_API_KEY` et `ASSISTANT_MODEL` doivent être définis ensemble ; une configuration incomplète empêche le démarrage.
-- Le fournisseur reçoit le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours des livres sélectionnés. Il ne reçoit jamais les avis ni les notes personnelles (étoiles), ni le suivi d'un autre membre. La conversation n'est pas stockée côté serveur.
+- Le fournisseur reçoit, pour les livres locaux, le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours sélectionnés ; pour les notices externes, le titre, l'auteur, l'ISBN, les tags, la description et la source. Il ne reçoit jamais les avis ni les notes personnelles (étoiles), ni le suivi d'un autre membre. La conversation n'est pas stockée côté serveur.
 - En cas de panne, de délai dépassé ou de réponse invalide du fournisseur, l'assistant retombe sur la réponse locale ; l'interface indique « Réponse locale » au lieu de « Réponse IA ».
 - La dictée et la lecture de la réponse utilisent les API vocales du navigateur (Chrome, Edge, Safari selon les cas) ; aucun serveur de transcription ou de synthèse n'est ajouté. Les navigateurs sans dictée gardent la saisie clavier.
 - Aucune migration n'est nécessaire. Facturer et surveiller l'usage du fournisseur ; la Machine Fly n'héberge aucun modèle.
+- La recherche dans les catalogues externes n'ajoute aucun service payant ni clé supplémentaire ; la clé Google Books existante reste facultative. Aucun site n'est aspiré : seules les API publiques de catalogues sont interrogées.
 
 ## Exploitation
 

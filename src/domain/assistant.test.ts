@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLocalAssistantAnswer,
+  buildLocalExternalAnswer,
   parseAssistantIntent,
   rankAssistantBooks,
   type AssistantBook,
+  type AssistantExternalBook,
 } from "./assistant.js";
 
 function makeBook(
@@ -17,6 +19,7 @@ function makeBook(
     libraryName: "Mon carnet",
     title,
     author: "",
+    isbn: null,
     description: null,
     tags: [],
     status: "to-read",
@@ -162,6 +165,32 @@ describe("parseAssistantIntent", () => {
     expect(intentFor("Quel livre lire ?").wantsRecommendation).toBe(true);
     expect(intentFor("Qu’est-ce que je peux lire ?").wantsRecommendation).toBe(true);
     expect(intentFor("Je veux lire quelque chose").wantsRecommendation).toBe(true);
+  });
+
+  it("prépare une recherche externe à partir des mots utiles", () => {
+    const dahlia = intentFor("Tu connais Le Dahlia noir ?");
+    expect(dahlia.externalQuery).toBe("dahlia noir");
+    expect(dahlia.wantsExternal).toBe(false);
+    expect(dahlia.genres.map((genre) => genre.label)).toContain("polar");
+
+    const camus = intentFor("Quels livres de Camus je n’ai pas ?");
+    expect(camus.externalQuery).toBe("camus");
+    expect(camus.wantsExternal).toBe(true);
+
+    expect(intentFor("Où est rangé Dune ?").externalQuery).toBe("dune");
+    expect(intentFor("Quel est le résumé de La Peste ?").externalQuery).toBe("peste");
+    expect(intentFor("Guerre et Paix").externalQuery).toBe("guerre et paix");
+    expect(intentFor("Un livre sur la Révolution française").externalQuery).toBe(
+      "revolution francaise",
+    );
+    expect(intentFor("ISBN 978-2-07-036822-8").externalQuery).toBe("9782070368228");
+  });
+
+  it("ne demande pas l’extérieur pour un livre simplement non lu", () => {
+    const intent = intentFor("Un livre que je n’ai pas lu");
+    expect(intent.wantsExternal).toBe(false);
+    expect(intent.externalQuery).toBe("");
+    expect(intentFor("Un livre que je n’ai pas encore lus").wantsExternal).toBe(false);
   });
 
   it("conserve les mots utiles comme mots-clés", () => {
@@ -403,5 +432,66 @@ describe("buildLocalAssistantAnswer", () => {
   it("respecte la limite demandée", () => {
     const { intent, ranking } = rankingFor("Qu’ai-je lu ?");
     expect(buildLocalAssistantAnswer(intent, ranking, 1).items).toHaveLength(1);
+  });
+});
+
+describe("buildLocalExternalAnswer", () => {
+  const external: AssistantExternalBook = {
+    id: "external-1",
+    title: "Les Fourmis",
+    author: "Bernard Werber",
+    isbn: "9782253067377",
+    description: "Un roman où les fourmis ont une civilisation.",
+    tags: ["roman", "science-fiction"],
+    cover: null,
+    source: "Open Library",
+  };
+
+  it("présente une notice externe sans la confondre avec un livre possédé", () => {
+    const answer = buildLocalExternalAnswer([external], "found", false);
+    expect(answer).toContain("Je ne trouve pas ce livre dans vos bibliothèques");
+    expect(answer).toContain("« Les Fourmis »");
+    expect(answer).toContain("de Bernard Werber");
+    expect(answer).toContain("source : Open Library");
+    expect(answer).toContain("civilisation");
+    expect(answer).not.toContain("bibliothèque «");
+  });
+
+  it("sépare les résultats externes d’une réponse locale déjà trouvée", () => {
+    const answer = buildLocalExternalAnswer([external], "found", true);
+    expect(answer).toContain("Hors bibliothèque, les catalogues externes citent");
+    expect(answer).not.toContain("Je ne trouve pas ce livre");
+  });
+
+  it("signale une recherche externe vide", () => {
+    expect(buildLocalExternalAnswer([], "empty", false)).toContain(
+      "dans vos bibliothèques ni dans les catalogues externes",
+    );
+    expect(buildLocalExternalAnswer([], "empty", true)).toContain(
+      "Je n’ai pas trouvé d’autre livre dans les catalogues externes",
+    );
+  });
+
+  it("signale une panne des catalogues et ignore une recherche non demandée", () => {
+    expect(buildLocalExternalAnswer([], "unavailable", false)).toContain(
+      "momentanément indisponible",
+    );
+    expect(buildLocalExternalAnswer([external], "not-requested", false)).toBe("");
+  });
+
+  it("limite les notices détaillées dans la réponse", () => {
+    const second = { ...external, id: "external-2", title: "Le Jour des fourmis" };
+    const answer = buildLocalExternalAnswer([external, second], "found", false, 1);
+    expect(answer).toContain("Les Fourmis");
+    expect(answer).not.toContain("Le Jour des fourmis");
+    expect(answer).toContain("Voici les plus pertinents.");
+  });
+
+  it("ne détaille que la notice la plus pertinente par défaut", () => {
+    const second = { ...external, id: "external-2", title: "Le Jour des fourmis" };
+    const answer = buildLocalExternalAnswer([external, second], "found", false);
+    expect(answer).toContain("Les Fourmis");
+    expect(answer).not.toContain("Le Jour des fourmis");
+    expect(answer).toContain("Voici les plus pertinents.");
   });
 });

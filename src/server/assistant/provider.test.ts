@@ -13,6 +13,7 @@ const BOOK: AssistantBook = {
   libraryName: "Mon carnet",
   title: "Dune",
   author: "Frank Herbert",
+  isbn: "9782070368228",
   description: "Sur Arrakis. ".repeat(80),
   tags: ["roman", "science-fiction"],
   status: "to-read",
@@ -30,9 +31,11 @@ const BOOK: AssistantBook = {
 const INPUT: AssistantGenerationInput = {
   question: "Où est rangé Dune ?",
   books: [BOOK],
+  externalBooks: [],
   near: true,
   totalMatched: 3,
   scope: { libraryCount: 2, bookCount: 5 },
+  externalStatus: "not-requested",
 };
 
 function responseJson(value: unknown, status = 200): Response {
@@ -93,6 +96,7 @@ describe("fournisseur IA compatible OpenAI", () => {
     expect(result).toEqual({
       answer: "Dune se trouve dans votre chambre.",
       books: [{ id: "b1", reason: "Le titre demandé." }],
+      externalBooks: [],
     });
     expect(calls[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
     expect(calls[0]?.headers.get("authorization")).toBe("Bearer cle-secrete");
@@ -143,8 +147,59 @@ describe("fournisseur IA compatible OpenAI", () => {
     await expect(generator.generate(INPUT)).resolves.toEqual({
       answer: "Voici un livre.",
       books: [],
+      externalBooks: [],
     });
     expect(calls[0]?.url).toBe("https://fournisseur.exemple/v1/chat/completions");
+  });
+
+  it("transmet les livres hors bibliothèque et accepte leurs identifiants", async () => {
+    const external = {
+      id: "external-1",
+      title: "Les Fourmis",
+      author: "Bernard Werber",
+      isbn: "9782253067377",
+      description: "Un roman où les fourmis ont une civilisation.",
+      tags: ["roman"],
+      cover: null,
+      source: "Open Library",
+    };
+    const input: AssistantGenerationInput = {
+      ...INPUT,
+      books: [],
+      externalBooks: [external],
+      externalStatus: "found",
+    };
+    const { calls, fetchMock } = mockFetch(() =>
+      responseJson({
+        choices: [
+          {
+            message: {
+              content: generatedContent({
+                answer: "Les Fourmis n'est pas dans vos bibliothèques.",
+                books: [],
+                externalBooks: [{ id: "external-1", reason: "Le titre correspond." }],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    const generator = createOpenAiCompatibleAssistantGenerator({
+      apiKey: "cle",
+      model: "modele",
+      fetch: fetchMock,
+    });
+    await expect(generator.generate(input)).resolves.toEqual({
+      answer: "Les Fourmis n'est pas dans vos bibliothèques.",
+      books: [],
+      externalBooks: [{ id: "external-1", reason: "Le titre correspond." }],
+    });
+    const body = calls[0]?.body as { messages: Array<{ content: string }> };
+    expect(body.messages[0]?.content).toContain("livresHorsBibliotheque");
+    expect(body.messages[0]?.content).toContain("Pour un livre externe, cite sa source");
+    expect(body.messages[1]?.content).toContain('"livresHorsBibliotheque"');
+    expect(body.messages[1]?.content).toContain('"source":"Open Library"');
+    expect(body.messages[1]?.content).toContain('"statut":"trouvée"');
   });
 
   it("lit un objet JSON entouré de texte", async () => {
@@ -170,6 +225,7 @@ describe("fournisseur IA compatible OpenAI", () => {
     await expect(generator.generate(INPUT)).resolves.toEqual({
       answer: "Réponse.",
       books: [],
+      externalBooks: [],
     });
   });
 

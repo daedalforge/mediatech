@@ -369,6 +369,7 @@ export function createGoogleBooksMetadataProvider(
               description: data.description,
               tags: [],
               cover: null,
+              source: "Google Books",
             },
           ];
     cache.set(isbn, { expiresAt: now() + cacheTtlMs, results });

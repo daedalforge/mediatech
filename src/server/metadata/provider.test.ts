@@ -65,6 +65,7 @@ describe("createOpenLibraryMetadataProvider", () => {
       description: "Un désert.",
       tags: ["science fiction", "fiction", "desert"],
       cover: "https://covers.openlibrary.org/b/id/123-L.jpg",
+      source: "Open Library",
     });
     expect(results[1]).toEqual({
       title: "Sans clé",
@@ -73,6 +74,7 @@ describe("createOpenLibraryMetadataProvider", () => {
       description: "Un essai.",
       tags: ["saga", "essai"],
       cover: null,
+      source: "Open Library",
     });
     expect(calls).toHaveLength(2);
   });
@@ -447,6 +449,7 @@ describe("createOpenLibraryMetadataProvider", () => {
         description: null,
         tags: ["philosophie"],
         cover: null,
+        source: "Open Library",
       },
     ]);
   });

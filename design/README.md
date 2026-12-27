@@ -68,7 +68,7 @@ Le fichier est autonome : polices, couvertures, styles, script et capture de l'a
 
 ## Le bibliothécaire à la voix
 
-[assistant.html](assistant.html) explore un assistant nourri par les livres de la bibliothèque : on décrit une envie à la voix ou au clavier, il retrouve les livres concernés, explique pourquoi il les propose et cite leur fiche, leur statut et leur emplacement. L’idée est traitée dans l’issue #114 et l’implémentation dans l’issue #120 ; aucune API, aucun schéma et aucune dépendance ne sont modifiés par cette maquette.
+[assistant.html](assistant.html) explore un assistant nourri par les livres de la bibliothèque : on décrit une envie à la voix ou au clavier, il retrouve les livres concernés, explique pourquoi il les propose et cite leur fiche, leur statut et leur emplacement. L’idée est traitée dans l’issue #114, l’implémentation dans l’issue #120 et la recherche hors bibliothèque dans l’issue #122 ; aucune API, aucun schéma et aucune dépendance ne sont modifiés par cette maquette.
 
 Elle compare trois directions :
 
@@ -78,7 +78,7 @@ Elle compare trois directions :
 | **B — Dans la recherche** | Champ de recherche naturelle avec micro, résultats dans la liste existante. | Changement minimal et familier, sans historique de conversation. |
 | **C — Pistes de lecture** | Page de chemins proposés à partir du fonds : court ce soir, pile À lire, autour d’un auteur. | Fait découvrir et redécouvrir ce que l’on possède sans attendre une question. |
 
-La direction **A — Le bibliothécaire** est retenue et implémentée dans l’application React (`src/web/`) : panneau latéral sur desktop, plein écran sur mobile, dictée et lecture par les API vocales du navigateur, réponses sourcées et ouverture des fiches. L’implémentation étend la portée à **toutes les bibliothèques accessibles** au compte connecté, avec son propre suivi de lecture ; la maquette autonome reste la référence visuelle.
+La direction **A — Le bibliothécaire** est retenue et implémentée dans l’application React (`src/web/`) : panneau latéral sur desktop, plein écran sur mobile, dictée et lecture par les API vocales du navigateur, réponses sourcées et ouverture des fiches. L’implémentation étend la portée à **toutes les bibliothèques accessibles** au compte connecté, avec son propre suivi de lecture, et aux **catalogues externes** (BnF, Open Library, Google Books) pour les livres absents ; la maquette autonome reste la référence visuelle.
 
 Le prototype :
 
@@ -88,7 +88,7 @@ Le prototype :
 - ouvre la fiche de démonstration d’un livre depuis une carte ou depuis la bibliothèque ;
 - inclut un bouton « Effacer » pour réinitialiser la conversation et un rappel permanent du périmètre (« Cherche dans Mon carnet · 14 livres »).
 
-Ce que la maquette ne promet pas : elle n’héberge pas de modèle de langage (la Machine Fly de 512 Mo ne le permettrait pas), n’envoie rien à un fournisseur externe et ne propose aucun livre hors de la bibliothèque. L’implémentation ajoute un fournisseur IA **optionnel** (`ASSISTANT_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_API_BASE_URL`), jamais activé sans configuration, ainsi qu’un repli local ; les avis et notes personnelles ne sont jamais envoyés.
+Ce que la maquette ne promet pas : elle n’héberge pas de modèle de langage (la Machine Fly de 512 Mo ne le permettrait pas), n’envoie rien à un fournisseur externe et ne propose aucun livre hors de la bibliothèque. L’implémentation ajoute un fournisseur IA **optionnel** (`ASSISTANT_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_API_BASE_URL`), jamais activé sans configuration, ainsi qu’un repli local, et une recherche hors bibliothèque dans les catalogues publics pour les livres absents ; les avis et notes personnelles ne sont jamais envoyés.
 
 Le fichier est autonome : polices, styles et script sont intégrés, sans ressource externe chargée ; la dictée est simulée et les données restent en mémoire. Vérifications effectuées : 320–1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur les trois directions, parcours rejoués (requêtes d’exemple, dictée simulée, effacement, fiche, recherche naturelle, pistes) et absence d’erreur JavaScript.
 

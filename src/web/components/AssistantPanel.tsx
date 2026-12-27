@@ -9,7 +9,11 @@ import {
 } from "react";
 import { ASSISTANT_QUESTION_MAX_LENGTH } from "../../domain/assistant.js";
 import { READING_STATUS_LABELS } from "../../domain/types.js";
-import type { AssistantBookResult, AssistantResponse } from "../../shared/api.js";
+import type {
+  AssistantBookResult,
+  AssistantExternalBookResult,
+  AssistantResponse,
+} from "../../shared/api.js";
 import type { LibraryApi } from "../api.js";
 import { coverPalette, monogram, plural, statusKey, toErrorMessage } from "../format.js";
 import { Icon } from "../icons.js";
@@ -29,6 +33,7 @@ interface AssistantPanelProps {
   readonly api: LibraryApi;
   readonly onClose: () => void;
   readonly onOpenBook: (libraryId: string, bookId: string) => void;
+  readonly onAddExternalBook: (book: AssistantExternalBookResult) => void;
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
@@ -115,18 +120,67 @@ function AssistantBookCard({
   );
 }
 
+function AssistantExternalCard({
+  book,
+  onAdd,
+}: {
+  readonly book: AssistantExternalBookResult;
+  readonly onAdd: (book: AssistantExternalBookResult) => void;
+}) {
+  const palette = coverPalette({ title: book.title, author: book.author, cover: null });
+  return (
+    <li>
+      <article className="assistant-book assistant-book--external">
+        <span
+          className="assistant-book__cover"
+          style={{ background: palette.bg, color: palette.fg }}
+          aria-hidden="true"
+        >
+          {monogram(book.title)}
+        </span>
+        <span className="assistant-book__main">
+          <span className="assistant-book__title">{book.title}</span>
+          {book.author ? <span className="assistant-book__author">{book.author}</span> : null}
+          <span className="assistant-book__library">
+            <Icon name="i-book" />
+            <span>Hors bibliothèque</span>
+          </span>
+          <span className="assistant-book__source">Source : {book.source}</span>
+          {book.reason && book.reason !== "Hors bibliothèque" ? (
+            <span className="assistant-book__reason">{book.reason}</span>
+          ) : null}
+          {book.description ? (
+            <span className="assistant-book__description">{book.description}</span>
+          ) : null}
+          <button
+            className="btn btn--secondary btn--small assistant-book__add"
+            type="button"
+            aria-label={`Ajouter à ma bibliothèque : ${book.title}`}
+            onClick={() => onAdd(book)}
+          >
+            <Icon name="i-plus" />
+            <span>Ajouter à ma bibliothèque</span>
+          </button>
+        </span>
+      </article>
+    </li>
+  );
+}
+
 function AssistantAnswer({
   message,
   speaking,
   synthesisAvailable,
   onSpeak,
   onOpenBook,
+  onAddExternalBook,
 }: {
   readonly message: ChatMessage & { readonly role: "assistant" };
   readonly speaking: boolean;
   readonly synthesisAvailable: boolean;
   readonly onSpeak: () => void;
   readonly onOpenBook: (libraryId: string, bookId: string) => void;
+  readonly onAddExternalBook: (book: AssistantExternalBookResult) => void;
 }) {
   const { response } = message;
   const scope = `${plural(response.scope.libraryCount, "bibliothèque", "bibliothèques")} · ${plural(response.scope.bookCount, "livre", "livres")}`;
@@ -149,6 +203,17 @@ function AssistantAnswer({
                 key={`${book.libraryId}:${book.id}`}
                 book={book}
                 onOpen={onOpenBook}
+              />
+            ))}
+          </ul>
+        ) : null}
+        {response.externalBooks.length > 0 ? (
+          <ul className="assistant-books assistant-books--external" aria-label="Livres hors bibliothèque">
+            {response.externalBooks.map((book) => (
+              <AssistantExternalCard
+                key={book.id}
+                book={book}
+                onAdd={onAddExternalBook}
               />
             ))}
           </ul>
@@ -187,6 +252,7 @@ export function AssistantPanel({
   api,
   onClose,
   onOpenBook,
+  onAddExternalBook,
   returnFocusRef,
 }: AssistantPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -358,7 +424,7 @@ export function AssistantPanel({
     }
     cancelSpeech();
     utteranceRef.current = null;
-    const titles = message.response.books
+    const titles = [...message.response.books, ...message.response.externalBooks]
       .map((book) => `${book.title}, de ${book.author}`)
       .join(" ; ");
     const utterance = createFrenchSpeech(
@@ -413,7 +479,7 @@ export function AssistantPanel({
             </h2>
             <p className="assistant-panel__scope">
               <Icon name="i-book" />
-              <span>Toutes les bibliothèques accessibles</span>
+              <span>Bibliothèques accessibles et catalogues externes</span>
             </p>
           </div>
         </div>
@@ -456,9 +522,10 @@ export function AssistantPanel({
           <div className="assistant-message__body">
             <div className="assistant-bubble">
               <p className="assistant-bubble__text">
-                Bonjour. Je cherche dans toutes les bibliothèques auxquelles vous avez accès.
-                Demandez-moi un titre, un auteur, une envie ou un statut. Vos avis et notes
-                personnelles ne sont jamais envoyés à un fournisseur IA.
+                Bonjour. Je cherche dans toutes les bibliothèques auxquelles vous avez accès et,
+                pour les livres absents, dans les catalogues externes. Demandez-moi un titre, un
+                auteur, une envie ou un statut. Vos avis et notes personnelles ne sont jamais
+                envoyés à un fournisseur IA.
               </p>
             </div>
           </div>
@@ -484,6 +551,7 @@ export function AssistantPanel({
               synthesisAvailable={synthesisAvailable}
               onSpeak={() => handleSpeak(message)}
               onOpenBook={onOpenBook}
+              onAddExternalBook={onAddExternalBook}
             />
           ),
         )}
@@ -494,7 +562,7 @@ export function AssistantPanel({
               <i />
               <i />
             </span>
-            <span>Je cherche dans vos livres…</span>
+            <span>Je cherche dans vos bibliothèques et les catalogues…</span>
           </div>
         ) : null}
       </div>

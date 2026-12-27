@@ -201,6 +201,7 @@ describe("createBnFMetadataProvider", () => {
     ]);
     expect(result?.title).toBe("Naruto. 1");
     expect(result?.description).toBe("Résumé de l'édition récente.");
+    expect(result?.source).toBe("BnF");
   });
 
   it("ignore les éditions qui n'ont pas le même titre, sous-titre ou auteur", async () => {

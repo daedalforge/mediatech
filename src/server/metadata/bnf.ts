@@ -384,7 +384,9 @@ export function createBnFMetadataProvider(options: BnFMetadataProviderOptions = 
     for (const variant of isbnVariants(isbn)) {
       const records = await fetchRecords(`bib.isbn all "${variant}"`, SEARCH_LIMIT, isbn);
       if (records.length > 0) {
-        const results = await Promise.all(records.map((record) => withDescription(record)));
+        const results = (await Promise.all(records.map((record) => withDescription(record)))).map(
+          (metadata) => ({ ...metadata, source: "BnF" }),
+        );
         cache.set(isbn, { expiresAt: now() + cacheTtlMs, results });
         return results;
       }

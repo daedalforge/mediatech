@@ -1080,6 +1080,12 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .assistant-book__location--empty{font-style:italic;color:var(--ink-3)}
 .assistant-book__arrow{align-self:center;width:15px;height:15px;color:var(--ink-3)}
 .assistant-book .loan-badge{font-size:10.5px}
+.assistant-books--external{margin-top:12px}
+.assistant-book--external{grid-template-columns:40px minmax(0,1fr);align-items:start}
+.assistant-book--external:hover{border-color:var(--line-2)}
+.assistant-book__source{display:block;margin-top:4px;font-size:11px;line-height:1.35;color:var(--ink-2);overflow-wrap:anywhere}
+.assistant-book__description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-top:6px;font-size:11.5px;line-height:1.45;color:var(--ink-2);overflow-wrap:anywhere}
+.assistant-book__add{margin-top:8px}
 .assistant-status{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10px;line-height:1.45;white-space:nowrap}
 .assistant-status--toread{background:var(--st-toread-bg);color:var(--st-toread-fg)}
 .assistant-status--reading{background:var(--st-reading-bg);color:var(--st-reading-fg)}
