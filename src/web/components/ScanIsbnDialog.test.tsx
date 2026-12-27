@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
 import { ScanIsbnDialog } from "./ScanIsbnDialog.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const IPHONE_USER_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
 interface FakeScanner {
   readonly startScan: ReturnType<typeof vi.fn<(options: IsbnScanOptions) => Promise<IsbnScanSession>>>;
@@ -143,5 +149,92 @@ describe("ScanIsbnDialog", () => {
     await user.click(screen.getByRole("button", { name: "Annuler" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ScanIsbnDialog sur iOS", () => {
+  function useIphone(): void {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(IPHONE_USER_AGENT);
+  }
+
+  function fileInput(container: HTMLElement): HTMLInputElement {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error("Champ photo attendu.");
+    return input;
+  }
+
+  it("demande une photo native au lieu d’ouvrir un flux caméra", async () => {
+    useIphone();
+    const scanner = fakeScanner();
+    const readImage = vi.fn(async () => "9782070368228");
+    const onDetected = vi.fn();
+    const { container } = render(
+      <ScanIsbnDialog
+        open
+        onClose={vi.fn()}
+        onDetected={onDetected}
+        startScan={scanner.startScan}
+        readImage={readImage}
+      />,
+    );
+
+    expect(
+      await screen.findByLabelText("Prendre une photo du code-barres"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Aucune image n’est envoyée au serveur/)).toBeInTheDocument();
+    expect(scanner.startScan).not.toHaveBeenCalled();
+    const input = fileInput(container);
+    expect(input).toHaveAttribute("accept", "image/*");
+    expect(input).toHaveAttribute("capture", "environment");
+
+    const file = new File([new Uint8Array([0xff, 0xd8])], "livre.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(onDetected).toHaveBeenCalledWith("9782070368228"));
+    expect(readImage).toHaveBeenCalledWith(file);
+    expect(await screen.findByText("ISBN reconnu.")).toBeInTheDocument();
+  });
+
+  it("signale une photo illisible, propose la saisie manuelle et permet de réessayer", async () => {
+    useIphone();
+    const readImage = vi
+      .fn<(image: Blob) => Promise<string | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("9782070360420");
+    const onDetected = vi.fn();
+    const { container } = render(
+      <ScanIsbnDialog
+        open
+        onClose={vi.fn()}
+        onDetected={onDetected}
+        readImage={readImage}
+      />,
+    );
+    await screen.findByLabelText("Prendre une photo du code-barres");
+    const input = fileInput(container);
+    const file = new File(["photo"], "illisible.jpg", { type: "image/jpeg" });
+
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Aucun code-barres lisible");
+    expect(screen.getByLabelText("Ou saisissez l’ISBN")).toHaveFocus();
+    expect(onDetected).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(onDetected).toHaveBeenCalledWith("9782070360420"));
+  });
+
+  it("affiche une erreur si la lecture de la photo échoue", async () => {
+    useIphone();
+    const readImage = vi.fn(async () => {
+      throw new Error("photo invalide");
+    });
+    const { container } = render(
+      <ScanIsbnDialog open onClose={vi.fn()} onDetected={vi.fn()} readImage={readImage} />,
+    );
+    await screen.findByLabelText("Prendre une photo du code-barres");
+    fireEvent.change(fileInput(container), {
+      target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Aucun code-barres lisible");
   });
 });

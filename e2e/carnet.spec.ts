@@ -6,7 +6,7 @@ import {
   createAccount,
   registerViaUi,
 } from "./helpers.js";
-import { fakeIsbnCameraScript } from "./fake-camera.js";
+import { ean13Modules, fakeIsbnCameraScript } from "./fake-camera.js";
 
 let defaultLibraryId = "";
 
@@ -567,6 +567,87 @@ test.describe("carnet authentifié", () => {
     await expect(scanner).toBeVisible();
     await expect(scanner).toBeHidden({ timeout: 15_000 });
 
+    await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
+    await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
+  });
+
+  test("sur iPhone, le scan utilise l’appareil photo natif sans getUserMedia", async ({ page }) => {
+    const metadata = {
+      title: "La Peste",
+      author: "Albert Camus",
+      isbn: "9782070368228",
+      description: "Une épidémie à Oran.",
+      tags: ["roman"],
+      cover: null,
+    };
+    await page.route("**/api/metadata/search**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([metadata]),
+      });
+    });
+    const client = await page.context().newCDPSession(page);
+    await client.send("Network.setUserAgentOverride", {
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+    await page.addInitScript(`(() => {
+      window.__getUserMediaCalls = 0;
+      const reject = () => {
+        window.__getUserMediaCalls += 1;
+        return Promise.reject(new DOMException("Caméra indisponible", "NotAllowedError"));
+      };
+      if (navigator.mediaDevices) {
+        Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+          configurable: true,
+          value: reject,
+        });
+      } else {
+        Object.defineProperty(navigator, "mediaDevices", {
+          configurable: true,
+          value: { getUserMedia: reject },
+        });
+      }
+    })();`);
+
+    await page.goto("/");
+    const dialog = await openAddDialog(page);
+    await dialog.getByRole("button", { name: "Scanner l’ISBN avec la caméra" }).click();
+    const scanner = page.getByRole("dialog", { name: "Scanner l’ISBN" });
+    await expect(scanner.getByLabel("Prendre une photo du code-barres")).toBeVisible();
+    expect(await page.evaluate("window.__getUserMediaCalls")).toBe(0);
+
+    const modules = ean13Modules("9782070368228");
+    const dataUrl = await page.evaluate<string>(`(() => {
+      const code = ${JSON.stringify(modules)};
+      const scale = 4;
+      const margin = 8 * scale;
+      const width = code.length * scale + margin * 2;
+      const height = 260;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) return "";
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, width, height);
+      context.fillStyle = "#000";
+      for (let index = 0; index < code.length; index += 1) {
+        if (code.charAt(index) === "1") {
+          context.fillRect(margin + index * scale, 30, scale, height - 60);
+        }
+      }
+      return canvas.toDataURL("image/png");
+    })()`);
+    const buffer = Buffer.from(dataUrl.split(",")[1] ?? "", "base64");
+    await scanner.locator('input[type="file"]').setInputFiles({
+      name: "code-barres.png",
+      mimeType: "image/png",
+      buffer,
+    });
+
+    await expect(scanner).toBeHidden({ timeout: 15_000 });
     await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
     await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
   });
