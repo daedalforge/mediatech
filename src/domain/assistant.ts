@@ -1,4 +1,5 @@
 import { normalizeBookTitle } from "./library.js";
+import { normalizeIsbn } from "./isbn.js";
 import { LOAN_DIRECTION_LABELS } from "./types.js";
 import type { LoanDirection, LoanState, Rating, ReadingStatus } from "./types.js";
 
@@ -19,6 +20,7 @@ export interface AssistantBook {
   readonly libraryName: string;
   readonly title: string;
   readonly author: string;
+  readonly isbn: string | null;
   readonly description: string | null;
   readonly tags: readonly string[];
   readonly status: ReadingStatus;
@@ -26,6 +28,24 @@ export interface AssistantBook {
   readonly locationLabel: string | null;
   readonly loan: AssistantLoan | null;
 }
+
+/** Notice d'un livre absent des bibliothèques, issue d'un catalogue externe. */
+export interface AssistantExternalBook {
+  readonly id: string;
+  readonly title: string;
+  readonly author: string;
+  readonly isbn: string | null;
+  readonly description: string | null;
+  readonly tags: readonly string[];
+  readonly cover: string | null;
+  readonly source: string;
+}
+
+export type AssistantExternalStatus =
+  | "not-requested"
+  | "found"
+  | "empty"
+  | "unavailable";
 
 export interface AssistantGenre {
   readonly label: string;
@@ -49,6 +69,8 @@ export interface AssistantIntent {
   readonly loanDirection: LoanDirection | null;
   readonly wantsRecommendation: boolean;
   readonly lengthPreference: AssistantLengthPreference | null;
+  readonly wantsExternal: boolean;
+  readonly externalQuery: string;
 }
 
 export interface AssistantSuggestion {
@@ -143,6 +165,35 @@ const RECOMMENDATION_PATTERN =
   /\b(conseil|conseils|conseille|conseilles|conseiller|recommande|recommandes|recommander|recommandation|recommandations|piste|pistes|idee|idees|propose|proposes|proposer|suggestion|suggestions|que lire|quoi lire|quel livre lire|quels livres lire|que je peux lire|que je pourrais lire|quelle lecture|je veux lire|ensuite)\b/;
 const SIMILARITY_PATTERN =
   /\b(apres|comme|similaire|similaires|ressemble|ressemblant|style|dans l esprit|proche|proches)\b/;
+const EXTERNAL_REQUEST_PATTERN =
+  /\b(hors (?:de )?(?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|en dehors de (?:ma |mes |mon |nos |notre |votre |vos )?bibliotheques?|(?:pas|absent) (?:dans|de) (?:ma |mes |mon |nos |notre |votre |vos |la |les )?bibliotheques?|pas dans (?:mon |mes |le |la )?carnet|je n ai pas(?! (?:encore )?l(?:u|us|ue|lues)\b)|je ne possede pas|recherche (?:hors bibliotheque|externe)|catalogues? externes?)\b/;
+const EXTERNAL_QUERY_KEEP = new Set(
+  `
+  et roman romans polar policier policiere thriller noir science fiction sf anticipation
+  dystopie dystopique fantasy bd manga bande dessinee essai essais philosophie philo
+  classique classiques conte contes aventure aventures histoire historique
+  `
+    .split(/\s+/)
+    .filter(Boolean),
+);
+const EXTERNAL_QUERY_EXTRA_STOPWORDS = new Set(
+  `
+  connais connait connaitre connaissons connaissez sais savez savoir
+  auteur auteurs auteure auteures ecrit ecrite ecrits ecrites ecrire
+  titre titres isbn editeur edition editions paru parue parution sorti sortie
+  publie publiee publies publiees date dates annee annees nombre page pages
+  quand comment pourquoi combien recherche recherches rechercher recherche
+  possede possedes posseder possedons possedez souhaite souhaites souhaiter
+  externe externes catalogue catalogues carnet parle parles parler lu lus
+  `
+    .split(/\s+/)
+    .filter(Boolean),
+);
+const EXTERNAL_QUERY_STOPWORDS = new Set(
+  [...STOPWORDS, ...EXTERNAL_QUERY_EXTRA_STOPWORDS].filter(
+    (word) => !EXTERNAL_QUERY_KEEP.has(word),
+  ),
+);
 const LEADING_ARTICLE = /^(le|la|les|un|une|des|du|de|l|d)\s+/;
 
 function includesPhrase(text: string, phrase: string): boolean {
@@ -151,6 +202,29 @@ function includesPhrase(text: string, phrase: string): boolean {
 
 function normalizedWords(value: string): string[] {
   return normalizeBookTitle(value).split(" ").filter(Boolean);
+}
+
+function isbnFromQuestion(question: string): string | null {
+  const matches = question.matchAll(
+    /(?:^|[^\d])((?:\d[-\s]?){12}\d|(?:\d[-\s]?){9}[\dXx])(?=$|[^\d])/g,
+  );
+  for (const match of matches) {
+    const candidate = match[1];
+    if (!candidate) continue;
+    const isbn = normalizeIsbn(candidate);
+    if (isbn !== null) return isbn;
+  }
+  return null;
+}
+
+function externalQueryFrom(question: string, tokens: readonly string[]): string {
+  const isbn = isbnFromQuestion(question);
+  if (isbn !== null) return isbn;
+  return tokens
+    .filter((token) => token.length >= 2 && !EXTERNAL_QUERY_STOPWORDS.has(token))
+    .join(" ")
+    .slice(0, 200)
+    .trim();
 }
 
 function longAuthorTerms(author: string): string[] {
@@ -234,6 +308,7 @@ export function parseAssistantIntent(
   const borrowed = BORROWED_PATTERN.test(normalizedQuestion);
   const loanDirection: LoanDirection | null =
     lent && !borrowed ? "lent" : borrowed && !lent ? "borrowed" : null;
+  const externalQuery = externalQueryFrom(question, tokens);
 
   const excluded = new Set<string>([
     ...authors.terms,
@@ -259,6 +334,8 @@ export function parseAssistantIntent(
     wantsRecommendation:
       RECOMMENDATION_PATTERN.test(normalizedQuestion) || similarity,
     lengthPreference,
+    wantsExternal: EXTERNAL_REQUEST_PATTERN.test(normalizedQuestion),
+    externalQuery,
   };
 }
 
@@ -703,4 +780,50 @@ export function buildLocalAssistantAnswer(
     `J’ai trouvé ${plural(ranking.total, "livre", "livres")} dans vos bibliothèques.${listed || limitNote}`,
   );
   return { answer, items };
+}
+
+function shortDescription(description: string | null, maxLength = 180): string | null {
+  if (description === null) return null;
+  const normalized = description.replace(/\s+/g, " ").trim();
+  if (normalized === "") return null;
+  return normalized.length > maxLength
+    ? `${normalized.slice(0, maxLength - 1)}…`
+    : normalized;
+}
+
+function externalBookLine(book: AssistantExternalBook): string {
+  const author = book.author.trim() === "" ? "" : `, ${authorDe(book.author.trim())}`;
+  const source = book.source.trim() === "" ? "" : ` (source : ${book.source})`;
+  const description = shortDescription(book.description);
+  return `« ${book.title} »${author}${source}${description ? ` — ${description}` : ""}`;
+}
+
+/**
+ * Complète une réponse locale avec les notices de catalogues externes.
+ * Les livres externes ne sont jamais présentés comme appartenant aux bibliothèques.
+ */
+export function buildLocalExternalAnswer(
+  books: readonly AssistantExternalBook[],
+  status: AssistantExternalStatus,
+  localFound: boolean,
+  limit = 1,
+): string {
+  if (status === "not-requested") return "";
+  if (status === "unavailable") {
+    return localFound
+      ? "La recherche dans les catalogues externes est momentanément indisponible."
+      : "Je ne trouve pas ce livre dans vos bibliothèques ; la recherche dans les catalogues externes est momentanément indisponible.";
+  }
+  if (status === "empty" || books.length === 0) {
+    return localFound
+      ? "Je n’ai pas trouvé d’autre livre dans les catalogues externes."
+      : "Je ne trouve pas ce livre dans vos bibliothèques ni dans les catalogues externes.";
+  }
+  const items = books.slice(0, limit);
+  const intro = localFound
+    ? "Hors bibliothèque, les catalogues externes citent"
+    : "Je ne trouve pas ce livre dans vos bibliothèques. Les catalogues externes citent";
+  const listing = items.map(externalBookLine).join(" ; ");
+  const more = books.length > items.length ? " Voici les plus pertinents." : "";
+  return `${intro} ${listing}.${more}`;
 }

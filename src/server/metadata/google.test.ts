@@ -96,6 +96,7 @@ describe("createGoogleBooksMetadataProvider", () => {
       description: "Un résumé & utile.",
       tags: [],
       cover: null,
+      source: "Google Books",
     });
     expect(calls).toHaveLength(1);
     const apiUrl = new URL(calls[0] ?? "");

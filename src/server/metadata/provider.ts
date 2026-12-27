@@ -291,6 +291,7 @@ export function createOpenLibraryMetadataProvider(
           description: descriptions[index] ?? null,
           tags: metadataTags({ series, collection: [], subjects: rawSubjects }),
           cover: doc.cover_i ? `${coversBaseUrl}/b/id/${doc.cover_i}-L.jpg` : null,
+          source: "Open Library",
         },
       ];
     });

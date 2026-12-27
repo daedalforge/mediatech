@@ -121,6 +121,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     loans: options.loans,
     today: options.today,
     generator: options.assistantGenerator ?? null,
+    metadata: options.metadata,
   });
   registerAssistantRoutes(app, { assistant });
 

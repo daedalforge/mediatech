@@ -21,6 +21,7 @@ import type {
   User,
 } from "../domain/types.js";
 import type {
+  AssistantExternalBookResult,
   BookMetadata,
   CreateBookPayload,
   CreateLoanPayload,
@@ -102,7 +103,9 @@ interface WorkspaceProps {
 }
 
 type LoadState = "idle" | "loading" | "ready" | "error";
-type BookFormState = { readonly mode: "add" } | { readonly mode: "edit"; readonly bookId: string };
+type BookFormState =
+  | { readonly mode: "add"; readonly prefill?: BookMetadata }
+  | { readonly mode: "edit"; readonly bookId: string };
 type LibraryFormState =
   | { readonly mode: "create" }
   | { readonly mode: "edit"; readonly libraryId: string };
@@ -1004,6 +1007,21 @@ export function Workspace({
     if (libraryId !== activeLibraryId) setActiveLibraryId(libraryId);
   }
 
+  function handleAssistantAddExternalBook(book: AssistantExternalBookResult): void {
+    setFormState({
+      mode: "add",
+      prefill: {
+        title: book.title,
+        author: book.author,
+        isbn: book.isbn,
+        description: book.description,
+        tags: book.tags,
+        cover: book.cover,
+        source: book.source,
+      },
+    });
+  }
+
   async function handleDeleteBook(): Promise<void> {
     if (!deleteBookId) return;
     const libraryId = requireActiveLibrary();
@@ -1652,6 +1670,7 @@ export function Workspace({
         open={formState !== null}
         mode={formState?.mode ?? "add"}
         book={editingBook}
+        initialMetadata={formState?.mode === "add" ? (formState.prefill ?? null) : null}
         existingBooks={books}
         locations={locations}
         onClose={() => setFormState(null)}
@@ -1669,6 +1688,7 @@ export function Workspace({
         api={api}
         onClose={() => setAssistantOpen(false)}
         onOpenBook={handleAssistantOpenBook}
+        onAddExternalBook={handleAssistantAddExternalBook}
         returnFocusRef={assistantTriggerRef}
       />
 

@@ -711,6 +711,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       return {
         answer: `Réponse à « ${question} ».`,
         books: [],
+        externalBooks: [],
         generatedBy: "local" as const,
         scope: { libraryCount: libraries.length, bookCount: books.length },
       };
@@ -2486,6 +2487,7 @@ describe("App — bibliothécaire", () => {
           reason: "Le titre demandé.",
         },
       ],
+      externalBooks: [],
       generatedBy: "local",
       scope: { libraryCount: 2, bookCount: 2 },
     });
@@ -2503,5 +2505,58 @@ describe("App — bibliothécaire", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: "Le Hobbit" })).toBeInTheDocument();
     expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
+  });
+
+  it("préremplit le formulaire d’ajout pour un livre hors bibliothèque", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE]);
+    fake.api.askAssistant = async () => ({
+      answer: "Les Fourmis est une notice externe.",
+      books: [],
+      externalBooks: [
+        {
+          id: "external-1",
+          title: "Les Fourmis",
+          author: "Bernard Werber",
+          isbn: "9782253067377",
+          description: "Un roman où les fourmis ont une civilisation.",
+          tags: ["roman", "science-fiction"],
+          cover: null,
+          source: "Open Library",
+          reason: "Le titre correspond.",
+        },
+      ],
+      generatedBy: "local",
+      scope: { libraryCount: 1, bookCount: 1 },
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Bibliothécaire" }));
+    const assistant = await screen.findByRole("dialog", { name: "Le bibliothécaire" });
+    await user.type(within(assistant).getByLabelText("Votre question"), "Tu connais Les Fourmis ?");
+    await user.click(within(assistant).getByRole("button", { name: "Envoyer la question" }));
+    expect(await within(assistant).findByText("Le titre correspond.")).toBeInTheDocument();
+    await user.click(
+      await within(assistant).findByRole("button", { name: /Ajouter à ma bibliothèque/ }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    expect(within(dialog).getByLabelText("Titre")).toHaveValue("Les Fourmis");
+    expect(within(dialog).getByLabelText("Auteur")).toHaveValue("Bernard Werber");
+    expect(within(dialog).getByLabelText("ISBN")).toHaveValue("9782253067377");
+    expect(within(dialog).getByLabelText("Tags")).toHaveValue("roman, science-fiction");
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Ajouter un livre" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(fake.calls.creates[0]?.payload).toMatchObject({
+      title: "Les Fourmis",
+      author: "Bernard Werber",
+      isbn: "9782253067377",
+      description: "Un roman où les fourmis ont une civilisation.",
+      tags: ["roman", "science-fiction"],
+    });
   });
 });

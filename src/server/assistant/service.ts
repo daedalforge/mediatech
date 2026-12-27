@@ -1,18 +1,24 @@
 import {
   buildLocalAssistantAnswer,
+  buildLocalExternalAnswer,
   parseAssistantIntent,
   rankAssistantBooks,
   type AssistantBook,
+  type AssistantExternalBook,
+  type AssistantExternalStatus,
   type AssistantRanking,
   type AssistantSuggestion,
 } from "../../domain/assistant.js";
+import { canonicalIsbn, normalizeBookTitle } from "../../domain/library.js";
 import { withLoanState } from "../../domain/loans.js";
 import { locationPathLabels } from "../../domain/locations.js";
 import type { Book, Loan, LoanView } from "../../domain/types.js";
 import type {
   AssistantBookResult,
+  AssistantExternalBookResult,
   AssistantResponse,
   AssistantScope,
+  BookMetadata,
 } from "../../shared/api.js";
 import type { BooksStore } from "../books/repository.js";
 import type { LibrariesStore } from "../libraries/repository.js";
@@ -23,9 +29,12 @@ import type {
   AssistantGenerationInput,
   AssistantGenerator,
 } from "./provider.js";
+import type { MetadataProvider } from "../metadata/provider.js";
 
 const MODEL_CANDIDATE_LIMIT = 30;
 const MODEL_FULL_CONTEXT_LIMIT = 60;
+const EXTERNAL_RESULT_LIMIT = 3;
+const EXTERNAL_SOURCE_FALLBACK = "Catalogue externe";
 
 export interface AssistantServiceOptions {
   readonly books: BooksStore;
@@ -34,6 +43,7 @@ export interface AssistantServiceOptions {
   readonly loans: LoansStore;
   readonly today: () => string;
   readonly generator?: AssistantGenerator | null;
+  readonly metadata?: MetadataProvider | null;
 }
 
 interface AssistantContext {
@@ -43,12 +53,20 @@ interface AssistantContext {
 
 interface ModelCandidates {
   readonly books: readonly AssistantBook[];
+  readonly externalBooks: readonly AssistantExternalBook[];
   readonly near: boolean;
+  readonly externalStatus: AssistantExternalStatus;
+}
+
+interface ExternalLookup {
+  readonly status: AssistantExternalStatus;
+  readonly books: readonly AssistantExternalBook[];
 }
 
 interface GeneratedAssistantAnswer {
   readonly answer: string;
   readonly books: readonly AssistantBookResult[];
+  readonly externalBooks: readonly AssistantExternalBookResult[];
 }
 
 function toAssistantBook(
@@ -64,6 +82,7 @@ function toAssistantBook(
     libraryName,
     title: book.title,
     author: book.author,
+    isbn: book.isbn,
     description: book.description,
     tags: book.tags,
     status: book.status,
@@ -95,6 +114,60 @@ function toBookResult(suggestion: AssistantSuggestion): AssistantBookResult {
     loan: book.loan,
     reason: suggestion.reason,
   };
+}
+
+function toExternalBook(metadata: BookMetadata, index: number): AssistantExternalBook {
+  return {
+    id: `external-${index + 1}`,
+    title: metadata.title,
+    author: metadata.author,
+    isbn: metadata.isbn,
+    description: metadata.description,
+    tags: metadata.tags,
+    cover: metadata.cover,
+    source: metadata.source?.trim() || EXTERNAL_SOURCE_FALLBACK,
+  };
+}
+
+function toExternalBookResult(
+  book: AssistantExternalBook,
+  reason: string,
+): AssistantExternalBookResult {
+  return {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    isbn: book.isbn,
+    description: book.description,
+    tags: book.tags,
+    cover: book.cover,
+    source: book.source,
+    reason,
+  };
+}
+
+function authorTokens(author: string): string[] {
+  return normalizeBookTitle(author).split(" ").filter(Boolean);
+}
+
+function authorsLikelyMatch(localAuthor: string, externalAuthor: string): boolean {
+  const local = authorTokens(localAuthor);
+  const external = authorTokens(externalAuthor);
+  if (local.length === 0 || external.length === 0) return true;
+  const [shorter, longer] =
+    local.length <= external.length ? [local, external] : [external, local];
+  return shorter.every((token) => longer.includes(token));
+}
+
+function isHeldInLibrary(metadata: BookMetadata, localBooks: readonly AssistantBook[]): boolean {
+  const externalIsbn = canonicalIsbn(metadata.isbn);
+  const title = normalizeBookTitle(metadata.title);
+  return localBooks.some((book) => {
+    const localIsbn = canonicalIsbn(book.isbn);
+    if (externalIsbn !== null && localIsbn !== null && externalIsbn === localIsbn) return true;
+    if (title === "" || title !== normalizeBookTitle(book.title)) return false;
+    return authorsLikelyMatch(book.author, metadata.author);
+  });
 }
 
 function activeLoanFor(loans: readonly Loan[], bookId: string): Loan | null {
@@ -143,20 +216,59 @@ export class AssistantService {
     };
   }
 
+  private async lookupExternal(
+    query: string,
+    context: AssistantContext,
+  ): Promise<ExternalLookup> {
+    const metadata = this.options.metadata ?? null;
+    if (metadata === null) return { status: "unavailable", books: [] };
+    let results: BookMetadata[];
+    try {
+      results = await metadata.search(query);
+    } catch {
+      return { status: "unavailable", books: [] };
+    }
+    const books: AssistantExternalBook[] = [];
+    const seenIsbns = new Set<string>();
+    const seenTitleAuthors = new Set<string>();
+    for (const result of results) {
+      if (result.title.trim() === "" || isHeldInLibrary(result, context.books)) continue;
+      const isbn = canonicalIsbn(result.isbn);
+      const titleAuthor = `${normalizeBookTitle(result.title)}|${normalizeBookTitle(result.author)}`;
+      if (
+        (isbn !== null && seenIsbns.has(isbn)) ||
+        seenTitleAuthors.has(titleAuthor)
+      ) {
+        continue;
+      }
+      if (isbn !== null) seenIsbns.add(isbn);
+      seenTitleAuthors.add(titleAuthor);
+      books.push(toExternalBook(result, books.length));
+      if (books.length >= EXTERNAL_RESULT_LIMIT) break;
+    }
+    return { status: books.length > 0 ? "found" : "empty", books };
+  }
+
   private modelCandidates(
     context: AssistantContext,
     ranking: AssistantRanking,
+    external: ExternalLookup,
   ): ModelCandidates | null {
-    if (ranking.items.length > 0) {
-      return {
-        books: ranking.items.slice(0, MODEL_CANDIDATE_LIMIT).map((item) => item.book),
-        near: ranking.near,
-      };
-    }
-    if (context.books.length > 0 && context.books.length <= MODEL_FULL_CONTEXT_LIMIT) {
-      return { books: context.books, near: true };
-    }
-    return null;
+    const localBooks =
+      ranking.items.length > 0
+        ? ranking.items.slice(0, MODEL_CANDIDATE_LIMIT).map((item) => item.book)
+        : external.books.length > 0
+          ? []
+          : context.books.length > 0 && context.books.length <= MODEL_FULL_CONTEXT_LIMIT
+            ? [...context.books]
+            : [];
+    if (localBooks.length === 0 && external.books.length === 0) return null;
+    return {
+      books: localBooks,
+      externalBooks: external.books,
+      near: ranking.items.length > 0 ? ranking.near : localBooks.length > 0,
+      externalStatus: external.status,
+    };
   }
 
   private async generate(
@@ -169,9 +281,11 @@ export class AssistantService {
     const input: AssistantGenerationInput = {
       question,
       books: candidates.books,
+      externalBooks: candidates.externalBooks,
       near: candidates.near,
       totalMatched,
       scope: context.scope,
+      externalStatus: candidates.externalStatus,
     };
     let generation: AssistantGeneration;
     try {
@@ -189,14 +303,36 @@ export class AssistantService {
       seen.add(book.id);
       results.push(toBookResult({ book, reason: generatedBook.reason }));
     }
-    return { answer: generation.answer, books: results };
+    const externalById = new Map(
+      candidates.externalBooks.map((book) => [book.id, book]),
+    );
+    const seenExternal = new Set<string>();
+    const externalResults: AssistantExternalBookResult[] = [];
+    for (const generatedBook of generation.externalBooks ?? []) {
+      const book = externalById.get(generatedBook.id);
+      if (book === undefined) return null;
+      if (seenExternal.has(book.id)) continue;
+      seenExternal.add(book.id);
+      externalResults.push(toExternalBookResult(book, generatedBook.reason));
+    }
+    return {
+      answer: generation.answer,
+      books: results,
+      externalBooks: externalResults,
+    };
   }
 
   async ask(userId: string, question: string): Promise<AssistantResponse> {
     const context = this.readContext(userId);
     const intent = parseAssistantIntent(question, context.books);
     const ranking = rankAssistantBooks(context.books, intent);
-    const candidates = this.modelCandidates(context, ranking);
+    const shouldSearchExternal =
+      intent.externalQuery !== "" &&
+      (intent.wantsExternal || ranking.items.length === 0 || ranking.near);
+    const external: ExternalLookup = shouldSearchExternal
+      ? await this.lookupExternal(intent.externalQuery, context)
+      : { status: "not-requested", books: [] };
+    const candidates = this.modelCandidates(context, ranking, external);
     if (this.generator !== null && candidates !== null) {
       const generated = await this.generate(
         question,
@@ -205,18 +341,37 @@ export class AssistantService {
         ranking.total,
       );
       if (generated !== null) {
+        const answer =
+          external.status === "unavailable" && !/indisponible/i.test(generated.answer)
+            ? `${generated.answer} La recherche dans les catalogues externes est momentanément indisponible.`
+            : generated.answer;
         return {
-          answer: generated.answer,
+          answer,
           books: generated.books,
+          externalBooks: generated.externalBooks,
           generatedBy: "model",
           scope: context.scope,
         };
       }
     }
     const local = buildLocalAssistantAnswer(intent, ranking);
+    const supplement = buildLocalExternalAnswer(
+      external.books,
+      external.status,
+      local.items.length > 0,
+    );
+    const answer =
+      supplement === ""
+        ? local.answer
+        : local.items.length === 0
+          ? supplement
+          : `${local.answer} ${supplement}`;
     return {
-      answer: local.answer,
+      answer,
       books: local.items.map(toBookResult),
+      externalBooks: external.books.map((book) =>
+        toExternalBookResult(book, "Hors bibliothèque"),
+      ),
       generatedBy: "local",
       scope: context.scope,
     };

@@ -18,6 +18,8 @@ export interface BookMetadata {
   readonly description: string | null;
   readonly tags: readonly string[];
   readonly cover: string | null;
+  /** Catalogue d'où provient la notice, quand il est connu. */
+  readonly source?: string | null;
 }
 
 /** Corps accepté par `POST /api/libraries/:libraryId/books`. */
@@ -82,6 +84,19 @@ export interface AssistantBookResult {
   readonly reason: string;
 }
 
+/** Notice externe citée par l'assistant : elle n'appartient pas aux bibliothèques. */
+export interface AssistantExternalBookResult {
+  readonly id: string;
+  readonly title: string;
+  readonly author: string;
+  readonly isbn: string | null;
+  readonly description: string | null;
+  readonly tags: readonly string[];
+  readonly cover: string | null;
+  readonly source: string;
+  readonly reason: string;
+}
+
 export interface AssistantScope {
   readonly libraryCount: number;
   readonly bookCount: number;
@@ -91,6 +106,7 @@ export interface AssistantScope {
 export interface AssistantResponse {
   readonly answer: string;
   readonly books: readonly AssistantBookResult[];
+  readonly externalBooks: readonly AssistantExternalBookResult[];
   readonly generatedBy: AssistantGeneratedBy;
   readonly scope: AssistantScope;
 }

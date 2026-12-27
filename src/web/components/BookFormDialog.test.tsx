@@ -36,6 +36,7 @@ function renderForm(
     readonly mode?: "add" | "edit";
     readonly book?: Book | null;
     readonly existingBooks?: readonly Book[];
+    readonly initialMetadata?: BookMetadata | null;
   } = {},
 ): Harness {
   const harness: Harness = {
@@ -59,6 +60,7 @@ function renderForm(
       open
       mode={options.mode ?? "add"}
       book={options.book ?? null}
+      initialMetadata={options.initialMetadata ?? null}
       existingBooks={options.existingBooks ?? []}
       locations={options.locations ?? []}
       onClose={harness.onClose}
@@ -531,5 +533,30 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
       screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
     ).toBeDisabled();
     expect(screen.getByText("Toutes les informations sont déjà renseignées.")).toBeInTheDocument();
+  });
+
+  it("préremplit le formulaire avec la notice d’un livre hors bibliothèque", () => {
+    renderForm([], {
+      initialMetadata: {
+        ...LA_PESTE,
+        title: "Les Fourmis",
+        author: "Bernard Werber",
+        isbn: "9782253067377",
+        description: "Un roman où les fourmis ont une civilisation.",
+        tags: ["roman", "science-fiction"],
+        source: "Open Library",
+      },
+    });
+
+    expect(screen.getByLabelText("Titre")).toHaveValue("Les Fourmis");
+    expect(screen.getByLabelText("Auteur")).toHaveValue("Bernard Werber");
+    expect(screen.getByLabelText("ISBN")).toHaveValue("9782253067377");
+    expect(screen.getByLabelText("Tags")).toHaveValue("roman, science-fiction");
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "Un roman où les fourmis ont une civilisation.",
+    );
+    expect(
+      screen.getByText(/Informations préremplies depuis Open Library/),
+    ).toBeInTheDocument();
   });
 });

@@ -71,7 +71,9 @@ test.describe("bibliothécaire — desktop", () => {
     await page.getByRole("button", { name: "Bibliothécaire" }).click();
     const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
     await expect(assistant).toBeVisible();
-    await expect(assistant.getByText("Toutes les bibliothèques accessibles")).toBeVisible();
+    await expect(
+      assistant.getByText("Bibliothèques accessibles et catalogues externes"),
+    ).toBeVisible();
     const accessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(accessibility.violations).toEqual([]);
 
@@ -151,6 +153,53 @@ test.describe("bibliothécaire — desktop", () => {
     await expect(assistant.getByRole("button", { name: "Parler" })).toBeVisible();
     await expect(assistant.getByText(/Dune se trouve dans Maison › Chambre › Étagère A/)).toBeVisible();
     await expect(assistant.getByRole("button", { name: /Dune/ })).toBeVisible();
+  });
+
+  test("préremplit l’ajout d’un livre hors bibliothèque", async ({ page, request }) => {
+    await seedAssistantData(request, page);
+    await page.route("**/api/assistant", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          answer: "Les Fourmis est une notice externe.",
+          books: [],
+          externalBooks: [
+            {
+              id: "external-1",
+              title: "Les Fourmis",
+              author: "Bernard Werber",
+              isbn: "9782253067377",
+              description: "Un roman où les fourmis ont une civilisation.",
+              tags: ["roman", "science-fiction"],
+              cover: null,
+              source: "Open Library",
+              reason: "Hors bibliothèque",
+            },
+          ],
+          generatedBy: "local",
+          scope: { libraryCount: 2, bookCount: 2 },
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "Bibliothécaire" }).click();
+    const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
+    await assistant.getByLabel("Votre question").fill("Tu connais Les Fourmis ?");
+    await assistant.getByRole("button", { name: "Envoyer la question" }).click();
+    await expect(assistant.getByText("Hors bibliothèque")).toBeVisible();
+    await expect(assistant.getByText("Source : Open Library")).toBeVisible();
+    await assistant.getByRole("button", { name: /Ajouter à ma bibliothèque/ }).click();
+
+    const form = page.getByRole("dialog", { name: "Ajouter un livre" });
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel("Titre", { exact: true })).toHaveValue("Les Fourmis");
+    await expect(form.getByLabel("Auteur", { exact: true })).toHaveValue("Bernard Werber");
+    await expect(form.getByLabel("ISBN", { exact: true })).toHaveValue("9782253067377");
+    await expect(form.getByText(/Informations préremplies depuis Open Library/)).toBeVisible();
+    await form.getByRole("button", { name: "Ajouter le livre" }).click();
+    await expect(form).toBeHidden();
+    await assistant.getByRole("button", { name: "Fermer le bibliothécaire" }).click();
+    await expect(page.getByRole("heading", { name: "Les Fourmis" })).toBeVisible();
   });
 });
 

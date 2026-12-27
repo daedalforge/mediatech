@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Book, Location } from "../../domain/types.js";
-import type { AssistantResponse } from "../../shared/api.js";
+import type { AssistantResponse, BookMetadata } from "../../shared/api.js";
 import {
   createLibraryForTest,
   createTestServer,
@@ -12,6 +12,7 @@ import type {
   AssistantGenerationInput,
   AssistantGenerator,
 } from "./provider.js";
+import type { MetadataProvider } from "../metadata/provider.js";
 
 let server: TestServer | null = null;
 
@@ -106,8 +107,14 @@ async function ask(
   return response.json() as AssistantResponse;
 }
 
-async function seed(generator: AssistantGenerator | null = null): Promise<SeedContext> {
-  server = createTestServer({ assistantGenerator: generator });
+async function seed(
+  generator: AssistantGenerator | null = null,
+  metadata?: MetadataProvider,
+): Promise<SeedContext> {
+  server = createTestServer({
+    assistantGenerator: generator,
+    ...(metadata ? { metadata } : {}),
+  });
   const account = await registerAccount(server, {
     displayName: "Albert Camus",
     email: "albert-assistant@exemple.test",
@@ -129,6 +136,7 @@ async function seed(generator: AssistantGenerator | null = null): Promise<SeedCo
   const dune = await createBook(server, account.cookie, libraryId, {
     title: "Dune",
     author: "Frank Herbert",
+    isbn: "9780441172719",
     status: "to-read",
     tags: ["roman", "science-fiction"],
     description: "Sur Arrakis, une planète désertique.",
@@ -189,6 +197,21 @@ function recordingGenerator(
       async generate(input) {
         calls.push(input);
         return handler(input);
+      },
+    },
+  };
+}
+
+function externalMetadata(
+  handler: (query: string) => readonly BookMetadata[] | Promise<readonly BookMetadata[]>,
+): { readonly provider: MetadataProvider; readonly queries: string[] } {
+  const queries: string[] = [];
+  return {
+    queries,
+    provider: {
+      async search(query) {
+        queries.push(query);
+        return [...(await handler(query))];
       },
     },
   };
@@ -330,6 +353,167 @@ describe("API /api/assistant — recherche locale", () => {
   });
 });
 
+describe("API /api/assistant — livres hors bibliothèque", () => {
+  const fourmis: BookMetadata = {
+    title: "Les Fourmis",
+    author: "Bernard Werber",
+    isbn: "9782253067377",
+    description: "Un roman où les fourmis ont une civilisation.",
+    tags: ["roman", "science-fiction"],
+    cover: null,
+    source: "Open Library",
+  };
+  const chute: BookMetadata = {
+    title: "La Chute",
+    author: "Albert Camus",
+    isbn: "9782070360024",
+    description: "Un monologue à Amsterdam.",
+    tags: ["roman", "classique"],
+    cover: null,
+    source: "Open Library",
+  };
+
+  it("cherche un livre absent et renvoie sa notice avec sa source", async () => {
+    const metadata = externalMetadata(() => [fourmis]);
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.generatedBy).toBe("local");
+    expect(response.books).toEqual([]);
+    expect(response.externalBooks).toEqual([
+      {
+        id: "external-1",
+        title: "Les Fourmis",
+        author: "Bernard Werber",
+        isbn: "9782253067377",
+        description: "Un roman où les fourmis ont une civilisation.",
+        tags: ["roman", "science-fiction"],
+        cover: null,
+        source: "Open Library",
+        reason: "Hors bibliothèque",
+      },
+    ]);
+    expect(response.answer).toContain("Je ne trouve pas ce livre dans vos bibliothèques");
+    expect(response.answer).toContain("Les catalogues externes citent");
+    expect(response.answer).toContain("source : Open Library");
+    expect(metadata.queries).toEqual(["fourmis"]);
+  });
+
+  it("retire des résultats externes les livres déjà possédés", async () => {
+    const metadata = externalMetadata(() => [
+      {
+        title: "Dune",
+        author: "Frank Herbert",
+        isbn: null,
+        description: null,
+        tags: [],
+        cover: null,
+        source: "Open Library",
+      },
+      fourmis,
+    ]);
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["Les Fourmis"]);
+  });
+
+  it("écarte aussi un résultat externe qui reprend l’ISBN d’un livre possédé", async () => {
+    const metadata = externalMetadata(() => [
+      {
+        title: "Dune (édition anglaise)",
+        author: "Frank Herbert",
+        isbn: "978-0-441-17271-9",
+        description: null,
+        tags: [],
+        cover: null,
+        source: "Open Library",
+      },
+      fourmis,
+    ]);
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["Les Fourmis"]);
+  });
+
+  it("limite les notices externes aux trois plus pertinentes", async () => {
+    const metadata = externalMetadata(() =>
+      ["Un", "Deux", "Trois", "Quatre"].map((suffix) => ({
+        title: `Livre ${suffix}`,
+        author: `Auteur ${suffix}`,
+        isbn: null,
+        description: null,
+        tags: [],
+        cover: null,
+        source: "Open Library",
+      })),
+    );
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.externalBooks).toHaveLength(3);
+    expect(response.externalBooks.map((book) => book.title)).toEqual([
+      "Livre Un",
+      "Livre Deux",
+      "Livre Trois",
+    ]);
+  });
+
+  it("cherche l’extérieur quand la demande est explicite, même avec des résultats locaux", async () => {
+    const metadata = externalMetadata(() => [chute]);
+    const context = await seed(null, metadata.provider);
+    const response = await ask(
+      context.server,
+      context.cookie,
+      "Quels livres de Camus je n’ai pas ?",
+    );
+    expect(response.books.length).toBe(3);
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["La Chute"]);
+    expect(response.answer).toContain("Vous avez 3 livres d’Albert Camus");
+    expect(response.answer).toContain("Hors bibliothèque, les catalogues externes citent");
+    expect(response.answer).toContain("La Chute");
+    expect(metadata.queries).toEqual(["camus"]);
+  });
+
+  it("ne sollicite pas les catalogues pour une recherche locale satisfaite", async () => {
+    const metadata = externalMetadata(() => {
+      throw new Error("Les catalogues ne devaient pas être interrogés.");
+    });
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Un polar");
+    expect(response.books.map((book) => book.title)).toEqual(["Le Dahlia noir"]);
+    expect(response.externalBooks).toEqual([]);
+    expect(metadata.queries).toEqual([]);
+  });
+
+  it("signale une recherche externe vide", async () => {
+    const metadata = externalMetadata(() => []);
+    const context = await seed(null, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.externalBooks).toEqual([]);
+    expect(response.answer).toContain(
+      "dans vos bibliothèques ni dans les catalogues externes",
+    );
+  });
+
+  it("signale des catalogues indisponibles sans casser la réponse locale", async () => {
+    const metadata = externalMetadata(() => {
+      throw new Error("Catalogue en panne.");
+    });
+    const context = await seed(null, metadata.provider);
+    const external = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(external.books).toEqual([]);
+    expect(external.externalBooks).toEqual([]);
+    expect(external.answer).toContain("momentanément indisponible");
+
+    const local = await ask(
+      context.server,
+      context.cookie,
+      "Quels livres de Camus je n’ai pas ?",
+    );
+    expect(local.books.length).toBe(3);
+    expect(local.answer).toContain("Vous avez 3 livres d’Albert Camus");
+    expect(local.answer).toContain("momentanément indisponible");
+  });
+});
+
 describe("API /api/assistant — fournisseur IA", () => {
   it("envoie les candidats au fournisseur et utilise sa réponse", async () => {
     const recorder = recordingGenerator((input) => {
@@ -337,6 +521,7 @@ describe("API /api/assistant — fournisseur IA", () => {
       return {
         answer: "Je vous propose Le Dahlia noir.",
         books: first ? [{ id: first.id, reason: "Un polar dans vos livres." }] : [],
+        externalBooks: [],
       };
     });
     const context = await seed(recorder.generator);
@@ -353,7 +538,11 @@ describe("API /api/assistant — fournisseur IA", () => {
   });
 
   it("envoie tous les livres quand la recherche ne trouve rien dans une petite bibliothèque", async () => {
-    const recorder = recordingGenerator(() => ({ answer: "Je ne trouve rien.", books: [] }));
+    const recorder = recordingGenerator(() => ({
+      answer: "Je ne trouve rien.",
+      books: [],
+      externalBooks: [],
+    }));
     const context = await seed(recorder.generator);
     const response = await ask(context.server, context.cookie, "Parle-moi de mes livres");
     expect(response.generatedBy).toBe("model");
@@ -361,6 +550,67 @@ describe("API /api/assistant — fournisseur IA", () => {
     expect(response.answer).toBe("Je ne trouve rien.");
     expect(recorder.calls[0]?.near).toBe(true);
     expect(recorder.calls[0]?.books).toHaveLength(5);
+  });
+
+  it("transmet les notices externes au fournisseur et utilise ses choix", async () => {
+    const metadata = externalMetadata(() => [
+      {
+        title: "Les Fourmis",
+        author: "Bernard Werber",
+        isbn: "9782253067377",
+        description: "Un roman où les fourmis ont une civilisation.",
+        tags: ["roman", "science-fiction"],
+        cover: null,
+        source: "Open Library",
+      },
+    ]);
+    const recorder = recordingGenerator((input) => {
+      const external = input.externalBooks[0];
+      return {
+        answer: "Les Fourmis est une notice externe.",
+        books: [],
+        externalBooks: external
+          ? [{ id: external.id, reason: "Le titre correspond." }]
+          : [],
+      };
+    });
+    const context = await seed(recorder.generator, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.generatedBy).toBe("model");
+    expect(response.books).toEqual([]);
+    expect(response.externalBooks).toMatchObject([
+      {
+        title: "Les Fourmis",
+        source: "Open Library",
+        reason: "Le titre correspond.",
+      },
+    ]);
+    expect(recorder.calls[0]?.externalStatus).toBe("found");
+    expect(recorder.calls[0]?.books).toEqual([]);
+    expect(recorder.calls[0]?.externalBooks.map((book) => book.title)).toEqual(["Les Fourmis"]);
+  });
+
+  it("retombe en local si le fournisseur invente un identifiant externe", async () => {
+    const metadata = externalMetadata(() => [
+      {
+        title: "Les Fourmis",
+        author: "Bernard Werber",
+        isbn: "9782253067377",
+        description: "Un roman où les fourmis ont une civilisation.",
+        tags: ["roman"],
+        cover: null,
+        source: "Open Library",
+      },
+    ]);
+    const invalid = recordingGenerator(() => ({
+      answer: "Notice inventée.",
+      books: [],
+      externalBooks: [{ id: "external-inconnu", reason: "Inventé." }],
+    }));
+    const context = await seed(invalid.generator, metadata.provider);
+    const response = await ask(context.server, context.cookie, "Tu connais Les Fourmis ?");
+    expect(response.generatedBy).toBe("local");
+    expect(response.externalBooks.map((book) => book.title)).toEqual(["Les Fourmis"]);
   });
 
   it("retombe sur la réponse locale si le fournisseur échoue", async () => {
@@ -378,6 +628,7 @@ describe("API /api/assistant — fournisseur IA", () => {
     const unknown = recordingGenerator(() => ({
       answer: "Un livre inventé.",
       books: [{ id: "livre-inconnu", reason: "Inventé." }],
+      externalBooks: [],
     }));
     const context = await seed(unknown.generator);
     const fallback = await ask(context.server, context.cookie, "Un polar");

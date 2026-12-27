@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   AssistantBookResult,
+  AssistantExternalBookResult,
   AssistantResponse,
 } from "../../shared/api.js";
 import type { LibraryApi } from "../api.js";
@@ -39,10 +40,23 @@ const BOOK: AssistantBookResult = {
   reason: "polar",
 };
 
+const EXTERNAL: AssistantExternalBookResult = {
+  id: "external-1",
+  title: "Les Fourmis",
+  author: "Bernard Werber",
+  isbn: "9782253067377",
+  description: "Un roman où les fourmis ont une civilisation.",
+  tags: ["roman", "science-fiction"],
+  cover: null,
+  source: "Open Library",
+  reason: "Hors bibliothèque",
+};
+
 function response(overrides: Partial<AssistantResponse> = {}): AssistantResponse {
   return {
     answer: "Le Dahlia noir est votre seul polar.",
     books: [BOOK],
+    externalBooks: [],
     generatedBy: "local",
     scope: { libraryCount: 2, bookCount: 5 },
     ...overrides,
@@ -67,17 +81,19 @@ function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value
 }
 
 async function renderPanel(api: LibraryApi, onOpenBook = vi.fn()) {
+  const onAddExternalBook = vi.fn();
   render(
     <AssistantPanel
       open
       api={api}
       onClose={vi.fn()}
       onOpenBook={onOpenBook}
+      onAddExternalBook={onAddExternalBook}
     />,
   );
   const dialog = await screen.findByRole("dialog", { name: "Le bibliothécaire" });
   const input = screen.getByLabelText("Votre question");
-  return { dialog, input, onOpenBook };
+  return { dialog, input, onOpenBook, onAddExternalBook };
 }
 
 async function askByKeyboard(
@@ -94,7 +110,9 @@ describe("AssistantPanel", () => {
     const { api } = createApi();
     const { input, onOpenBook } = await renderPanel(api);
     expect(screen.getByText(/Je cherche dans toutes les bibliothèques/)).toBeInTheDocument();
-    expect(screen.getByText("Toutes les bibliothèques accessibles")).toBeInTheDocument();
+    expect(
+      screen.getByText("Bibliothèques accessibles et catalogues externes"),
+    ).toBeInTheDocument();
     expect(input).toHaveFocus();
     expect(screen.getByRole("button", { name: "Envoyer la question" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Parler" })).not.toBeInTheDocument();
@@ -109,7 +127,9 @@ describe("AssistantPanel", () => {
     } as unknown as LibraryApi;
     const { input, onOpenBook } = await renderPanel(api);
     await askByKeyboard(user, input, "Un polar");
-    expect(await screen.findByText("Je cherche dans vos livres…")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Je cherche dans vos bibliothèques et les catalogues…"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Envoyer la question" })).toBeDisabled();
     act(() => pending.resolve(response()));
     expect(await screen.findByText("Le Dahlia noir est votre seul polar.")).toBeInTheDocument();
@@ -137,6 +157,30 @@ describe("AssistantPanel", () => {
     expect(screen.queryByText("Le Dahlia noir est votre seul polar.")).not.toBeInTheDocument();
     expect(screen.getByText(/Je cherche dans toutes les bibliothèques/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Effacer la conversation" })).not.toBeInTheDocument();
+  });
+
+  it("affiche un livre hors bibliothèque et propose de l’ajouter", async () => {
+    const user = userEvent.setup();
+    const askAssistant = vi.fn(async () =>
+      response({
+        answer: "Les Fourmis est une notice externe.",
+        books: [],
+        externalBooks: [EXTERNAL],
+      }),
+    );
+    const { input, onAddExternalBook } = await renderPanel({
+      askAssistant,
+    } as unknown as LibraryApi);
+    await askByKeyboard(user, input, "Tu connais Les Fourmis ?");
+    expect(await screen.findByText("Les Fourmis est une notice externe.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Les Fourmis", { selector: ".assistant-book__title" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Hors bibliothèque")).toBeInTheDocument();
+    expect(screen.getByText("Source : Open Library")).toBeInTheDocument();
+    expect(screen.getByText("Un roman où les fourmis ont une civilisation.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Ajouter à ma bibliothèque/ }));
+    expect(onAddExternalBook).toHaveBeenCalledWith(EXTERNAL);
   });
 
   it("signale une erreur, retire la question et la remet dans le champ", async () => {
@@ -247,7 +291,9 @@ describe("AssistantPanel", () => {
     const synth = { getVoices: () => [], cancel: vi.fn(), speak: vi.fn() };
     vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
     vi.stubGlobal("speechSynthesis", synth);
-    const { input } = await renderPanel(createApi().api);
+    const { input } = await renderPanel({
+      askAssistant: vi.fn(async () => response({ externalBooks: [EXTERNAL] })),
+    } as unknown as LibraryApi);
     await askByKeyboard(user, input, "Un polar");
     expect(await screen.findByText("Le Dahlia noir est votre seul polar.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Écouter la réponse" }));
@@ -255,6 +301,7 @@ describe("AssistantPanel", () => {
     expect(synth.speak).toHaveBeenCalledWith(utterances[0]);
     expect(utterances[0]?.text).toContain("Le Dahlia noir est votre seul polar.");
     expect(utterances[0]?.text).toContain("Le Dahlia noir, de James Ellroy");
+    expect(utterances[0]?.text).toContain("Les Fourmis, de Bernard Werber");
     expect(screen.getByRole("button", { name: "Arrêter la lecture" })).toHaveAttribute(
       "aria-pressed",
       "true",

@@ -382,6 +382,7 @@ describe("createLibraryApi — assistant", () => {
           reason: "polar",
         },
       ],
+      externalBooks: [],
       generatedBy: "local" as const,
       scope: { libraryCount: 2, bookCount: 5 },
     };
