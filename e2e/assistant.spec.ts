@@ -127,32 +127,40 @@ test.describe("bibliothécaire — desktop", () => {
     const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
     await assistant.getByRole("button", { name: "Parler" }).click();
     await expect(assistant.getByRole("button", { name: "J’écoute…" })).toBeVisible();
-    await page.evaluate(`(() => {
-      const recognition = window.__assistantRecognition;
-      if (!recognition) throw new Error("Reconnaissance vocale absente.");
-      recognition.onresult?.({
-        results: {
-          length: 1,
-          item(index) {
-            return index === 0
-              ? {
-                  length: 1,
-                  item(alternative) {
-                    return alternative === 0
-                      ? { transcript: "Où est rangé Dune ?" }
-                      : null;
-                  },
-                }
-              : null;
+    const emitVoice = async (transcript: string): Promise<void> => {
+      await page.evaluate(`(() => {
+        const recognition = window.__assistantRecognition;
+        if (!recognition) throw new Error("Reconnaissance vocale absente.");
+        recognition.onresult?.({
+          results: {
+            length: 1,
+            item(index) {
+              return index === 0
+                ? {
+                    length: 1,
+                    item(alternative) {
+                      return alternative === 0
+                        ? { transcript: ${JSON.stringify(transcript)} }
+                        : null;
+                    },
+                  }
+                : null;
+            },
           },
-        },
-      });
-      recognition.onend?.();
-    })();`);
+        });
+        recognition.onend?.();
+      })();`);
+    };
+    await emitVoice("Où est rangé Dune ?");
 
     await expect(assistant.getByRole("button", { name: "Parler" })).toBeVisible();
     await expect(assistant.getByText(/Dune se trouve dans Maison › Chambre › Étagère A/)).toBeVisible();
     await expect(assistant.getByRole("button", { name: /Dune/ })).toBeVisible();
+    await expect(assistant.getByRole("button", { name: "Parler" })).toBeEnabled();
+    await assistant.getByRole("button", { name: "Parler" }).click();
+    await expect(assistant.getByRole("button", { name: "J’écoute…" })).toBeVisible();
+    await emitVoice("Un polar");
+    await expect(assistant.getByRole("button", { name: /Le Dahlia noir/ })).toBeVisible();
   });
 
   test("préremplit l’ajout d’un livre hors bibliothèque", async ({ page, request }) => {

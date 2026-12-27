@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -198,7 +198,7 @@ describe("AssistantPanel", () => {
     expect(screen.queryByRole("button", { name: "Effacer la conversation" })).not.toBeInTheDocument();
   });
 
-  it("gère la dictée vocale et l’envoi automatique", async () => {
+  it("gère la dictée vocale, l’envoi automatique et les sessions successives", async () => {
     const user = userEvent.setup();
     const instances: FakeRecognition[] = [];
     class FakeRecognition implements SpeechRecognitionLike {
@@ -237,7 +237,21 @@ describe("AssistantPanel", () => {
     act(() => instance.emit("Un polar"));
     expect(await screen.findByText("Le Dahlia noir est votre seul polar.")).toBeInTheDocument();
     expect(askAssistant).toHaveBeenCalledWith("Un polar");
+    expect(instance.stop).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Parler" })).toHaveAttribute("aria-pressed", "false");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Parler" })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole("button", { name: "Parler" }));
+    const second = instances[1];
+    if (!second) throw new Error("La deuxième reconnaissance vocale n’a pas démarré.");
+    expect(second).not.toBe(instance);
+    expect(second.start).toHaveBeenCalledTimes(1);
+    act(() => second.emit("Quels livres sont prêtés ?"));
+    await waitFor(() => expect(askAssistant).toHaveBeenCalledTimes(2));
+    expect(askAssistant).toHaveBeenLastCalledWith("Quels livres sont prêtés ?");
+    expect(second.stop).toHaveBeenCalledTimes(1);
   });
 
   it("explique une erreur de dictée", async () => {
