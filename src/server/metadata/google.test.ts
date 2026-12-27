@@ -44,6 +44,22 @@ function feedResponse(xml: string): Response {
   });
 }
 
+function feedEntryXml(entry: {
+  readonly id: string;
+  readonly title: string;
+  readonly author: string;
+  readonly isbn: string;
+  readonly description?: string;
+}): string {
+  const description =
+    entry.description === undefined ? "" : `<dc:description>${entry.description}</dc:description>`;
+  return `<entry><id>http://www.google.com/books/feeds/volumes/${entry.id}</id><title type='text'>${entry.title}</title><dc:creator>${entry.author}</dc:creator><dc:identifier>${entry.id}</dc:identifier><dc:identifier>ISBN:${entry.isbn}</dc:identifier><dc:language>fr</dc:language>${description}<dc:title>${entry.title}</dc:title></entry>`;
+}
+
+function feedXml(...entries: string[]): string {
+  return `<?xml version='1.0' encoding='UTF-8'?><feed xmlns='http://www.w3.org/2005/Atom' xmlns:dc='http://purl.org/dc/terms'>${entries.join("")}</feed>`;
+}
+
 describe("createGoogleBooksMetadataProvider", () => {
   it("utilise l'API officielle quand une clé est configurée", async () => {
     const calls: string[] = [];
@@ -279,6 +295,72 @@ describe("createGoogleBooksMetadataProvider", () => {
           'intitle:"Les Orderles" inauthor:"Martin Daneau"',
       ),
     ).toBe(true);
+  });
+
+  it("essaie une requête large et accepte un auteur abrégé pour une autre édition", async () => {
+    const felinIsbn = "9782819506256";
+    const exactFeed = feedXml(
+      feedEntryXml({
+        id: "exact",
+        title: "Félin pour l'autre",
+        author: "Sabine Vendrély",
+        isbn: felinIsbn,
+      }),
+    );
+    const relatedFeed = feedXml(
+      feedEntryXml({
+        id: "related",
+        title: "Felin Pour L'autre",
+        author: "S. C. Vendrely",
+        isbn: "9781532978401",
+        description:
+          "Mozart vit sa vie de chat avec son humain, Alexandre, écrivain solitaire avec qui il partage une grande affection.",
+      }),
+    );
+    const strictQuery = `intitle:"Félin pour l'autre" inauthor:"Sabine Vendrély"`;
+    const broadQuery = "Félin pour l'autre Sabine Vendrély";
+    const calls: string[] = [];
+    const fetchMock: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.toString());
+      if (url.searchParams.get("jscmd") === "viewapi") {
+        return textResponse(
+          `var _GBSBookInfo = ${JSON.stringify({
+            [`ISBN:${felinIsbn}`]: {
+              info_url: "https://books.google.com/books?id=exact",
+            },
+          })};`,
+          "application/javascript",
+        );
+      }
+      if (url.pathname === "/books/feeds/volumes") {
+        const query = url.searchParams.get("q");
+        if (query === `isbn:${felinIsbn}`) return feedResponse(exactFeed);
+        if (query === strictQuery) return feedResponse(exactFeed);
+        if (query === broadQuery) return feedResponse(relatedFeed);
+        throw new Error(`requête inattendue : ${query}`);
+      }
+      if (url.searchParams.get("id") === "exact") {
+        return pageResponse(
+          `<html><head><meta name="title" content="Félin pour l'autre"></head></html>`,
+        );
+      }
+      throw new Error("requête inattendue : " + url.toString());
+    };
+    const provider = createGoogleBooksMetadataProvider({ fetch: fetchMock, now: () => 0 });
+
+    const [result] = await provider.search(felinIsbn);
+
+    expect(result).toMatchObject({
+      title: "Félin pour l'autre",
+      author: "Sabine Vendrély",
+      isbn: felinIsbn,
+      description:
+        "Mozart vit sa vie de chat avec son humain, Alexandre, écrivain solitaire avec qui il partage une grande affection.",
+      tags: [],
+      cover: null,
+    });
+    expect(calls.some((call) => new URL(call).searchParams.get("q") === broadQuery)).toBe(true);
   });
 
   it("ignore une page sans titre ni description et une réponse ViewAPI sans livre", async () => {

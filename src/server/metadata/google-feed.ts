@@ -156,16 +156,26 @@ function sanitizeQueryTerm(value: string): string | null {
   return cleaned === "" ? null : cleaned;
 }
 
-/** Requête pour retrouver une autre édition du même ouvrage à partir de sa notice. */
-export function googleRelatedFeedQuery(entry: GoogleFeedEntry): string | null {
+/**
+ * Requêtes pour retrouver une autre édition du même ouvrage à partir de sa notice.
+ * La requête précise est essayée d'abord, puis une requête plus large qui retrouve
+ * les éditions où le prénom de l'auteur est abrégé en initiales.
+ */
+export function googleRelatedFeedQueries(entry: GoogleFeedEntry): string[] {
   const title = sanitizeQueryTerm(entry.title);
-  if (title === null) return null;
-  const parts = [`intitle:"${title}"`];
+  if (title === null) return [];
   // `inauthor` attend un auteur par clause : les auteurs concaténés par « , »
   // ne retrouvent pas les autres éditions d'un ouvrage multi-auteurs.
   const author = sanitizeQueryTerm(entry.author.split(",")[0]?.trim() ?? "");
-  if (author !== null) parts.push(`inauthor:"${author}"`);
-  return parts.join(" ");
+  const precise =
+    author === null ? `intitle:"${title}"` : `intitle:"${title}" inauthor:"${author}"`;
+  const broad = author === null ? title : `${title} ${author}`;
+  return broad === precise ? [precise] : [precise, broad];
+}
+
+/** Première requête de repli pour retrouver une autre édition du même ouvrage. */
+export function googleRelatedFeedQuery(entry: GoogleFeedEntry): string | null {
+  return googleRelatedFeedQueries(entry)[0] ?? null;
 }
 
 function normalizedIsbn(value: string): string {
@@ -201,12 +211,55 @@ function titleMatches(exact: GoogleFeedEntry, candidate: GoogleFeedEntry): boole
   return left === right || left.includes(right) || right.includes(left);
 }
 
+function authorNames(value: string): string[] {
+  return value
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+}
+
+function authorNameMatches(left: string, right: string): boolean {
+  const leftFolded = fold(left);
+  const rightFolded = fold(right);
+  if (leftFolded === "" || rightFolded === "") return false;
+  if (
+    leftFolded === rightFolded ||
+    leftFolded.includes(rightFolded) ||
+    rightFolded.includes(leftFolded)
+  ) {
+    return true;
+  }
+  const leftTokens = leftFolded.split(" ").filter((token) => token !== "");
+  const rightTokens = rightFolded.split(" ").filter((token) => token !== "");
+  const leftSurname = leftTokens.at(-1);
+  const rightSurname = rightTokens.at(-1);
+  const leftFirst = leftTokens[0];
+  const rightFirst = rightTokens[0];
+  if (
+    leftSurname === undefined ||
+    rightSurname === undefined ||
+    leftFirst === undefined ||
+    rightFirst === undefined ||
+    leftSurname !== rightSurname
+  ) {
+    return false;
+  }
+  if (leftFirst.length > 1 && rightFirst.length > 1) return leftFirst === rightFirst;
+  return leftFirst.charAt(0) === rightFirst.charAt(0);
+}
+
 function authorMatches(exact: GoogleFeedEntry, candidate: GoogleFeedEntry): boolean {
   const left = fold(exact.author);
   if (left === "") return true;
   const right = fold(candidate.author);
   if (right === "") return false;
-  return left === right || left.includes(right) || right.includes(left);
+  if (left === right || left.includes(right) || right.includes(left)) return true;
+  const leftNames = authorNames(exact.author);
+  const rightNames = authorNames(candidate.author);
+  if (leftNames.length === 0 || rightNames.length === 0) return false;
+  const [shorter, longer] =
+    leftNames.length <= rightNames.length ? [leftNames, rightNames] : [rightNames, leftNames];
+  return shorter.every((name) => longer.some((other) => authorNameMatches(name, other)));
 }
 
 /** Choisit une autre édition portant une description ou une vignette, en préférant la langue. */

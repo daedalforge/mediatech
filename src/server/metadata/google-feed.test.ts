@@ -4,6 +4,7 @@ import {
   createGoogleFeedClient,
   findGoogleFeedEntryByIsbn,
   googleRelatedFeedQuery,
+  googleRelatedFeedQueries,
   normalizeGoogleImageUrl,
   parseGoogleBooksFeed,
   selectRelatedGoogleFeedEntry,
@@ -84,6 +85,20 @@ describe("Google Books — autre édition", () => {
     ).toBe('intitle:"Les Orderles" inauthor:"Eric Giacometti"');
   });
 
+  it("propose une requête large après la requête titre/auteur", () => {
+    const [entry] = parseGoogleBooksFeed(printXml);
+    if (!entry) throw new Error("Notice de test absente.");
+    expect(googleRelatedFeedQueries(entry)).toEqual([
+      'intitle:"Les Orderles" inauthor:"Martin Daneau"',
+      "Les Orderles Martin Daneau",
+    ]);
+    expect(googleRelatedFeedQueries({ ...entry, author: "" })).toEqual([
+      'intitle:"Les Orderles"',
+      "Les Orderles",
+    ]);
+    expect(googleRelatedFeedQueries({ ...entry, title: "" })).toEqual([]);
+  });
+
   it("privilégie une autre édition de la même langue avec la description", () => {
     const [print] = parseGoogleBooksFeed(printXml);
     const [ebook] = parseGoogleBooksFeed(ebookXml);
@@ -103,6 +118,28 @@ describe("Google Books — autre édition", () => {
         "description",
       ),
     ).toBeNull();
+  });
+
+  it("accepte une autre édition dont le prénom de l'auteur est abrégé", () => {
+    const [print] = parseGoogleBooksFeed(printXml);
+    const [ebook] = parseGoogleBooksFeed(ebookXml);
+    if (!print || !ebook) throw new Error("Notices de test absentes.");
+    const exact = { ...print, title: "Félin pour l'autre", author: "Sabine Vendrély" };
+    const candidate = {
+      ...ebook,
+      title: "Felin Pour L'autre",
+      author: "S. C. Vendrely",
+    };
+    expect(selectRelatedGoogleFeedEntry([candidate], exact, "description")).toEqual(candidate);
+  });
+
+  it("refuse deux prénoms complets différents qui partagent une initiale", () => {
+    const [print] = parseGoogleBooksFeed(printXml);
+    const [ebook] = parseGoogleBooksFeed(ebookXml);
+    if (!print || !ebook) throw new Error("Notices de test absentes.");
+    const exact = { ...print, author: "John Smith" };
+    const candidate = { ...ebook, author: "Jane Smith" };
+    expect(selectRelatedGoogleFeedEntry([candidate], exact, "description")).toBeNull();
   });
 });
 

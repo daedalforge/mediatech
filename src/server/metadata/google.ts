@@ -3,7 +3,7 @@ import type { BookMetadata } from "../../shared/api.js";
 import {
   createGoogleFeedClient,
   findGoogleFeedEntryByIsbn,
-  googleRelatedFeedQuery,
+  googleRelatedFeedQueries,
   selectRelatedGoogleFeedEntry,
 } from "./google-feed.js";
 import { normalizedIsbnQuery } from "./isbn.js";
@@ -281,12 +281,15 @@ export function createGoogleBooksMetadataProvider(
     const author = cleanOptionalText(exact.author, 80) ?? "";
     let description = cleanGoogleText(exact.description, 700);
     if (description === null) {
-      const query = googleRelatedFeedQuery(exact);
-      if (query !== null) {
+      for (const query of googleRelatedFeedQueries(exact)) {
         try {
           const relatedEntries = await feed.search(query);
           const related = selectRelatedGoogleFeedEntry(relatedEntries, exact, "description");
-          description = cleanGoogleText(related?.description, 700);
+          const relatedDescription = cleanGoogleText(related?.description, 700);
+          if (relatedDescription !== null) {
+            description = relatedDescription;
+            break;
+          }
         } catch {
           // La description d'une autre édition est un complément : son échec ne bloque pas.
         }
