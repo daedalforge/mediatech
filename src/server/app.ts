@@ -15,6 +15,8 @@ import type { LibrariesStore } from "./libraries/repository.js";
 import { registerLibraryRoutes } from "./libraries/routes.js";
 import { registerLocationRoutes } from "./locations/routes.js";
 import type { LocationsStore } from "./locations/repository.js";
+import type { LoansStore } from "./loans/repository.js";
+import { registerLoanRoutes } from "./loans/routes.js";
 import { registerMetadataRoutes } from "./metadata/routes.js";
 import type { MetadataProvider } from "./metadata/provider.js";
 
@@ -28,6 +30,7 @@ export interface BuildAppOptions {
   readonly books: BooksStore;
   readonly libraries: LibrariesStore;
   readonly locations: LocationsStore;
+  readonly loans: LoansStore;
   readonly covers: CoverService;
   readonly uploads: CoverUploadService;
   readonly accounts: AccountsService;
@@ -96,6 +99,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     libraries: options.libraries,
     locations: options.locations,
     uploads: options.uploads,
+    today: options.today,
+    newId: options.newId,
+  });
+  registerLoanRoutes(app, {
+    books: options.books,
+    libraries: options.libraries,
+    loans: options.loans,
     today: options.today,
     newId: options.newId,
   });

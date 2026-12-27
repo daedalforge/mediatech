@@ -28,6 +28,7 @@ describe("migrate", () => {
     expect(tables.map((row) => row.name)).toContain("library_members");
     expect(tables.map((row) => row.name)).toContain("library_invitations");
     expect(tables.map((row) => row.name)).toContain("book_reads");
+    expect(tables.map((row) => row.name)).toContain("book_loans");
     expect(tables.map((row) => row.name)).toContain("locations");
     expect(tables.map((row) => row.name)).toContain("cover_cache");
     expect(tables.map((row) => row.name)).toContain("cover_uploads");
@@ -282,5 +283,52 @@ describe("migrate", () => {
       isbn: "9782070360420",
       enrichment_checked_at: null,
     });
+  });
+
+  it("ajoute les prêts sans modifier les livres et n'autorise qu'un prêt actif par livre", () => {
+    const database = freshDb();
+    const upToNine = MIGRATIONS.filter((migration) => migration.version <= 9);
+    database.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+    );
+    const recordMigration = database.prepare(
+      "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+    );
+    for (const migration of upToNine) {
+      database.exec(migration.sql);
+      recordMigration.run(migration.version, migration.name, "2026-12-25T10:00:00.000Z");
+    }
+    database
+      .prepare(
+        "INSERT INTO users (id, email, display_name, password_hash, created_at) VALUES ('u1', 'a@exemple.fr', 'Albert', 'hash', '2026-12-25T10:00:00.000Z')",
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO libraries (id, owner_id, name, created_at) VALUES ('l1', 'u1', 'Mon carnet', '2026-12-25T10:00:00.000Z')",
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO books (id, library_id, title, type, status, tags, added_on) VALUES ('b1', 'l1', 'Dune', 'novel', 'to-read', '[]', '2026-12-24')",
+      )
+      .run();
+
+    migrate(database);
+
+    const row = database
+      .prepare("SELECT title, tags FROM books WHERE id = 'b1'")
+      .get() as { title: string; tags: string };
+    expect(row).toEqual({ title: "Dune", tags: "[]" });
+    const insertLoan = database.prepare(
+      "INSERT INTO book_loans (id, book_id, direction, counterparty, loaned_on, returned_on) VALUES (?, 'b1', 'lent', 'Marie', '2026-12-25', ?)",
+    );
+    insertLoan.run("loan-1", null);
+    expect(() => insertLoan.run("loan-2", null)).toThrow();
+    insertLoan.run("loan-3", "2026-12-26");
+    const returned = database
+      .prepare("SELECT id FROM book_loans WHERE returned_on IS NOT NULL")
+      .all() as Array<{ id: string }>;
+    expect(returned).toEqual([{ id: "loan-3" }]);
   });
 });

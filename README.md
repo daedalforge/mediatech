@@ -9,7 +9,7 @@ Carnet de lecture multi-comptes : suivre ce que l'on lit, ce que l'on a lu et ce
 
 Mediatech répond à trois questions simples : **Qu'est-ce que je lis en ce moment ? Qu'est-ce que j'ai déjà lu ? Qu'est-ce que je veux lire ensuite ?**
 
-La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut de lecture. L'objectif est un outil personnel, lisible et agréable, sans gestion de prêts, d'achats, de reventes ou de stock. Plusieurs comptes locaux peuvent cohabiter sur la même installation ; ils ne voient les bibliothèques d'un autre que si son propriétaire les y a invités.
+La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut de lecture. L'objectif est un outil personnel, lisible et agréable, sans gestion d'achats, de reventes ou de stock, avec un suivi simple des prêts et des emprunts. Plusieurs comptes locaux peuvent cohabiter sur la même installation ; ils ne voient les bibliothèques d'un autre que si son propriétaire les y a invités.
 
 ## Périmètre de la v1
 
@@ -20,8 +20,9 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Statut de lecture** : À lire, En cours, Lu, modifiable directement depuis la carte, la liste ou la fiche ;
 - **Note et avis** : note de 1 à 5 et avis libre, optionnels ;
 - **Dates** : ajout, début et fin de lecture, mises à jour automatiquement ;
-- **Recherche globale** : titre, auteur, ISBN, description, tags et emplacement, combinable avec les filtres ;
-- **Liste façon Rayonnage** : rail de filtres persistant (statut, tags — types compris —, note), tri (ajout, lecture récente, titre, auteur, note, emplacement), vues grille et liste dense à en-têtes triables ; les cartes affichent au plus trois tags puis une pastille « +N », sans jamais déborder de la carte ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
+- **Prêts et emprunts** : suivre les livres prêtés à quelqu'un (à récupérer) et les livres empruntés à quelqu'un (à rendre), avec le nom libre de la personne, la date du prêt, le retour prévu et le retour effectif ; un seul prêt en cours par livre, historique des prêts rendus conservé, état « en cours », « en retard » ou « rendu », section Prêt dans la fiche, badge sur les cartes et la liste, filtre par prêt et compteurs dans le résumé ; les personnes n'ont pas besoin de compte, leurs noms sont suggérés à partir de l'historique et des membres de la bibliothèque ;
+- **Recherche globale** : titre, auteur, ISBN, description, tags, emplacement et personne du prêt en cours, combinable avec les filtres ;
+- **Liste façon Rayonnage** : rail de filtres persistant (statut, tags — types compris —, note, prêt), tri (ajout, lecture récente, titre, auteur, note, emplacement), vues grille et liste dense à en-têtes triables ; les cartes affichent au plus trois tags puis une pastille « +N », sans jamais déborder de la carte ; puces de filtres actifs, compteurs de facettes, états vides et mémoire locale du tri et de la vue ;
 - **Interface mobile — cartes d'abord** : sous 640 px, une barre compacte (bibliothèque, recherche, réglages), des onglets de statut collants et des cartes compactes sur une seule colonne, réutilisant la carte du web en plus petit, remettent les livres dans le premier écran ; la liste compacte reste disponible, recherche, filtres, emplacement, tri et vue sont regroupés dans une feuille, l'ajout passe par une pastille flottante et les bibliothèques, le compte, les emplacements, les invitations et l'installation par des feuilles ;
 - **Fiche non bloquante** : sur desktop, cliquer sur un autre livre bascule la fiche sans la fermer ; un clic en dehors, Échap ou le bouton « Fermer la fiche » la referme ; plein écran sur mobile ;
 - **Ajout par recherche** : recherche par titre, auteur ou ISBN ; pour un ISBN, la BnF est interrogée en priorité pour toutes les informations (titre, auteur, tags, description, y compris les notices indexées seulement en ISBN-10), Open Library complétant les champs manquants et servant de repli ; quand la notice BnF d'une édition n'a pas de résumé, celui d'une autre édition du même tome de la même série est utilisé ; à défaut, Google Books est interrogé (API officielle avec `GOOGLE_BOOKS_API_KEY` si configurée, sinon ViewAPI puis page Google Books), puis son flux Atom public pour retrouver une autre édition du même ouvrage (notamment numérique) qui porte la description ; à défaut de description Google Books, la description d'une autre édition du même ouvrage dans Open Library est reprise, en préférant la même langue (elle peut donc être dans une autre langue) ; les recherches titre/auteur passent par Open Library ; préremplissage du formulaire (description quand elle est disponible, série et collection ajoutées aux tags, titre préfixé par la série pour un ISBN), saisie manuelle possible si les services sont indisponibles ;
@@ -32,7 +33,7 @@ La v1 est centrée sur les livres (romans, BD, mangas, essais) et sur le statut 
 - **Emplacements physiques** : arborescence Bâtiment › Salle › Étagère, propre à chaque bibliothèque et partagée avec ses membres ; un livre peut être rangé à n'importe quel niveau dès son ajout ou sa modification, ou rester « Non rangé » ; filtre (sous-niveaux inclus), recherche et tri par emplacement ; gestion de l'arbre avec ajout, renommage et suppression sans supprimer les livres.
 - **Suppression** d'un livre.
 
-Les prêts, achats, reventes, rôles administrateur et applications natives publiées sur l'App Store ou le Play Store ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
+Les achats, reventes, rôles administrateur et applications natives publiées sur l'App Store ou le Play Store ne font pas partie du périmètre actuel. Le partage se fait uniquement avec des comptes locaux existants, sans envoi d'e-mail ni rôle de lecture seule. Les règles, concepts et parcours sont décrits dans [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Design
 
@@ -63,6 +64,7 @@ Le scan d'ISBN se trouve dans **Ajouter un livre** : le bouton « Scanner l'ISBN
 - [x] Bibliothèque par défaut propre au compte, y compris vers une bibliothèque partagée
 - [x] Types de livres unifiés dans les tags (migration additive des données existantes)
 - [x] Localisation physique des livres : arborescence Bâtiment › Salle › Étagère, filtre, recherche, tri et gestion partagée
+- [x] Prêts et emprunts : personne sans compte, échéance, historique, filtre et état en retard
 - [x] Couvertures fiables : récupération par ISBN, cache serveur, action de rattrapage et téléversement manuel de secours
 - [x] Couverture automatique à l'ajout, emplacement dès le formulaire et reprise des informations des livres existants
 - [x] Récupération du résumé à la demande depuis les formulaires d'ajout et de modification

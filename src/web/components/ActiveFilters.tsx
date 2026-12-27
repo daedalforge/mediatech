@@ -1,11 +1,19 @@
-import { RATING_FILTERS, type FacetSelection, type RatingFilter } from "../list-query.js";
+import {
+  RATING_FILTERS,
+  loanFilterLabel,
+  type FacetSelection,
+  type LoanFilter,
+  type RatingFilter,
+} from "../list-query.js";
 import { FilterChip } from "./FilterChip.js";
 
 interface ActiveFiltersProps {
   readonly facets: FacetSelection;
   readonly tagOrder: readonly string[];
+  readonly loanFilter: LoanFilter;
   readonly onRemoveTag: (tag: string) => void;
   readonly onRemoveRating: () => void;
+  readonly onRemoveLoan: () => void;
 }
 
 function ratingLabel(rating: RatingFilter): string {
@@ -15,11 +23,13 @@ function ratingLabel(rating: RatingFilter): string {
 export function ActiveFilters({
   facets,
   tagOrder,
+  loanFilter,
   onRemoveTag,
   onRemoveRating,
+  onRemoveLoan,
 }: ActiveFiltersProps) {
   const selectedTags = tagOrder.filter((tag) => facets.tags.has(tag));
-  const hasChips = selectedTags.length > 0 || facets.rating !== "all";
+  const hasChips = selectedTags.length > 0 || facets.rating !== "all" || loanFilter !== "all";
   if (!hasChips) return null;
 
   return (
@@ -37,6 +47,13 @@ export function ActiveFilters({
           label={ratingLabel(facets.rating)}
           removeLabel={`Retirer le filtre ${ratingLabel(facets.rating)}`}
           onRemove={onRemoveRating}
+        />
+      ) : null}
+      {loanFilter !== "all" ? (
+        <FilterChip
+          label={loanFilterLabel(loanFilter)}
+          removeLabel={`Retirer le filtre ${loanFilterLabel(loanFilter)}`}
+          onRemove={onRemoveLoan}
         />
       ) : null}
     </div>

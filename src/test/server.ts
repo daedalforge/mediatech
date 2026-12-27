@@ -8,6 +8,7 @@ import { openDatabase, type SqliteDatabase } from "../server/db/database.js";
 import { migrate } from "../server/db/migrations.js";
 import { SqliteLibrariesRepository } from "../server/libraries/repository.js";
 import { SqliteLocationsRepository } from "../server/locations/repository.js";
+import { SqliteLoansRepository } from "../server/loans/repository.js";
 import {
   SqliteCoverCacheRepository,
   SqliteCoverUploadRepository,
@@ -33,6 +34,7 @@ export interface TestServer {
   readonly accounts: AccountsService;
   readonly libraries: SqliteLibrariesRepository;
   readonly locations: SqliteLocationsRepository;
+  readonly loans: SqliteLoansRepository;
   readonly covers: CoverService;
   readonly uploads: CoverUploadService;
   readonly books: SqliteBooksRepository;
@@ -66,10 +68,12 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
   });
   const uploads = new CoverUploadService(new SqliteCoverUploadRepository(db), { now, newId });
   const books = new SqliteBooksRepository(db);
+  const loans = new SqliteLoansRepository(db);
   const app = buildApp({
     books,
     libraries,
     locations,
+    loans,
     covers,
     uploads,
     accounts,
@@ -87,6 +91,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     accounts,
     libraries,
     locations,
+    loans,
     covers,
     uploads,
     books,

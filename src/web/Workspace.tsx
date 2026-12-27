@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickDefaultLibraryId } from "../domain/accounts.js";
+import { loanCounterparties } from "../domain/loans.js";
 import { matchesSearch, readingSummary } from "../domain/library.js";
 import {
   countBooksInLocation,
@@ -10,10 +11,19 @@ import {
   countUnlocatedBooks,
   type LocationFilter,
 } from "../domain/locations.js";
-import type { Book, Location, LocationLevel, Rating, ReadingStatus, User } from "../domain/types.js";
+import type {
+  Book,
+  LoanView,
+  Location,
+  LocationLevel,
+  Rating,
+  ReadingStatus,
+  User,
+} from "../domain/types.js";
 import type {
   BookMetadata,
   CreateBookPayload,
+  CreateLoanPayload,
   InvitationForUser,
   LibrarySummary,
   UpdateBookPayload,
@@ -44,6 +54,7 @@ import { ListControls } from "./components/ListControls.js";
 import { LocationFilterDialog } from "./components/LocationFilterDialog.js";
 import { LocationManagerDialog } from "./components/LocationManagerDialog.js";
 import { LocationNameDialog } from "./components/LocationNameDialog.js";
+import { LoanDialog } from "./components/LoanDialog.js";
 import { MoveBookDialog } from "./components/MoveBookDialog.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
@@ -54,6 +65,8 @@ import {
   hasActiveFacets,
   loadListPreferences,
   loadMobileView,
+  loanFacetCounts,
+  matchesLoanFilter,
   matchesFacetFilters,
   ratingFacetCounts,
   saveListPreferences,
@@ -64,6 +77,7 @@ import {
   type BookSort,
   type BookView,
   type FacetSelection,
+  type LoanFilter,
   type RatingFilter,
 } from "./list-query.js";
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from "./use-media-query.js";
@@ -107,12 +121,15 @@ export function Workspace({
   const [activeLibraryId, setActiveLibraryId] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [loans, setLoans] = useState<LoanView[]>([]);
+  const [loansToday, setLoansToday] = useState("");
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [locationFilter, setLocationFilter] = useState<LocationFilter>({ kind: "all" });
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
+  const [loanFilter, setLoanFilter] = useState<LoanFilter>("all");
   const [sort, setSort] = useState<BookSort>(() => loadListPreferences().sort);
   const [view, setView] = useState<BookView>(() => loadListPreferences().view);
   const [mobileView, setMobileView] = useState<BookView>(() => loadMobileView());
@@ -125,6 +142,11 @@ export function Workspace({
   const [locationNameForm, setLocationNameForm] = useState<LocationNameFormState | null>(null);
   const [deleteLocationId, setDeleteLocationId] = useState<string | null>(null);
   const [movingBookId, setMovingBookId] = useState<string | null>(null);
+  const [loanForm, setLoanForm] = useState<{ bookId: string; loanId: string | null } | null>(null);
+  const [loanMemberNames, setLoanMemberNames] = useState<string[]>([]);
+  const [deletingLoan, setDeletingLoan] = useState<{ bookId: string; loanId: string } | null>(
+    null,
+  );
   const [query, setQuery] = useState("");
   const [panelBookId, setPanelBookId] = useState<string | null>(null);
   const [formState, setFormState] = useState<BookFormState | null>(null);
@@ -137,6 +159,7 @@ export function Workspace({
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const booksRequest = useRef(0);
+  const memberRequest = useRef(0);
   const panelTriggerRef = useRef<HTMLElement | null>(null);
 
   const notify = useCallback((message: string, error = false): void => {
@@ -183,13 +206,16 @@ export function Workspace({
       setLoadState("loading");
       setLoadError("");
       try {
-        const [loadedBooks, loadedLocations] = await Promise.all([
+        const [loadedBooks, loadedLocations, loadedLoans] = await Promise.all([
           api.listBooks(libraryId),
           api.listLocations(libraryId),
+          api.listLoans(libraryId),
         ]);
         if (request !== booksRequest.current) return;
         setBooks(loadedBooks);
         setLocations(loadedLocations);
+        setLoans([...loadedLoans.loans]);
+        setLoansToday(loadedLoans.today);
         setLoadState("ready");
       } catch (error) {
         if (request !== booksRequest.current) return;
@@ -202,12 +228,16 @@ export function Workspace({
 
   useEffect(() => {
     booksRequest.current += 1;
+    memberRequest.current += 1;
     setBooks([]);
     setLocations([]);
+    setLoans([]);
+    setLoansToday("");
     setActiveFilter("all");
     setLocationFilter({ kind: "all" });
     setTagFilters(new Set());
     setRatingFilter("all");
+    setLoanFilter("all");
     setFilterDialogOpen(false);
     setLocationFilterOpen(false);
     setLocationManagerOpen(false);
@@ -216,6 +246,9 @@ export function Workspace({
     setLocationNameForm(null);
     setDeleteLocationId(null);
     setMovingBookId(null);
+    setLoanForm(null);
+    setLoanMemberNames([]);
+    setDeletingLoan(null);
     setQuery("");
     setPanelBookId(null);
     setFormState(null);
@@ -302,8 +335,57 @@ export function Workspace({
     if (!selectedBook || selectedBook.locationId === null) return null;
     return locationLabels.get(selectedBook.locationId) ?? null;
   }, [locationLabels, selectedBook]);
+  const activeLoans = useMemo(() => {
+    const byBook = new Map<string, LoanView>();
+    for (const loan of loans) {
+      if (loan.returnedOn === null) byBook.set(loan.bookId, loan);
+    }
+    return byBook;
+  }, [loans]);
+  const selectedBookLoans = useMemo(
+    () => (selectedBook ? loans.filter((loan) => loan.bookId === selectedBook.id) : []),
+    [loans, selectedBook],
+  );
+  const loanFormBook = useMemo(
+    () => (loanForm ? (books.find((book) => book.id === loanForm.bookId) ?? null) : null),
+    [books, loanForm],
+  );
+  const loanFormLoan = useMemo(
+    () =>
+      loanForm?.loanId ? (loans.find((loan) => loan.id === loanForm.loanId) ?? null) : null,
+    [loanForm, loans],
+  );
+  const deletingLoanItem = useMemo(
+    () => (deletingLoan ? (loans.find((loan) => loan.id === deletingLoan.loanId) ?? null) : null),
+    [deletingLoan, loans],
+  );
+  const deletingLoanBook = useMemo(
+    () =>
+      deletingLoan ? (books.find((book) => book.id === deletingLoan.bookId) ?? null) : null,
+    [books, deletingLoan],
+  );
+  const loanNameSuggestions = useMemo(() => {
+    const names = [...loanMemberNames, ...loanCounterparties(loans)];
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const name of names) {
+      const key = name.toLocaleLowerCase("fr");
+      if (name === "" || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(name);
+    }
+    return unique;
+  }, [loans, loanMemberNames]);
 
   const summary = useMemo(() => readingSummary(books), [books]);
+  const activeLentCount = useMemo(
+    () => [...activeLoans.values()].filter((loan) => loan.direction === "lent").length,
+    [activeLoans],
+  );
+  const activeBorrowedCount = useMemo(
+    () => [...activeLoans.values()].filter((loan) => loan.direction === "borrowed").length,
+    [activeLoans],
+  );
   const searchActive = /[\p{L}\p{N}]/u.test(query);
   const locationPath = useCallback(
     (book: Book): string =>
@@ -316,8 +398,11 @@ export function Workspace({
   );
 
   const searchedBooks = useMemo(
-    () => books.filter((book) => matchesSearch(book, query, locationPath(book))),
-    [books, query, locationPath],
+    () =>
+      books.filter((book) =>
+        matchesSearch(book, query, locationPath(book), activeLoans.get(book.id)?.counterparty ?? ""),
+      ),
+    [activeLoans, books, query, locationPath],
   );
   const statusSearchedBooks = useMemo(
     () =>
@@ -331,20 +416,37 @@ export function Workspace({
       searchedBooks.filter(
         (book) =>
           matchesLocationFilter(book, locations, locationFilter) &&
-          matchesFacetFilters(book, facets),
+          matchesFacetFilters(book, facets) &&
+          matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
       ),
-    [facets, locationFilter, locations, searchedBooks],
+    [activeLoans, facets, loanFilter, locationFilter, locations, searchedBooks],
   );
   const facetScopeBooks = useMemo(
     () =>
-      statusSearchedBooks.filter((book) =>
-        matchesLocationFilter(book, locations, locationFilter),
+      statusSearchedBooks.filter(
+        (book) =>
+          matchesLocationFilter(book, locations, locationFilter) &&
+          matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
       ),
-    [locationFilter, locations, statusSearchedBooks],
+    [activeLoans, loanFilter, locationFilter, locations, statusSearchedBooks],
+  );
+  const loanScopeBooks = useMemo(
+    () =>
+      statusSearchedBooks.filter(
+        (book) =>
+          matchesLocationFilter(book, locations, locationFilter) &&
+          matchesFacetFilters(book, facets),
+      ),
+    [facets, locationFilter, locations, statusSearchedBooks],
   );
   const locationScopeBooks = useMemo(
-    () => statusSearchedBooks.filter((book) => matchesFacetFilters(book, facets)),
-    [facets, statusSearchedBooks],
+    () =>
+      statusSearchedBooks.filter(
+        (book) =>
+          matchesFacetFilters(book, facets) &&
+          matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
+      ),
+    [activeLoans, facets, loanFilter, statusSearchedBooks],
   );
   const visibleBooks = useMemo(
     () =>
@@ -367,6 +469,10 @@ export function Workspace({
     () => ratingFacetCounts(facetScopeBooks, facets),
     [facets, facetScopeBooks],
   );
+  const loanCounts = useMemo(
+    () => loanFacetCounts(loanScopeBooks, (bookId) => activeLoans.get(bookId) ?? null),
+    [activeLoans, loanScopeBooks],
+  );
 
   const filteredSummary = useMemo(() => readingSummary(statusCountBooks), [statusCountBooks]);
   const counts: Record<FilterKey, number> = {
@@ -383,10 +489,21 @@ export function Workspace({
             (book) =>
               book.status !== activeFilter &&
               matchesLocationFilter(book, locations, locationFilter) &&
-              matchesFacetFilters(book, facets),
+              matchesFacetFilters(book, facets) &&
+              matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter),
           ).length
         : 0,
-    [activeFilter, facets, locationFilter, locations, query, searchActive, searchedBooks],
+    [
+      activeFilter,
+      activeLoans,
+      facets,
+      loanFilter,
+      locationFilter,
+      locations,
+      query,
+      searchActive,
+      searchedBooks,
+    ],
   );
   const unlocatedCount = useMemo(
     () => countUnlocatedBooks(locationScopeBooks),
@@ -398,10 +515,10 @@ export function Workspace({
     return locationLabels.get(locationFilter.locationId) ?? "Emplacement introuvable";
   }, [locationFilter, locationLabels]);
 
-  const hasFacetFilters = hasActiveFacets(facets);
+  const hasFacetFilters = hasActiveFacets(facets) || loanFilter !== "all";
   const hasActiveFilters =
     activeFilter !== "all" || hasFacetFilters || locationFilter.kind !== "all";
-  const activeFacetFilterCount = activeFacetCount(facets);
+  const activeFacetFilterCount = activeFacetCount(facets) + (loanFilter !== "all" ? 1 : 0);
   const resultsText =
     !searchActive && !hasActiveFilters
       ? plural(visibleBooks.length, "livre", "livres")
@@ -417,6 +534,7 @@ export function Workspace({
       setQuery("");
       setTagFilters(new Set());
       setRatingFilter("all");
+      setLoanFilter("all");
       setLocationFilter({ kind: "all" });
       setFilterDialogOpen(false);
     }
@@ -442,6 +560,8 @@ export function Workspace({
     locationNameForm !== null ||
     deletingLocation !== null ||
     movingBook !== null ||
+    loanForm !== null ||
+    deletingLoan !== null ||
     mobileLibrariesOpen ||
     mobileControlsOpen ||
     mobileSettingsOpen;
@@ -467,8 +587,11 @@ export function Workspace({
         setTagFilters(new Set());
         setRatingFilter("all");
       }
+      if (!matchesLoanFilter(activeLoans.get(book.id) ?? null, loanFilter)) {
+        setLoanFilter("all");
+      }
     },
-    [facets],
+    [activeLoans, facets, loanFilter],
   );
 
   function handleTagFilterChange(tag: string, checked: boolean): void {
@@ -484,6 +607,7 @@ export function Workspace({
     setActiveFilter("all");
     setTagFilters(new Set());
     setRatingFilter("all");
+    setLoanFilter("all");
     setLocationFilter({ kind: "all" });
   }
 
@@ -598,6 +722,62 @@ export function Workspace({
     else notify(`${quote(updated.title)} est rangé dans ${locationLabels.get(locationId) ?? "cet emplacement"}.`);
   }
 
+  function handleOpenLoanDialog(book: Book, loan: LoanView | null): void {
+    const libraryId = requireActiveLibrary();
+    const request = ++memberRequest.current;
+    setLoanMemberNames([]);
+    setLoanForm({ bookId: book.id, loanId: loan?.id ?? null });
+    void api
+      .listLibraryMembers(libraryId)
+      .then((response) => {
+        if (request === memberRequest.current) {
+          setLoanMemberNames(response.members.map((member) => member.displayName));
+        }
+      })
+      .catch(() => {
+        if (request === memberRequest.current) setLoanMemberNames([]);
+      });
+  }
+
+  async function handleLoanSubmit(payload: CreateLoanPayload): Promise<void> {
+    const target = loanForm;
+    if (!target) throw new Error("Prêt introuvable.");
+    const libraryId = requireActiveLibrary();
+    const title = books.find((book) => book.id === target.bookId)?.title ?? "Le livre";
+    if (target.loanId) {
+      const updated = await api.updateLoan(libraryId, target.bookId, target.loanId, payload);
+      setLoans((current) =>
+        current.map((loan) => (loan.id === updated.id ? updated : loan)),
+      );
+      notify(`${quote(title)} : prêt modifié.`);
+      return;
+    }
+    const created = await api.createLoan(libraryId, target.bookId, payload);
+    setLoans((current) => [created, ...current]);
+    notify(`${quote(title)} : prêt enregistré.`);
+  }
+
+  async function handleReturnLoan(book: Book, loan: LoanView): Promise<void> {
+    const libraryId = requireActiveLibrary();
+    const updated = await api.returnLoan(libraryId, book.id, loan.id);
+    setLoans((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    notify(`${quote(book.title)} : prêt marqué comme rendu.`);
+  }
+
+  function handleRequestDeleteLoan(book: Book, loan: LoanView): void {
+    setDeletingLoan({ bookId: book.id, loanId: loan.id });
+  }
+
+  async function handleConfirmDeleteLoan(): Promise<void> {
+    if (!deletingLoan) return;
+    const libraryId = requireActiveLibrary();
+    const title = deletingLoanBook?.title ?? "ce livre";
+    await api.deleteLoan(libraryId, deletingLoan.bookId, deletingLoan.loanId);
+    setLoans((current) => current.filter((loan) => loan.id !== deletingLoan.loanId));
+    setDeletingLoan(null);
+    notify(`Le prêt de ${quote(title)} a été supprimé.`);
+  }
+
   function showUnlocatedBooksFromManager(): void {
     setLocationManagerOpen(false);
     setActiveFilter("all");
@@ -694,6 +874,9 @@ export function Workspace({
     const target = books.find((book) => book.id === deleteBookId) ?? null;
     await api.deleteBook(libraryId, deleteBookId);
     setBooks((current) => current.filter((book) => book.id !== deleteBookId));
+    setLoans((current) => current.filter((loan) => loan.bookId !== deleteBookId));
+    if (loanForm?.bookId === deleteBookId) setLoanForm(null);
+    if (deletingLoan?.bookId === deleteBookId) setDeletingLoan(null);
     if (panelBookId === deleteBookId) setPanelBookId(null);
     setDeleteBookId(null);
     notify(`${quote(target?.title ?? "Le livre")} a été retiré de la bibliothèque.`);
@@ -710,10 +893,18 @@ export function Workspace({
     }
   }
 
+  const loanSummary = [
+    activeLentCount > 0 ? plural(activeLentCount, "prêté", "prêtés") : "",
+    activeBorrowedCount > 0 ? plural(activeBorrowedCount, "emprunté", "empruntés") : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
   const displaySummary =
     summary.total === 0
       ? "Aucun livre pour l’instant."
-      : `${plural(summary.total, "livre", "livres")} · ${summary.reading} en cours · ${plural(summary.read, "lu", "lus")}`;
+      : `${plural(summary.total, "livre", "livres")} · ${summary.reading} en cours · ${plural(summary.read, "lu", "lus")}${
+          loanSummary === "" ? "" : ` · ${loanSummary}`
+        }`;
 
   function clearSearchAndFocus(): void {
     setQuery("");
@@ -780,6 +971,7 @@ export function Workspace({
         <BookCard
           key={book.id}
           book={book}
+          loan={activeLoans.get(book.id) ?? null}
           locationLabel={
             book.locationId === null
               ? null
@@ -828,9 +1020,12 @@ export function Workspace({
                 tagOptions={tagOptions}
                 tagCounts={tagCounts}
                 ratingCounts={ratingCounts}
+                loanFilter={loanFilter}
+                loanCounts={loanCounts}
                 canClearFilters={hasActiveFilters}
                 onTagChange={handleTagFilterChange}
                 onRatingChange={setRatingFilter}
+                onLoanChange={setLoanFilter}
                 onClearFilters={clearFilters}
               />
             ) : null}
@@ -1022,8 +1217,10 @@ export function Workspace({
                         <ActiveFilters
                           facets={facets}
                           tagOrder={tagOptions}
+                          loanFilter={loanFilter}
                           onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                           onRemoveRating={() => setRatingFilter("all")}
+                          onRemoveLoan={() => setLoanFilter("all")}
                         />
                         <div className="results-bar">
                           <p
@@ -1047,12 +1244,14 @@ export function Workspace({
                         facets={facets}
                         tagOrder={tagOptions}
                         locationLabel={mobileSummaryLocationLabel}
+                        loanFilter={loanFilter}
                         visibleCount={visibleBooks.length}
                         canClearFilters={hasActiveFilters}
                         onRemoveQuery={() => setQuery("")}
                         onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                         onRemoveRating={() => setRatingFilter("all")}
                         onRemoveLocation={() => setLocationFilter({ kind: "all" })}
+                        onRemoveLoan={() => setLoanFilter("all")}
                         onClearFilters={clearFilters}
                       />
                     )}
@@ -1068,6 +1267,7 @@ export function Workspace({
                           mobileView === "list" ? (
                             <MobileBookList
                               books={visibleBooks}
+                              loans={activeLoans}
                               onOpen={handleOpenPanel}
                               onStatusChange={handleStatusFromList}
                             />
@@ -1079,6 +1279,7 @@ export function Workspace({
                             <BookTable
                               books={visibleBooks}
                               locationLabels={locationLabels}
+                              loans={activeLoans}
                               sort={sort}
                               onSort={setSort}
                               onOpen={handleOpenPanel}
@@ -1197,7 +1398,7 @@ export function Workspace({
                           <EmptyState
                             icon="i-search"
                             title="Aucun livre ne correspond à votre recherche."
-                            text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag, description ou emplacement de cette bibliothèque. Vérifiez l’orthographe ou essayez un autre mot.`}
+                            text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag, description, emplacement ou personne du prêt en cours de cette bibliothèque. Vérifiez l’orthographe ou essayez un autre mot.`}
                             actions={
                               <>
                                 <button
@@ -1274,11 +1475,15 @@ export function Workspace({
       <BookPanel
         book={selectedBook}
         locationLabel={selectedLocationLabel}
+        loans={selectedBookLoans}
         onClose={() => setPanelBookId(null)}
         returnFocusRef={panelTriggerRef}
         onEdit={(book) => setFormState({ mode: "edit", bookId: book.id })}
         onRemove={(book) => setDeleteBookId(book.id)}
         onMove={(book) => setMovingBookId(book.id)}
+        onOpenLoanDialog={handleOpenLoanDialog}
+        onReturnLoan={handleReturnLoan}
+        onDeleteLoan={handleRequestDeleteLoan}
         onRetrieveCover={handlePanelRetrieveCover}
         onUploadCover={handlePanelUploadCover}
         onLoadCoverMetadata={api.getCoverMetadata}
@@ -1302,6 +1507,16 @@ export function Workspace({
         onUploadCover={(image) => api.uploadCover(requireActiveLibrary(), image)}
       />
 
+      <LoanDialog
+        open={loanForm !== null && loanFormBook !== null}
+        bookTitle={loanFormBook?.title ?? ""}
+        loan={loanFormLoan}
+        today={loansToday}
+        suggestions={loanNameSuggestions}
+        onClose={() => setLoanForm(null)}
+        onSubmit={handleLoanSubmit}
+      />
+
       <ConfirmDialog
         open={deletingBook !== null}
         title={`Retirer ${quote(deletingBook?.title ?? "ce livre")} ?`}
@@ -1310,6 +1525,22 @@ export function Workspace({
         danger
         onConfirm={handleDeleteBook}
         onClose={() => setDeleteBookId(null)}
+      />
+
+      <ConfirmDialog
+        open={deletingLoanItem !== null}
+        title="Supprimer ce prêt ?"
+        body={
+          deletingLoanItem
+            ? `Le prêt de ${quote(deletingLoanBook?.title ?? "ce livre")} — ${
+                deletingLoanItem.direction === "lent" ? "prêté à" : "emprunté à"
+              } ${deletingLoanItem.counterparty} — sera définitivement retiré. Le livre n’est pas supprimé.`
+            : ""
+        }
+        confirmLabel="Supprimer le prêt"
+        danger
+        onConfirm={handleConfirmDeleteLoan}
+        onClose={() => setDeletingLoan(null)}
       />
 
       <LibraryFormDialog
@@ -1347,10 +1578,13 @@ export function Workspace({
         tagOptions={tagOptions}
         tagCounts={tagCounts}
         ratingCounts={ratingCounts}
+        loanFilter={loanFilter}
+        loanCounts={loanCounts}
         visibleCount={visibleBooks.length}
         canClearFilters={hasActiveFilters}
         onTagChange={handleTagFilterChange}
         onRatingChange={setRatingFilter}
+        onLoanChange={setLoanFilter}
         onClearFilters={clearFilters}
         onClose={() => setFilterDialogOpen(false)}
       />
@@ -1467,6 +1701,8 @@ export function Workspace({
             tagOptions={tagOptions}
             tagCounts={tagCounts}
             ratingCounts={ratingCounts}
+            loanFilter={loanFilter}
+            loanCounts={loanCounts}
             locations={locations}
             locationScopeBooks={locationScopeBooks}
             locationFilter={locationFilter}
@@ -1479,6 +1715,7 @@ export function Workspace({
             canClearFilters={hasActiveFilters}
             onTagChange={handleTagFilterChange}
             onRatingChange={setRatingFilter}
+            onLoanChange={setLoanFilter}
             onClearFilters={clearFilters}
             onClose={() => setMobileControlsOpen(false)}
           />

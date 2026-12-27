@@ -1,6 +1,7 @@
-import type { Book, ReadingStatus } from "../../domain/types.js";
+import type { Book, LoanView, ReadingStatus } from "../../domain/types.js";
 import { Icon } from "../icons.js";
 import { Cover } from "./Cover.js";
+import { LoanBadge } from "./LoanBadge.js";
 import { RatingStars } from "./RatingStars.js";
 import { StatusSelect } from "./StatusSelect.js";
 import { TagList } from "./TagList.js";
@@ -8,6 +9,7 @@ import { TagList } from "./TagList.js";
 interface BookCardProps {
   readonly book: Book;
   readonly locationLabel: string | null;
+  readonly loan: LoanView | null;
   readonly onOpen: (id: string, trigger: HTMLElement) => void;
   readonly onStatusChange: (id: string, status: ReadingStatus) => Promise<void>;
 }
@@ -24,7 +26,7 @@ function BookLocation({ label }: { readonly label: string | null }) {
   );
 }
 
-export function BookCard({ book, locationLabel, onOpen, onStatusChange }: BookCardProps) {
+export function BookCard({ book, locationLabel, loan, onOpen, onStatusChange }: BookCardProps) {
   const label = `Ouvrir la fiche de ${book.title}${book.author ? `, de ${book.author}` : ""}`;
   return (
     <li className="book-item">
@@ -37,6 +39,11 @@ export function BookCard({ book, locationLabel, onOpen, onStatusChange }: BookCa
           ) : null}
         </p>
         <BookLocation label={locationLabel} />
+        {loan ? (
+          <div className="book-loan">
+            <LoanBadge loan={loan} />
+          </div>
+        ) : null}
         {book.tags.length > 0 ? (
           <div className="book-tags">
             <TagList tags={book.tags} max={3} />

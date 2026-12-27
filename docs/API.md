@@ -21,7 +21,7 @@ Une requête bloquée par Basic Auth reçoit `401` avec `WWW-Authenticate` et `{
 
 ## Format des erreurs
 
-Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, emplacement, livre, membre, invitation, couverture, image ou route introuvable), `409` (email, nom de bibliothèque, emplacement, membre ou invitation déjà présent), `413` (image de couverture trop volumineuse), `500` (erreur interne masquée), `502` (fournisseur de métadonnées ou de couvertures indisponible).
+Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code HTTP adapté : `400` (données invalides), `401` (session ou authentification requise), `403` (action réservée au propriétaire), `404` (bibliothèque, emplacement, livre, prêt, membre, invitation, couverture, image ou route introuvable), `409` (email, nom de bibliothèque, emplacement, membre ou invitation déjà présent, prêt déjà en cours ou déjà rendu), `413` (image de couverture trop volumineuse), `500` (erreur interne masquée), `502` (fournisseur de métadonnées ou de couvertures indisponible).
 
 ## Comptes
 
@@ -159,7 +159,7 @@ Les routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL
 
 ## Liste, filtres et vues
 
-La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres, la recherche et le filtre d'emplacement ne sont pas persistés et sont réinitialisés au changement de bibliothèque. Cette évolution n'ajoute ni route ni migration serveur.
+La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Le filtre par prêt s'appuie sur la route `GET /api/libraries/:libraryId/loans` décrite ci-dessous. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres, la recherche et le filtre d'emplacement ne sont pas persistés et sont réinitialisés au changement de bibliothèque.
 
 ## Livres
 
@@ -205,6 +205,45 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
 - Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
 - L'emplacement est une information partagée : la création, la modification et la suppression d'un emplacement, comme le déplacement d'un livre, sont accessibles à tous les membres.
+
+## Prêts
+
+Un prêt décrit qui a un livre physique, dans quel sens et jusqu'à quand. Il appartient au livre et est partagé avec les membres de sa bibliothèque : tous les membres le voient et peuvent le créer, le modifier, le clore ou le supprimer. La personne concernée est un nom libre (`counterparty`) et n'a pas besoin de compte local.
+
+```json
+{
+  "id": "uuid-pret",
+  "bookId": "uuid-livre",
+  "direction": "lent",
+  "counterparty": "Marie",
+  "loanedOn": "2026-12-25",
+  "dueOn": "2027-01-10",
+  "returnedOn": null,
+  "state": "active"
+}
+```
+
+- `direction` : `lent` (le livre est prêté à quelqu'un) ou `borrowed` (le livre est emprunté à quelqu'un et doit être rendu) ;
+- `counterparty` : nom libre obligatoire, 120 caractères maximum, sans lien vers un compte local ;
+- `loanedOn` : date du prêt (`AAAA-MM-JJ`) ; par défaut la date du jour du serveur ;
+- `dueOn` : retour prévu facultatif (`AAAA-MM-JJ` ou `null`) ; il ne peut pas précéder `loanedOn` ;
+- `returnedOn` : date de retour effective (`AAAA-MM-JJ` ou `null`) ; `null` tant que le prêt est en cours ;
+- `state` : `active`, `overdue` (retour prévu dépassé et prêt non clôturé) ou `returned`, calculé par le serveur avec la date du jour configurée. `returnedOn` n'est jamais modifié par `PATCH` : il faut utiliser la route de retour.
+
+Un livre ne peut avoir qu'un seul prêt en cours (index unique partiel `book_loans_active_idx`) ; un second prêt actif est refusé en `409`. Les prêts rendus restent dans l'historique et un nouveau prêt peut ensuite être créé. Supprimer un livre ou une bibliothèque supprime ses prêts ; aucun prêt ne supprime de livre.
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| `GET` | `/api/libraries/:libraryId/loans` | Liste tous les prêts de la bibliothèque, du plus récent au plus ancien, avec leur état et la date du jour du serveur : `{ "today": "AAAA-MM-JJ", "loans": [...] }`. |
+| `POST` | `/api/libraries/:libraryId/books/:id/loans` | Crée un prêt en cours. Corps : `direction`, `counterparty`, `loanedOn` (facultatif, date du jour par défaut), `dueOn` (facultatif, `null` par défaut). Réponse `201` avec le prêt et son état. `409` si un prêt est déjà en cours pour ce livre. |
+| `PATCH` | `/api/libraries/:libraryId/books/:id/loans/:loanId` | Modifie partiellement `direction`, `counterparty`, `loanedOn` et `dueOn`. Au moins un champ attendu. Réponse `200`. Les dates incohérentes sont refusées en `400`. |
+| `POST` | `/api/libraries/:libraryId/books/:id/loans/:loanId/return` | Clôt le prêt à la date du jour du serveur : `returnedOn` reçoit cette date et `state` vaut `returned`. Réponse `200`. `409` si le prêt est déjà rendu, `400` si la date du jour précède la date du prêt. |
+| `DELETE` | `/api/libraries/:libraryId/books/:id/loans/:loanId` | Supprime un prêt (actif ou historique) sans supprimer le livre. Réponse `204`. |
+
+- Toutes les routes exigent une session et une bibliothèque accessible ; un prêt, un livre ou une bibliothèque sans accès répond `404`, comme pour une ressource inexistante.
+- Le corps des `POST`/`PATCH` est strict : un champ inconnu est refusé (`400`). Une direction inconnue, un nom vide ou trop long et une date invalide sont également refusés.
+- Les dates sont fournies par l'adaptateur serveur dans le fuseau `APP_TIMEZONE` (`Europe/Paris` par défaut) ; l'interface utilise le `today` renvoyé par la liste pour la date par défaut d'un nouveau prêt.
+- Aucune restriction au propriétaire : comme pour les emplacements, tous les membres gèrent les prêts.
 
 ## Recherche de métadonnées
 
@@ -287,3 +326,10 @@ La migration `v9` ajoute la reprise des informations des livres existants :
 - les livres créés ensuite sont marqués dès leur insertion et ne sont pas repris automatiquement.
 
 La migration est additive et ne modifie aucune valeur métier des livres existants.
+
+La migration `v10` ajoute les prêts :
+
+- `book_loans` : `id`, `book_id` (référence au livre, suppression en cascade), `direction` (`lent` ou `borrowed`), `counterparty`, `loaned_on`, `due_on`, `returned_on` ;
+- un index sur `book_id` et un index unique partiel sur `book_id` où `returned_on IS NULL`, qui garantit au plus un prêt en cours par livre.
+
+La table ne modifie pas les livres existants et aucun prêt n'est créé par la migration. Supprimer un livre ou une bibliothèque supprime ses prêts par cascade.

@@ -18,7 +18,7 @@ function foldText(value: string): string {
     .toLowerCase();
 }
 
-function searchableText(book: Book, locationPath = ""): string {
+function searchableText(book: Book, locationPath = "", loanText = ""): string {
   const isbn = book.isbn ?? "";
   const parts = [
     book.title,
@@ -28,6 +28,7 @@ function searchableText(book: Book, locationPath = ""): string {
     book.description ?? "",
     book.tags.join(" "),
     locationPath,
+    loanText,
   ];
   return foldText(parts.join(" ")).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
@@ -61,17 +62,22 @@ export function setTags(book: Book, tags: readonly string[]): Book {
 }
 
 /**
- * Recherche globale : titre, auteur, ISBN, description, tags et emplacement.
+ * Recherche globale : titre, auteur, ISBN, description, tags, emplacement et prêt en cours.
  * Insensible à la casse et aux accents ; tous les mots de la requête doivent apparaître.
  */
-export function matchesSearch(book: Book, query: string, locationPath = ""): boolean {
+export function matchesSearch(
+  book: Book,
+  query: string,
+  locationPath = "",
+  loanText = "",
+): boolean {
   const tokens = foldText(query)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(/\s+/)
     .filter((token) => token !== "");
   if (tokens.length === 0) return true;
-  const haystack = searchableText(book, locationPath);
+  const haystack = searchableText(book, locationPath, loanText);
   return tokens.every((token) => haystack.includes(token));
 }
 

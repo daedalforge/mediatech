@@ -94,6 +94,8 @@ describe("matchesSearch", () => {
     expect(matchesSearch(book, "salon")).toBe(false);
     expect(matchesSearch(book, "salon", "Maison › Salon › Étagère A")).toBe(true);
     expect(matchesSearch(book, "maison étagère", "Maison › Salon › Étagère A")).toBe(true);
+    expect(matchesSearch(book, "marie")).toBe(false);
+    expect(matchesSearch(book, "marie", "", "Prêté à Marie")).toBe(true);
   });
 
   it("exige tous les mots et accepte une requête vide", () => {

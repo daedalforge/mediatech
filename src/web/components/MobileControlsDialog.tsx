@@ -1,7 +1,13 @@
 import type { LocationFilter } from "../../domain/locations.js";
 import type { Book, Location } from "../../domain/types.js";
 import { plural } from "../format.js";
-import type { BookSort, BookView, FacetSelection, RatingFilter } from "../list-query.js";
+import type {
+  BookSort,
+  BookView,
+  FacetSelection,
+  LoanFilter,
+  RatingFilter,
+} from "../list-query.js";
 import { Icon } from "../icons.js";
 import { FacetFilters } from "./FacetFilters.js";
 import { LocationSelect } from "./LocationSelect.js";
@@ -18,6 +24,8 @@ interface MobileControlsDialogProps {
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
   readonly ratingCounts: Readonly<Record<RatingFilter, number>>;
+  readonly loanFilter: LoanFilter;
+  readonly loanCounts: Readonly<Record<LoanFilter, number>>;
   readonly locations: readonly Location[];
   readonly locationScopeBooks: readonly Book[];
   readonly locationFilter: LocationFilter;
@@ -30,6 +38,7 @@ interface MobileControlsDialogProps {
   readonly canClearFilters: boolean;
   readonly onTagChange: (tag: string, checked: boolean) => void;
   readonly onRatingChange: (rating: RatingFilter) => void;
+  readonly onLoanChange: (filter: LoanFilter) => void;
   readonly onClearFilters: () => void;
   readonly onClose: () => void;
 }
@@ -43,6 +52,8 @@ export function MobileControlsDialog({
   tagOptions,
   tagCounts,
   ratingCounts,
+  loanFilter,
+  loanCounts,
   locations,
   locationScopeBooks,
   locationFilter,
@@ -55,6 +66,7 @@ export function MobileControlsDialog({
   canClearFilters,
   onTagChange,
   onRatingChange,
+  onLoanChange,
   onClearFilters,
   onClose,
 }: MobileControlsDialogProps) {
@@ -76,7 +88,7 @@ export function MobileControlsDialog({
       <SearchBox
         inputId="mobile-search-input"
         formLabel="Rechercher dans vos livres"
-        label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type ou emplacement"
+        label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type, emplacement ou personne du prêt en cours"
         placeholder="Titre, auteur, ISBN, tag…"
         value={query}
         onChange={onQueryChange}
@@ -89,8 +101,11 @@ export function MobileControlsDialog({
           tagOptions={tagOptions}
           tagCounts={tagCounts}
           ratingCounts={ratingCounts}
+          loanFilter={loanFilter}
+          loanCounts={loanCounts}
           onTagChange={onTagChange}
           onRatingChange={onRatingChange}
+          onLoanChange={onLoanChange}
         />
       </div>
       <div className="mobile-controls__section mobile-controls__location">

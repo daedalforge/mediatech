@@ -24,7 +24,8 @@ export type IconName =
   | "i-camera"
   | "i-download"
   | "i-smartphone"
-  | "i-more";
+  | "i-more"
+  | "i-loan";
 
 export function Icon({ name, className = "icon" }: { name: IconName; className?: string }) {
   return (
@@ -61,6 +62,7 @@ export function IconSprite() {
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.2m0 0-3.7-3.7M12 14.2l3.7-3.7M5 19.2h14" /></symbol>
       <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="7" y="3.2" width="10" height="17.6" rx="2" /><path d="M10.8 17.6h2.4" /></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-loan" viewBox="0 0 24 24"><path d="M4 8h15m0 0-3.4-3.4M19 8l-3.4 3.4M20 16H5m0 0 3.4-3.4M5 16l3.4 3.4" /></symbol>
     </svg>
   );
 }

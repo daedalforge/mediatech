@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Book, Location, User } from "../../domain/types.js";
+import type { Book, LoanView, Location, User } from "../../domain/types.js";
 import type { InvitationForUser, LibrarySummary } from "../../shared/api.js";
 import type { FacetSelection } from "../list-query.js";
 import { LocationSelect } from "./LocationSelect.js";
@@ -93,6 +93,21 @@ const BOOKS: readonly Book[] = [
     finishedOn: null,
   },
 ];
+const LOANS: ReadonlyMap<string, LoanView> = new Map([
+  [
+    "b1",
+    {
+      id: "loan-1",
+      bookId: "b1",
+      direction: "lent",
+      counterparty: "Camille",
+      loanedOn: "2026-12-20",
+      dueOn: "2027-01-10",
+      returnedOn: null,
+      state: "active",
+    },
+  ],
+]);
 const FACETS: FacetSelection = { tags: new Set(["classique"]), rating: "four-plus" };
 const INVITATION: InvitationForUser = {
   id: "inv-1",
@@ -105,7 +120,9 @@ const INVITATION: InvitationForUser = {
 function renderBookList(overrides: Partial<{ onOpen: (id: string, trigger: HTMLElement) => void; onStatusChange: (id: string, status: "to-read" | "reading" | "read") => Promise<void> }> = {}) {
   const onOpen = overrides.onOpen ?? vi.fn();
   const onStatusChange = overrides.onStatusChange ?? vi.fn(async () => {});
-  render(<MobileBookList books={BOOKS} onOpen={onOpen} onStatusChange={onStatusChange} />);
+  render(
+    <MobileBookList books={BOOKS} loans={LOANS} onOpen={onOpen} onStatusChange={onStatusChange} />,
+  );
   return { onOpen, onStatusChange };
 }
 
@@ -120,6 +137,7 @@ describe("MobileBookList", () => {
     expect(onStatusChange).toHaveBeenCalledWith("b1", "reading");
     expect(screen.getByRole("img", { name: "Note : 5 sur 5" })).toBeInTheDocument();
     expect(screen.getAllByRole("img", { name: /Note :/ })).toHaveLength(1);
+    expect(screen.getByText("Prêté à Camille")).toBeInTheDocument();
   });
 });
 
@@ -178,6 +196,7 @@ describe("MobileListSummary", () => {
     const onRemoveTag = vi.fn();
     const onRemoveRating = vi.fn();
     const onRemoveLocation = vi.fn();
+    const onRemoveLoan = vi.fn();
     const onClearFilters = vi.fn();
     render(
       <MobileListSummary
@@ -185,12 +204,14 @@ describe("MobileListSummary", () => {
         facets={FACETS}
         tagOrder={["classique", "science-fiction"]}
         locationLabel="Maison › Salon › Étagère A"
+        loanFilter="lent"
         visibleCount={1}
         canClearFilters
         onRemoveQuery={onRemoveQuery}
         onRemoveTag={onRemoveTag}
         onRemoveRating={onRemoveRating}
         onRemoveLocation={onRemoveLocation}
+        onRemoveLoan={onRemoveLoan}
         onClearFilters={onClearFilters}
       />,
     );
@@ -199,11 +220,13 @@ describe("MobileListSummary", () => {
     await user.click(screen.getByRole("button", { name: "Retirer le filtre classique" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre 4 étoiles et plus" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre Prêtés" }));
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(onRemoveQuery).toHaveBeenCalledTimes(1);
     expect(onRemoveTag).toHaveBeenCalledWith("classique");
     expect(onRemoveRating).toHaveBeenCalledTimes(1);
     expect(onRemoveLocation).toHaveBeenCalledTimes(1);
+    expect(onRemoveLoan).toHaveBeenCalledTimes(1);
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
@@ -214,12 +237,14 @@ describe("MobileListSummary", () => {
         facets={{ tags: new Set(), rating: "all" }}
         tagOrder={[]}
         locationLabel={null}
+        loanFilter="all"
         visibleCount={13}
         canClearFilters={false}
         onRemoveQuery={() => undefined}
         onRemoveTag={() => undefined}
         onRemoveRating={() => undefined}
         onRemoveLocation={() => undefined}
+        onRemoveLoan={() => undefined}
         onClearFilters={() => undefined}
       />,
     );
@@ -279,6 +304,7 @@ describe("MobileControlsDialog", () => {
       onQueryChange: vi.fn(),
       onTagChange: vi.fn(),
       onRatingChange: vi.fn(),
+      onLoanChange: vi.fn(),
       onLocationChange: vi.fn(),
       onSortChange: vi.fn(),
       onViewChange: vi.fn(),
@@ -293,6 +319,8 @@ describe("MobileControlsDialog", () => {
       tagOptions: ["classique", "science-fiction"],
       tagCounts: { classique: 1, "science-fiction": 1 },
       ratingCounts: { all: 2, "four-plus": 1, unrated: 1 },
+      loanFilter: "all" as const,
+      loanCounts: { all: 2, lent: 1, borrowed: 0, overdue: 0, none: 1 },
       locations: LOCATIONS,
       locationScopeBooks: BOOKS,
       locationFilter: { kind: "unlocated" as const },
@@ -305,6 +333,7 @@ describe("MobileControlsDialog", () => {
       canClearFilters: true,
       onTagChange: callbacks.onTagChange,
       onRatingChange: callbacks.onRatingChange,
+      onLoanChange: callbacks.onLoanChange,
       onClearFilters: callbacks.onClearFilters,
       onClose: callbacks.onClose,
       ...overrides,
@@ -325,6 +354,9 @@ describe("MobileControlsDialog", () => {
 
     await user.click(within(dialog).getByRole("radio", { name: /Non notés/ }));
     expect(callbacks.onRatingChange).toHaveBeenCalledWith("unrated");
+
+    await user.click(within(dialog).getByRole("radio", { name: /Prêtés/ }));
+    expect(callbacks.onLoanChange).toHaveBeenCalledWith("lent");
 
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: "Filtrer par emplacement" }),

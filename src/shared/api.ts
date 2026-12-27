@@ -1,5 +1,13 @@
 /** Contrats JSON partagés entre l'API et l'interface. */
-import type { Library, LibraryRole, Rating, ReadingStatus, User } from "../domain/types.js";
+import type {
+  Library,
+  LibraryRole,
+  LoanDirection,
+  LoanView,
+  Rating,
+  ReadingStatus,
+  User,
+} from "../domain/types.js";
 
 /** Livre candidat renvoyé par la recherche de métadonnées. */
 export interface BookMetadata {
@@ -27,6 +35,23 @@ export interface CreateBookPayload {
 
 /** Corps accepté par `PATCH /api/libraries/:libraryId/books/:id`. */
 export type UpdateBookPayload = Partial<CreateBookPayload>;
+
+/** Corps accepté par `POST /api/libraries/:libraryId/books/:id/loans`. */
+export interface CreateLoanPayload {
+  direction: LoanDirection;
+  counterparty: string;
+  loanedOn?: string;
+  dueOn?: string | null;
+}
+
+/** Corps accepté par `PATCH /api/libraries/:libraryId/books/:id/loans/:loanId`. */
+export type UpdateLoanPayload = Partial<CreateLoanPayload>;
+
+/** Réponse de `GET /api/libraries/:libraryId/loans`. */
+export interface LibraryLoansResponse {
+  readonly today: string;
+  readonly loans: readonly LoanView[];
+}
 
 /** Corps accepté par `POST /api/auth/register`. */
 export interface RegisterPayload {

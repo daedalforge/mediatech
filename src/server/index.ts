@@ -13,6 +13,7 @@ import { createMetadataProviderChain } from "./metadata/compose.js";
 import { createGoogleBooksMetadataProvider } from "./metadata/google.js";
 import { SqliteLibrariesRepository } from "./libraries/repository.js";
 import { SqliteLocationsRepository } from "./locations/repository.js";
+import { SqliteLoansRepository } from "./loans/repository.js";
 import {
   SqliteCoverCacheRepository,
   SqliteCoverUploadRepository,
@@ -70,6 +71,7 @@ async function main(): Promise<void> {
     books,
     libraries: new SqliteLibrariesRepository(db),
     locations: new SqliteLocationsRepository(db),
+    loans: new SqliteLoansRepository(db),
     covers,
     uploads,
     accounts,

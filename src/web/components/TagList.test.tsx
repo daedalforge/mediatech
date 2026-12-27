@@ -69,6 +69,7 @@ describe("BookCard — aperçu des tags", () => {
         <BookCard
           book={book}
           locationLabel={null}
+          loan={null}
           onOpen={vi.fn()}
           onStatusChange={vi.fn(async () => undefined)}
         />

@@ -1,6 +1,14 @@
-import type { Book } from "../domain/types.js";
+import type { Book, LoanView } from "../domain/types.js";
 
 export type RatingFilter = "all" | "four-plus" | "unrated";
+export const LOAN_FILTERS = [
+  { key: "all", label: "Tous les prêts" },
+  { key: "lent", label: "Prêtés" },
+  { key: "borrowed", label: "Empruntés" },
+  { key: "overdue", label: "En retard" },
+  { key: "none", label: "Sans prêt" },
+] as const;
+export type LoanFilter = (typeof LOAN_FILTERS)[number]["key"];
 export type BookView = "grid" | "list";
 export type FacetKey = "tags" | "rating";
 export type SortHeaderKind = "title" | "rating" | "added" | "location";
@@ -69,6 +77,50 @@ export function matchesRatingFilter(book: Pick<Book, "rating">, rating: RatingFi
   if (rating === "all") return true;
   if (rating === "four-plus") return book.rating !== null && book.rating >= 4;
   return book.rating === null;
+}
+
+export function matchesLoanFilter(loan: LoanView | null, filter: LoanFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "none":
+      return loan === null;
+    case "lent":
+      return loan !== null && loan.direction === "lent";
+    case "borrowed":
+      return loan !== null && loan.direction === "borrowed";
+    case "overdue":
+      return loan !== null && loan.state === "overdue";
+  }
+}
+
+export function loanFilterLabel(filter: LoanFilter): string {
+  return LOAN_FILTERS.find((option) => option.key === filter)?.label ?? filter;
+}
+
+/** Compte les livres par état de prêt ; le périmètre fourni ignore déjà ce filtre. */
+export function loanFacetCounts(
+  books: readonly Pick<Book, "id">[],
+  activeLoan: (bookId: string) => LoanView | null,
+): Record<LoanFilter, number> {
+  const counts: Record<LoanFilter, number> = {
+    all: books.length,
+    lent: 0,
+    borrowed: 0,
+    overdue: 0,
+    none: 0,
+  };
+  for (const book of books) {
+    const loan = activeLoan(book.id);
+    if (loan === null) {
+      counts.none += 1;
+      continue;
+    }
+    if (loan.direction === "lent") counts.lent += 1;
+    else counts.borrowed += 1;
+    if (loan.state === "overdue") counts.overdue += 1;
+  }
+  return counts;
 }
 
 /** ET entre les facettes, OU à l'intérieur de chaque facette. */

@@ -211,6 +211,23 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE books ADD COLUMN enrichment_checked_at TEXT;
     `,
   },
+  {
+    version: 10,
+    name: "book_loans",
+    sql: `
+      CREATE TABLE book_loans (
+        id TEXT PRIMARY KEY NOT NULL,
+        book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        direction TEXT NOT NULL CHECK (direction IN ('lent', 'borrowed')),
+        counterparty TEXT NOT NULL,
+        loaned_on TEXT NOT NULL,
+        due_on TEXT,
+        returned_on TEXT
+      );
+      CREATE INDEX book_loans_book_id_idx ON book_loans(book_id);
+      CREATE UNIQUE INDEX book_loans_active_idx ON book_loans(book_id) WHERE returned_on IS NULL;
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */
