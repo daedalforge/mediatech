@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Book, LoanView, Location, User } from "../../domain/types.js";
@@ -316,6 +316,34 @@ describe("MobileAppBar", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Rechercher et filtrer/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter un livre" })).not.toBeInTheDocument();
+  });
+
+  it("passe la couche fixe en fond protecteur au défilement", () => {
+    render(
+      <MobileAppBar
+        title="Mon carnet"
+        summary="6 livres · 2 bibliothèques"
+        canOpenControls
+        canAdd
+        activeFilterCount={0}
+        onOpenControls={() => undefined}
+        onAdd={() => undefined}
+      />,
+    );
+    const header = screen.getByRole("heading", { name: "Mon carnet" }).closest("header");
+    expect(header).not.toHaveClass("is-scrolled");
+
+    act(() => {
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 24 });
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(header).toHaveClass("is-scrolled");
+
+    act(() => {
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(header).not.toHaveClass("is-scrolled");
   });
 });
 

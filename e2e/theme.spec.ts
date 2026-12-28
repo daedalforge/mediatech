@@ -59,7 +59,7 @@ test.describe("thème et navigation mobile", () => {
     request,
   }) => {
     await prepareThemePage(page, request);
-    const art = page.locator(".mobile-appbar .theme-header-art");
+    const art = page.locator(".mobile-theme-band .theme-header-art");
     await expect(art).toHaveAttribute("src", "/theme-art/carnet.svg");
     await expect(page.locator(".mobile-appbar__summary")).toContainText(
       "1 livre · 1 bibliothèque",
@@ -106,7 +106,7 @@ test.describe("thème et navigation mobile", () => {
     await page.evaluate("localStorage.clear()");
     await page.reload();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
-    await expect(page.locator(".mobile-appbar .theme-header-art")).toHaveAttribute(
+    await expect(page.locator(".mobile-theme-band .theme-header-art")).toHaveAttribute(
       "src",
       "/theme-art/sombre.svg",
     );
