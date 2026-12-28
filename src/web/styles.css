@@ -1288,3 +1288,10 @@ fieldset.field > legend.field__label{margin-bottom:8px}
   .dialog--tags .search{width:100%}
   .members-group__head .btn{min-height:40px}
 }
+
+/* iOS Safari zoome le viewport quand un champ de formulaire sous 16 px reçoit le focus. */
+@media (pointer:coarse){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
+  select,
+  textarea{font-size:16px !important}
+}

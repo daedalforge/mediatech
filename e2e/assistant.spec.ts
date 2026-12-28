@@ -314,7 +314,13 @@ test.describe("bibliothécaire — mobile", () => {
     const box = await assistant.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(389);
     expect(box?.height).toBeGreaterThanOrEqual(843);
-    await assistant.getByLabel("Votre question").fill("Où est rangé Dune ?");
+    const question = assistant.getByLabel("Votre question");
+    const questionFontSize = (await page.evaluate(`(() => {
+      const input = document.querySelector("dialog.assistant-panel .assistant-input");
+      return input ? parseFloat(getComputedStyle(input).fontSize) : 0;
+    })()`)) as number;
+    expect(questionFontSize).toBeGreaterThanOrEqual(16);
+    await question.fill("Où est rangé Dune ?");
     await assistant.getByRole("button", { name: "Envoyer la question" }).click();
     await expect(assistant.getByText(/Dune se trouve dans Maison › Chambre › Étagère A/)).toBeVisible();
     const overflow = await page.evaluate(

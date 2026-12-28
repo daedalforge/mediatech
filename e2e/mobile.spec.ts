@@ -2,6 +2,19 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { attachSession, createAccount } from "./helpers.js";
 
+/** iOS Safari zoome le viewport quand un contrôle de formulaire sous 16 px reçoit le focus. */
+async function expectTouchControlsAtLeast16(page: Page, rootSelector = "body"): Promise<void> {
+  const sizes = (await page.evaluate(`(() => {
+    const root = document.querySelector(${JSON.stringify(rootSelector)});
+    if (!root) return [];
+    return Array.from(
+      root.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), select, textarea'),
+    ).map((element) => parseFloat(getComputedStyle(element).fontSize));
+  })()`)) as number[];
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const size of sizes) expect(size).toBeGreaterThanOrEqual(16);
+}
+
 const MOBILE_BOOKS = [
   { title: "Dune", author: "Frank Herbert", status: "read", rating: 5, tags: ["classique", "science-fiction"] },
   { title: "La Peste", author: "Albert Camus", status: "to-read", tags: ["classique"] },
@@ -115,6 +128,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
     expect(Math.abs(geometry.coverHeight - geometry.cardContentHeight)).toBeLessThan(1.5);
     expect(geometry.statusHeight).toBeGreaterThanOrEqual(24);
     expect(geometry.statusHeight).toBeLessThanOrEqual(32);
+    await expectTouchControlsAtLeast16(page);
 
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations).toEqual([]);
@@ -128,6 +142,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
 
     await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
+    await expectTouchControlsAtLeast16(page, "dialog[open]");
     const controlsAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(controlsAccessibility.violations).toEqual([]);
     await dialog.getByRole("searchbox").fill("Dune");
