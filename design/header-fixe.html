@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — le titre et les actions restent, l’image défile</title>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("../public/fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
+
+:root{
+  --stage:#E8E1D4;
+  --stage-ink:#1B241F;
+  --stage-ink-2:#465047;
+  --stage-line:#CFC5B3;
+  --serif:"Instrument Serif", Georgia, "Times New Roman", serif;
+  --sans:"Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+
+  --bg:#F0ECE2;
+  --paper:#F0ECE2;
+  --paper-2:#F4EFE4;
+  --surface:#FCFAF4;
+  --surface-2:#F4EFE4;
+  --surface-3:#E9E2D6;
+  --ink:#1B241F;
+  --ink-2:#465047;
+  --ink-3:#5F675E;
+  --line:#DBD4C5;
+  --line-strong:#C6BDAB;
+  --accent:#1F4A3D;
+  --accent-ink:#FBF6EA;
+  --accent-text:#1F4A3D;
+  --accent-soft:#E3EDE7;
+  --brass:#B18543;
+  --danger:#913E31;
+  --read-fg:#35614B;
+  --read-bg:#E6EFE9;
+  --toread-fg:#625F58;
+  --toread-bg:#EFEDE7;
+  --reading-fg:#8B5A12;
+  --reading-bg:#F7EEDC;
+  --shadow-soft:0 14px 34px rgba(38,32,20,.10);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  min-height:100vh;
+  background:
+    radial-gradient(circle at 86% 8%, rgba(255,255,255,.55), transparent 28%),
+    radial-gradient(circle at 4% 96%, rgba(177,133,67,.10), transparent 24%),
+    var(--stage);
+  color:var(--stage-ink);
+  font-family:var(--sans);
+  font-size:15px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sr-only{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important;border:0 !important}
+
+.page{width:100%;max-width:1180px;margin:0 auto;padding:38px 30px 60px}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:38px}
+.brandline{display:flex;align-items:center;gap:9px;margin:0 0 18px;color:var(--stage-ink-2);font-size:11.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase}
+.brandline__dot{width:7px;height:7px;border-radius:50%;background:var(--brass)}
+.brandline__slash{color:var(--stage-line)}
+.page-head h1{max-width:17ch;font-family:var(--serif);font-weight:400;font-size:clamp(38px,5.2vw,64px);line-height:.98;letter-spacing:-.022em;text-wrap:balance}
+.page-head h1 em{font-style:italic;color:#284B40}
+.page-head__badge{display:inline-flex;align-items:center;gap:8px;margin-bottom:6px;padding:8px 13px;border:1px solid var(--stage-line);border-radius:999px;background:rgba(252,250,244,.55);color:var(--stage-ink-2);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.page-head__badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 408px;gap:clamp(38px,6vw,84px);align-items:start}
+.side{max-width:590px;padding-top:8px}
+.lede{max-width:57ch;color:var(--stage-ink-2);font-size:clamp(15px,1.45vw,17px);line-height:1.65}
+.lede strong{color:var(--stage-ink);font-weight:600}
+.principle{margin-top:26px;border-top:1px solid var(--stage-line)}
+.principle__row{display:grid;grid-template-columns:28px minmax(0,1fr);gap:13px;padding:14px 0;border-bottom:1px solid var(--stage-line)}
+.principle__icon{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#DDD5C4;color:var(--stage-ink-2);font-size:14px}
+.principle__title{display:block;color:var(--stage-ink);font-size:13px;font-weight:600;line-height:1.35}
+.principle__text{display:block;margin-top:2px;color:var(--stage-ink-2);font-size:12.5px;line-height:1.45}
+.principle__row--accent .principle__icon{background:var(--accent-soft);color:var(--accent-text)}
+
+.controls{display:flex;flex-direction:column;gap:17px;margin-top:28px}
+.control{display:flex;flex-direction:column;gap:8px}
+.control__label{color:var(--stage-ink-2);font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase}
+.segmented{display:inline-flex;align-self:flex-start;gap:3px;padding:3px;border:1px solid var(--stage-line);border-radius:9px;background:rgba(252,250,244,.5)}
+.segmented__item{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--stage-ink-2);font-size:12px;font-weight:500}
+.segmented__item:hover{background:rgba(255,255,255,.55);color:var(--stage-ink)}
+.segmented__item[aria-pressed="true"]{background:var(--surface);color:var(--stage-ink);box-shadow:0 1px 5px rgba(38,32,20,.10)}
+.segmented__swatch{width:11px;height:11px;border:1px solid rgba(27,36,31,.25);border-radius:50%}
+.buttons{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border:1px solid var(--stage-line);border-radius:5px;background:rgba(252,250,244,.62);color:var(--stage-ink);font-size:12.5px;font-weight:500}
+.btn:hover{border-color:var(--stage-ink-2);background:var(--surface)}
+.btn--primary{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.btn--primary:hover{border-color:#17382F;background:#17382F}
+.state{display:flex;align-items:flex-start;gap:9px;margin-top:2px;padding:11px 13px;border:1px solid var(--stage-line);border-radius:7px;background:rgba(252,250,244,.42);color:var(--stage-ink-2);font-size:12px;line-height:1.45}
+.state__dot{flex:none;width:7px;height:7px;margin-top:5px;border-radius:50%;background:var(--brass);transition:background-color 180ms var(--ease)}
+.state.is-scrolled .state__dot{background:var(--accent)}
+.hint{margin-top:14px;color:#6E6B60;font-size:11px;line-height:1.45}
+
+.phone-col{display:flex;flex-direction:column;align-items:center;gap:13px}
+.device-frame{width:408px;max-width:100%;padding:9px;border-radius:51px;background:#1E231F;box-shadow:0 32px 70px rgba(38,32,20,.26), inset 0 0 0 1px rgba(255,255,255,.08)}
+.device-screen{
+  position:relative;width:390px;max-width:100%;height:844px;overflow:hidden;isolation:isolate;
+  border-radius:42px;background:var(--bg);color:var(--ink);
+  --bg:#F0ECE2;--paper:#F0ECE2;--paper-2:#F4EFE4;--surface:#FCFAF4;--surface-2:#F4EFE4;--surface-3:#E9E2D6;
+  --ink:#1B241F;--ink-2:#465047;--ink-3:#5F675E;--line:#DBD4C5;--line-strong:#C6BDAB;
+  --accent:#1F4A3D;--accent-ink:#FBF6EA;--accent-text:#1F4A3D;--accent-soft:#E3EDE7;--brass:#B18543;
+  --read-fg:#35614B;--read-bg:#E6EFE9;--toread-fg:#625F58;--toread-bg:#EFEDE7;--reading-fg:#8B5A12;--reading-bg:#F7EEDC;
+}
+.device-screen[data-theme="hiver"]{
+  --bg:#E7F0F3;--paper:#E7F0F3;--paper-2:#F0F7F8;--surface:#FBFDFE;--surface-2:#F0F7F8;--surface-3:#DDECEF;
+  --ink:#0F2A34;--ink-2:#34525E;--ink-3:#506B76;--line:#D0E2E6;--line-strong:#B0CCD3;
+  --accent:#28606E;--accent-ink:#F7FCFD;--accent-text:#28606E;--accent-soft:#D9EBEF;--brass:#A04747;
+  --read-fg:#2B5E55;--read-bg:#DFEEEB;--toread-fg:#586C72;--toread-bg:#E8F0F1;--reading-fg:#865C16;--reading-bg:#F7EEDC;
+}
+.scroll{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;background:var(--bg)}
+.scroll::-webkit-scrollbar{display:none}
+
+.art-band{position:relative;width:100%;aspect-ratio:168 / 104;overflow:hidden;background:var(--bg)}
+.art-band svg{position:absolute;inset:0;display:block;width:100%;height:100%}
+.art-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 94%,transparent) 0%,color-mix(in srgb,var(--bg) 88%,transparent) 31%,color-mix(in srgb,var(--bg) 82%,transparent) 35%,color-mix(in srgb,var(--bg) 32%,transparent) 58%,color-mix(in srgb,var(--bg) 26%,transparent) 78%,color-mix(in srgb,var(--bg) 44%,transparent) 100%)}
+
+.book-list{display:flex;flex-direction:column;gap:10px;padding:10px 16px calc(86px + env(safe-area-inset-bottom))}
+.book{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:12px;row-gap:8px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);box-shadow:0 1px 2px rgba(20,48,58,.05)}
+.cover{position:relative;grid-column:1;grid-row:1 / span 2;align-self:stretch;min-height:118px;overflow:hidden;border-radius:3px;background:linear-gradient(155deg,var(--cover),color-mix(in srgb,var(--cover) 74%,#000));color:#F7EBDD}
+.cover::before{content:"";position:absolute;inset:0 auto 0 0;width:9px;background:rgba(0,0,0,.18)}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,rgba(255,255,255,.13),transparent 42%)}
+.cover__initial{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:var(--serif);font-size:24px;line-height:1}
+.cover__title{position:absolute;right:7px;bottom:7px;left:15px;font-family:var(--serif);font-size:9.5px;line-height:1.05;opacity:.9}
+.book__body{grid-column:2;min-width:0}
+.book__title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-family:var(--serif);font-weight:400;font-size:18px;line-height:1.12;color:var(--ink);overflow-wrap:anywhere}
+.book__author{margin-top:4px;color:var(--ink-2);font-size:11.5px;line-height:1.3}
+.book__place{display:flex;align-items:center;gap:4px;min-width:0;margin-top:4px;color:var(--ink-3);font-size:11px;line-height:1.3}
+.book__place svg{flex:none;width:12px;height:12px}
+.book__place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book__tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag{display:inline-flex;align-items:center;min-height:20px;padding:2px 6px;border-radius:3px;background:var(--surface-2);color:var(--ink-2);font-size:10.5px;line-height:1.2}
+.book__meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:2;min-width:0}
+.status{position:relative;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 22px 0 24px;border:0;border-radius:3px;font-size:11.5px;font-weight:500;line-height:1}
+.status svg{width:13px;height:13px}
+.status--read{background:var(--read-bg);color:var(--read-fg)}
+.status--toread{background:var(--toread-bg);color:var(--toread-fg)}
+.status--reading{background:var(--reading-bg);color:var(--reading-fg)}
+.status__mark{position:absolute;left:7px;width:13px;height:13px}
+.status__chevron{position:absolute;right:5px;width:10px;height:10px}
+.stars{display:inline-flex;gap:2px;color:var(--brass);font-size:14px;line-height:1;letter-spacing:.04em}
+
+.top-layer{
+  position:absolute;inset:0 0 auto 0;z-index:5;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  padding:14px 16px 12px;
+  border-bottom:1px solid transparent;
+  background:transparent;
+  pointer-events:none;
+  transition:background-color 200ms var(--ease),border-color 200ms var(--ease),box-shadow 200ms var(--ease),backdrop-filter 200ms var(--ease);
+}
+.top-layer.is-scrolled{
+  background:color-mix(in srgb,var(--paper) 88%,transparent);
+  border-bottom-color:color-mix(in srgb,var(--line) 80%,transparent);
+  box-shadow:0 10px 22px -22px rgba(20,42,50,.65);
+  backdrop-filter:blur(14px) saturate(1.08);
+}
+.top-layer__title-group{min-width:0;flex:1 1 auto}
+.top-layer__name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--serif);font-weight:400;font-size:clamp(24px,7vw,29px);line-height:1.05;letter-spacing:-.01em;color:var(--ink);text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent)}
+.top-layer__summary{margin-top:4px;overflow:hidden;color:var(--ink-2);font-size:11.5px;line-height:1.25;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent)}
+.top-layer__actions{display:flex;flex:none;align-items:flex-start;gap:0;pointer-events:auto}
+.icon-button{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink-2);filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent));transition:background-color 180ms var(--ease),color 180ms var(--ease)}
+.icon-button:hover{background:color-mix(in srgb,var(--surface) 58%,transparent);color:var(--ink)}
+.icon-button svg{width:21px;height:21px}
+.icon-button--add{color:var(--accent-text)}
+.icon-button--add svg{width:22px;height:22px}
+.icon-button--add:hover{color:var(--accent-text)}
+
+.bottom-nav{
+  position:absolute;right:0;bottom:0;left:0;z-index:6;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;
+  min-height:calc(64px + env(safe-area-inset-bottom));
+  padding:5px 8px calc(7px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);
+  background:color-mix(in srgb,var(--surface) 95%,transparent);
+  backdrop-filter:blur(12px);
+}
+.bottom-nav__item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:4px 6px;border:0;border-radius:12px;background:transparent;color:var(--ink-3);font-size:10.5px;font-weight:500;line-height:1.1}
+.bottom-nav__item svg{width:20px;height:20px}
+.bottom-nav__item[aria-current="page"]{color:var(--accent-text)}
+.bottom-nav__item:hover{background:color-mix(in srgb,var(--paper-2) 74%,transparent)}
+
+.toast{
+  position:absolute;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));z-index:8;
+  max-width:calc(100% - 32px);padding:10px 14px;border-radius:999px;
+  background:var(--ink);color:var(--surface);font-size:12px;line-height:1.3;text-align:center;
+  box-shadow:0 10px 24px rgba(14,26,29,.25);
+  opacity:0;pointer-events:none;transform:translate(-50%,8px);
+  transition:opacity 160ms var(--ease),transform 160ms var(--ease);
+}
+.toast.is-visible{opacity:1;transform:translate(-50%,0)}
+
+.phone-caption{display:flex;align-items:center;gap:8px;color:#6E6B60;font-size:11px;line-height:1.4;text-align:center}
+.phone-caption::before,.phone-caption::after{content:"";width:24px;height:1px;background:var(--stage-line)}
+
+@media (max-width:1040px){
+  .workspace{grid-template-columns:minmax(0,1fr);gap:46px}
+  .side{max-width:660px;padding-top:0}
+  .phone-col{order:-1}
+}
+@media (max-width:560px){
+  .page{padding:22px 0 40px}
+  .page-head{padding-inline:18px;margin-bottom:28px}
+  .page-head h1{font-size:clamp(35px,12vw,48px)}
+  .side{padding-inline:18px}
+  .device-frame{width:100%;padding:0;border-radius:0;box-shadow:none;background:transparent}
+  .device-screen{width:100%;height:min(844px,calc(100dvh - 28px));border-radius:0}
+  .phone-caption{padding-inline:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto !important;transition-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <p class="brandline"><span class="brandline__dot"></span>Mediatech <span class="brandline__slash">/</span> maquette mobile</p>
+      <h1>L’image défile.<br><em>Le titre et les actions restent.</em></h1>
+    </div>
+    <span class="page-head__badge">À valider</span>
+  </header>
+
+  <div class="workspace">
+    <section class="side" aria-labelledby="principe-title">
+      <p class="lede">Le bandeau illustré garde la hauteur de l’image et <strong>défile avec la liste</strong>. Le titre « Mon carnet », les compteurs, la recherche et l’ajout vivent dans une <strong>couche fixe au-dessus</strong>, hors du flux : l’image passe dessous sans les déplacer. Au repos la couche est transparente ; dès que la liste défile, un fond protecteur apparaît pour garder le texte lisible et les boutons cliquables.</p>
+
+      <div class="principle" aria-labelledby="principe-title">
+        <h2 class="sr-only" id="principe-title">Principe</h2>
+        <div class="principle__row">
+          <span class="principle__icon" aria-hidden="true">▤</span>
+          <span><strong class="principle__title">Bandeau illustré</strong><span class="principle__text">Dans le flux : il défile avec les cartes, en entier, sans recadrage.</span></span>
+        </div>
+        <div class="principle__row principle__row--accent">
+          <span class="principle__icon" aria-hidden="true">✳</span>
+          <span><strong class="principle__title">Titre, compteurs et actions</strong><span class="principle__text">Couche fixe en superposition, jamais poussée vers le bas. Recherche et + restent toujours cliquables.</span></span>
+        </div>
+        <div class="principle__row">
+          <span class="principle__icon" aria-hidden="true">≡</span>
+          <span><strong class="principle__title">Barre basse</strong><span class="principle__text">Inchangée : Carnet, Bibliothécaire et Réglages restent fixes en bas.</span></span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control">
+          <span class="control__label">Thème de l’aperçu</span>
+          <div class="segmented" role="group" aria-label="Thème de l’aperçu">
+            <button class="segmented__item" type="button" data-theme-button="carnet" aria-pressed="true"><span class="segmented__swatch" style="background:#1F4A3D"></span>Carnet</button>
+            <button class="segmented__item" type="button" data-theme-button="hiver" aria-pressed="false"><span class="segmented__swatch" style="background:#28606E"></span>Hiver</button>
+          </div>
+        </div>
+        <div class="control">
+          <span class="control__label">Défilement de l’aperçu</span>
+          <div class="buttons">
+            <button class="btn btn--primary" id="scrollButton" type="button">Défiler la liste</button>
+            <button class="btn" id="topButton" type="button">Revenir en haut</button>
+          </div>
+        </div>
+        <div class="state" id="stateBox" role="status" aria-live="polite">
+          <span class="state__dot" aria-hidden="true"></span>
+          <span id="stateText">Au repos : la couche titre et actions est transparente sur l’image.</span>
+        </div>
+        <p class="hint">On peut aussi faire défiler directement dans le téléphone à la molette, au doigt ou au clavier.</p>
+      </div>
+    </section>
+
+    <section class="phone-col" aria-label="Aperçu du carnet mobile">
+      <div class="device-frame">
+        <div class="device-screen" id="deviceScreen" data-theme="carnet" aria-label="Aperçu du carnet mobile">
+          <div class="scroll" id="scroller" tabindex="0" role="region" aria-label="Contenu défilant : illustration et liste des livres">
+            <div class="art-band" aria-hidden="true">
+              <svg viewBox="0 0 168 104" preserveAspectRatio="xMidYMid slice">
+                <use id="artUse" href="#art-carnet"></use>
+              </svg>
+              <span class="art-veil"></span>
+            </div>
+            <div class="book-list" id="bookList"></div>
+          </div>
+
+          <header class="top-layer" id="topLayer" aria-label="Titre et actions du carnet">
+            <div class="top-layer__title-group">
+              <h2 class="top-layer__name">Mon carnet</h2>
+              <p class="top-layer__summary">8 livres · 1 bibliothèque</p>
+            </div>
+            <div class="top-layer__actions">
+              <button class="icon-button" type="button" data-action="search" aria-label="Rechercher et filtrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16.2 16.2 4.6 4.6"></path></svg>
+              </button>
+              <button class="icon-button icon-button--add" type="button" data-action="add" aria-label="Ajouter un livre">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+              </button>
+            </div>
+          </header>
+
+          <nav class="bottom-nav" aria-label="Navigation principale">
+            <button class="bottom-nav__item" type="button" aria-current="page">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C9.8 5.2 7.7 4.7 5 4.5v12.2c2.7.2 4.8.7 7 2 2.2-1.3 4.3-1.8 7-2V4.5c-2.7.2-4.8.7-7 2Z"></path><path d="M12 6.5v12.2"></path></svg>
+              Carnet
+            </button>
+            <button class="bottom-nav__item" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.4 4.1L17.5 8.5l-4.1 1.4L12 14l-1.4-4.1L6.5 8.5l4.1-1.4Z"></path><path d="m18.5 14 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"></path><path d="m5 14 .6 1.7 1.7.6-1.7.6L5 18.6l-.6-1.7L2.7 16.3l1.7-.6Z"></path></svg>
+              Bibliothécaire
+            </button>
+            <button class="bottom-nav__item" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 17h14"></path><circle cx="9" cy="7" r="2"></circle><circle cx="15" cy="17" r="2"></circle><path d="M15 7h4M5 17h4"></path></svg>
+              Réglages
+            </button>
+          </nav>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="phone-caption">Maquette interactive · 390 × 844 px</p>
+    </section>
+  </div>
+</main>
+
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="art-carnet" viewBox="0 0 168 104">
+    <rect width="168" height="104" fill="#F3EBDD"/>
+    <rect y="79" width="168" height="25" fill="#E2D3BA"/>
+    <ellipse cx="82" cy="90" rx="58" ry="6" fill="#D4C1A1"/>
+    <circle cx="133" cy="31" r="18" fill="#F6E8C6" opacity=".45"/>
+    <rect x="51" y="29" width="55" height="47" rx="15" fill="#1F4A3D"/>
+    <rect x="61" y="39" width="35" height="23" rx="9" fill="#2A5C4A"/>
+    <rect x="45" y="63" width="68" height="17" rx="7" fill="#2A5C4A"/>
+    <rect x="34" y="50" width="16" height="32" rx="8" fill="#1F4A3D"/>
+    <rect x="108" y="50" width="16" height="32" rx="8" fill="#1F4A3D"/>
+    <rect x="48" y="80" width="4" height="9" rx="2" fill="#B18543"/>
+    <rect x="106" y="80" width="4" height="9" rx="2" fill="#B18543"/>
+    <rect x="65" y="65" width="26" height="12" rx="3" fill="#F5E9D3"/>
+    <path d="M78 65v12" stroke="#C2A777" stroke-width="1"/>
+    <path d="M68 68h7M81 68h7M68 71h6M82 71h6" stroke="#917B5D" stroke-width=".7"/>
+    <rect x="131" y="42" width="3" height="47" fill="#B18543"/>
+    <path d="M121 42h23l-5-15h-13Z" fill="#F2D8A6"/>
+    <rect x="121" y="42" width="23" height="2" fill="#B18543"/>
+    <ellipse cx="132.5" cy="89" rx="10" ry="2.5" fill="#B18543"/>
+    <rect x="18" y="70" width="27" height="4" rx="2" fill="#C4A26B"/>
+    <rect x="20" y="74" width="2" height="15" fill="#B18543"/>
+    <rect x="42" y="74" width="2" height="15" fill="#B18543"/>
+    <rect x="24" y="65" width="15" height="4" rx="1" fill="#F5E9D3"/>
+    <rect x="23" y="61" width="16" height="4" rx="1" fill="#913E31"/>
+    <rect x="25" y="57" width="14" height="4" rx="1" fill="#C6A362"/>
+  </symbol>
+  <symbol id="art-hiver" viewBox="0 0 168 104">
+    <rect width="168" height="104" fill="#DFEDF1"/>
+    <circle cx="132" cy="22" r="17" fill="#F7FBFC" opacity=".3"/>
+    <circle cx="132" cy="22" r="10" fill="#F1D49C"/>
+    <circle cx="136" cy="19" r="9" fill="#DFEDF1"/>
+    <g fill="#F9FCFD">
+      <circle cx="24" cy="20" r=".9"/><circle cx="51" cy="14" r=".7"/><circle cx="76" cy="24" r=".8"/>
+      <circle cx="105" cy="18" r=".6"/><circle cx="154" cy="34" r=".8"/><circle cx="90" cy="39" r=".6"/>
+    </g>
+    <path d="M0 74C24 59 42 62 62 72 82 60 102 61 124 70 141 61 155 64 168 69V104H0Z" fill="#C6DDE3"/>
+    <path d="M0 83C30 71 50 78 75 85 100 72 124 78 143 81 154 76 161 77 168 78V104H0Z" fill="#EFF8FA"/>
+    <ellipse cx="88" cy="91" rx="51" ry="5" fill="#C3DDE4"/>
+    <path d="M0 94C34 88 57 97 85 95 113 93 139 98 168 91V104H0Z" fill="#FAFDFE"/>
+    <g>
+      <rect x="35" y="86" width="5" height="14" fill="#3D5054"/>
+      <path d="M38 31 24 57h28Z" fill="#2E5A63"/>
+      <path d="M38 45 19 74h38Z" fill="#2B535C"/>
+      <path d="M38 60 14 90h48Z" fill="#244B54"/>
+      <path d="M38 31 30 46h16Z" fill="#F8FCFD"/>
+      <path d="M38 45 27 61h22Z" fill="#F8FCFD" opacity=".92"/>
+      <path d="M38 60 22 78h32Z" fill="#F8FCFD" opacity=".86"/>
+    </g>
+    <g>
+      <rect x="61" y="89" width="4" height="11" fill="#3D5054"/>
+      <path d="M63 47 52 69h22Z" fill="#4B7A82"/>
+      <path d="M63 60 47 85h32Z" fill="#3F6E77"/>
+      <path d="M63 75 43 94h40Z" fill="#35636C"/>
+      <path d="M63 47 57 59h12Z" fill="#F8FCFD" opacity=".95"/>
+      <path d="M63 60 53 76h20Z" fill="#F8FCFD" opacity=".88"/>
+    </g>
+    <g>
+      <rect x="83" y="91" width="3" height="8" fill="#3D5054"/>
+      <path d="M84 61 76 76h16Z" fill="#5B8790"/>
+      <path d="M84 72 73 89h22Z" fill="#4C7B84"/>
+      <path d="M84 61 79 69h10Z" fill="#F8FCFD" opacity=".9"/>
+    </g>
+    <g>
+      <rect x="101" y="79" width="3" height="9" fill="#3D5054"/>
+      <path d="M102 61 96 76h12Z" fill="#5B8790"/>
+      <path d="M102 70 92 85h20Z" fill="#4C7B84"/>
+    </g>
+    <g>
+      <rect x="134" y="54" width="5" height="12" fill="#A04747"/>
+      <rect x="133" y="52" width="7" height="3.2" rx="1" fill="#F8FCFD"/>
+      <path d="M137 51c-2-3 2-5 0-8s3-5 2-7" fill="none" stroke="#F8FCFD" stroke-width="1.1" stroke-linecap="round" opacity=".7"/>
+      <rect x="109" y="67" width="30" height="24" fill="#9B4D48"/>
+      <rect x="132" y="67" width="7" height="24" fill="#82403E"/>
+      <path d="M103 69 124 50 145 69Z" fill="#F8FCFD"/>
+      <path d="M103 69h42l-2 3h-38Z" fill="#B8D0D6"/>
+      <rect x="114" y="75" width="8" height="8" rx="1" fill="#F2C97D"/>
+      <path d="M118 75v8M114 79h8" stroke="#7A4B32" stroke-width=".7"/>
+      <rect x="130" y="75" width="4" height="5" fill="#F2C97D"/>
+      <rect x="125" y="79" width="6" height="12" rx="1" fill="#4C3531"/>
+      <circle cx="129.5" cy="85" r=".6" fill="#E8C48A"/>
+      <path d="M109 86c5 1 9 2 11 5h-15c1-2 2-3 4-5Z" fill="#F2C97D" opacity=".28"/>
+    </g>
+    <g fill="#F8FCFD" opacity=".92">
+      <circle cx="12" cy="41" r=".8"/><circle cx="112" cy="33" r=".8"/><circle cx="146" cy="43" r=".7"/>
+      <circle cx="55" cy="34" r=".6"/><circle cx="158" cy="60" r=".6"/>
+    </g>
+    <g fill="#A04747"><circle cx="26" cy="94" r="1.1"/><circle cx="30" cy="96" r=".8"/><circle cx="21" cy="96" r=".7"/></g>
+  </symbol>
+</svg>
+
+<script>
+const BOOKS = [
+  { title: "Dune", author: "Frank Herbert", initial: "D", cover: "#5C2337", status: "read", statusLabel: "Lu", tags: ["classique", "science-fiction"], rating: 5 },
+  { title: "La Peste", author: "Albert Camus", initial: "P", cover: "#7A2F2B", status: "to-read", statusLabel: "À lire", tags: ["classique"], rating: 0 },
+  { title: "Le Hobbit", author: "J.R.R. Tolkien", initial: "H", cover: "#4B3528", status: "reading", statusLabel: "En cours", tags: ["fantasy"], rating: 4 },
+  { title: "Sapiens", author: "Yuval Noah Harari", initial: "S", cover: "#1F3E56", status: "reading", statusLabel: "En cours", tags: ["essai", "histoire"], rating: 0 },
+  { title: "Les Fourmis", author: "Bernard Werber", initial: "F", cover: "#3B2A4A", status: "to-read", statusLabel: "À lire", tags: ["science-fiction"], rating: 0 },
+  { title: "Akira, tome 1", author: "Katsuhiro Otomo", initial: "A", cover: "#3F3A33", status: "read", statusLabel: "Lu", tags: ["manga", "science-fiction"], rating: 4 },
+  { title: "Le Petit Prince", author: "Antoine de Saint-Exupéry", initial: "P", cover: "#5C2530", status: "read", statusLabel: "Lu", tags: ["classique"], rating: 5 },
+  { title: "Les Fleurs du mal", author: "Charles Baudelaire", initial: "F", cover: "#26384F", status: "to-read", statusLabel: "À lire", tags: ["poésie"], rating: 0 },
+];
+
+const list = document.getElementById("bookList");
+const pinIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6-5.1 6-10a6 6 0 1 0-12 0c0 4.9 6 10 6 10Z"></path><circle cx="12" cy="11" r="2"></circle></svg>';
+const checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"></path></svg>';
+const bookIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5.5h11a3 3 0 0 1 3 3v10H8a3 3 0 0 1-3-3Z"></path><path d="M5 15.5a3 3 0 0 1 3-3h11"></path></svg>';
+const bookmarkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-3-5 3Z"></path></svg>';
+const chevronIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>';
+
+list.innerHTML = BOOKS.map((book) => `
+  <article class="book">
+    <div class="cover" style="--cover:${book.cover}" aria-hidden="true">
+      <span class="cover__initial">${book.initial}</span>
+      <span class="cover__title">${book.title}</span>
+    </div>
+    <div class="book__body">
+      <h3 class="book__title">${book.title}</h3>
+      <p class="book__author">${book.author}</p>
+      <p class="book__place">${pinIcon}<span>Mon carnet › Non rangé</span></p>
+      <div class="book__tags">${book.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}</div>
+    </div>
+    <div class="book__meta">
+      <span class="status status--${book.status}">
+        <span class="status__mark">${book.status === "read" ? checkIcon : book.status === "reading" ? bookIcon : bookmarkIcon}</span>
+        ${book.statusLabel}
+        <span class="status__chevron">${chevronIcon}</span>
+      </span>
+      ${book.rating > 0 ? `<span class="stars" aria-label="${book.rating} étoiles sur 5">${"★".repeat(book.rating)}<span style="opacity:.28">${"★".repeat(5 - book.rating)}</span></span>` : ""}
+    </div>
+  </article>
+`).join("");
+
+const screen = document.getElementById("deviceScreen");
+const scroller = document.getElementById("scroller");
+const topLayer = document.getElementById("topLayer");
+const stateBox = document.getElementById("stateBox");
+const stateText = document.getElementById("stateText");
+const artUse = document.getElementById("artUse");
+const toast = document.getElementById("toast");
+const themeButtons = [...document.querySelectorAll("[data-theme-button]")];
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const behavior = reducedMotion ? "auto" : "smooth";
+
+function syncScrollState() {
+  const scrolled = scroller.scrollTop > 6;
+  topLayer.classList.toggle("is-scrolled", scrolled);
+  stateBox.classList.toggle("is-scrolled", scrolled);
+  stateText.textContent = scrolled
+    ? "En défilement : l’image passe sous la couche fixe, qui prend un fond protecteur."
+    : "Au repos : la couche titre et actions est transparente sur l’image.";
+}
+
+scroller.addEventListener("scroll", syncScrollState, { passive: true });
+
+let toastTimer;
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2200);
+}
+
+document.querySelectorAll("[data-action]").forEach((button) => {
+  button.addEventListener("click", () => {
+    showToast(button.dataset.action === "search" ? "Recherche et filtres ouverts" : "Ajout d’un livre");
+  });
+});
+
+themeButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const theme = button.dataset.themeButton;
+    screen.dataset.theme = theme;
+    artUse.setAttribute("href", theme === "hiver" ? "#art-hiver" : "#art-carnet");
+    themeButtons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+  });
+});
+
+document.getElementById("scrollButton").addEventListener("click", () => {
+  const target = Math.min(scroller.scrollTop + 120, scroller.scrollHeight - scroller.clientHeight);
+  scroller.scrollTo({ top: target, behavior });
+});
+document.getElementById("topButton").addEventListener("click", () => {
+  scroller.scrollTo({ top: 0, behavior });
+});
+
+syncScrollState();
+</script>
+</body>
+</html>
