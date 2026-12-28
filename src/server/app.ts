@@ -10,6 +10,7 @@ import { registerAssistantRoutes } from "./assistant/routes.js";
 import { AssistantService } from "./assistant/service.js";
 import type { AssistantGenerator } from "./assistant/provider.js";
 import type { AssistantTranscriber } from "./assistant/transcription.js";
+import type { AssistantVisionReader } from "./assistant/vision.js";
 import { registerBookRoutes } from "./books/routes.js";
 import { registerCoverRoutes } from "./covers/routes.js";
 import type { CoverService } from "./covers/service.js";
@@ -48,6 +49,7 @@ export interface BuildAppOptions {
   readonly auth?: AuthConfig | null;
   readonly assistantGenerator?: AssistantGenerator | null;
   readonly assistantTranscription?: AssistantTranscriber | null;
+  readonly assistantVision?: AssistantVisionReader | null;
 }
 
 /** Construit l'application HTTP sans l'écouter (utilisable dans les tests). */
@@ -128,6 +130,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   registerAssistantRoutes(app, {
     assistant,
     transcription: options.assistantTranscription ?? null,
+    vision: options.assistantVision ?? null,
   });
 
   if (options.webDist) {

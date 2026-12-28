@@ -45,6 +45,12 @@ const envSchema = z.object({
     .min(1, "Le modèle de transcription est vide.")
     .max(200, "Le nom du modèle de transcription est trop long.")
     .optional(),
+  ASSISTANT_VISION_MODEL: z
+    .string()
+    .trim()
+    .min(1, "Le modèle de vision est vide.")
+    .max(200, "Le nom du modèle de vision est trop long.")
+    .optional(),
 });
 
 const DEFAULT_ASSISTANT_API_BASE_URL = "https://api.openai.com/v1";
@@ -54,6 +60,7 @@ export interface AssistantProviderConfig {
   readonly model: string;
   readonly apiBaseUrl: string;
   readonly transcriptionModel?: string;
+  readonly visionModel?: string;
 }
 
 export interface AppConfig {
@@ -94,6 +101,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       "Configuration invalide (ASSISTANT_TRANSCRIPTION_MODEL nécessite ASSISTANT_API_KEY).",
     );
   }
+  if (
+    result.data.ASSISTANT_VISION_MODEL !== undefined &&
+    result.data.ASSISTANT_API_KEY === undefined
+  ) {
+    throw new Error(
+      "Configuration invalide (ASSISTANT_VISION_MODEL nécessite ASSISTANT_API_KEY).",
+    );
+  }
   return {
     nodeEnv: result.data.NODE_ENV,
     host: result.data.HOST,
@@ -119,6 +134,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             apiBaseUrl: result.data.ASSISTANT_API_BASE_URL ?? DEFAULT_ASSISTANT_API_BASE_URL,
             ...(result.data.ASSISTANT_TRANSCRIPTION_MODEL
               ? { transcriptionModel: result.data.ASSISTANT_TRANSCRIPTION_MODEL }
+              : {}),
+            ...(result.data.ASSISTANT_VISION_MODEL
+              ? { visionModel: result.data.ASSISTANT_VISION_MODEL }
               : {}),
           },
         }

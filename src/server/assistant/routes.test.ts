@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ASSISTANT_QUESTION_MAX_LENGTH } from "../../domain/assistant.js";
+import { BOOK_DESCRIPTION_MAX_LENGTH } from "../../domain/types.js";
 import type { Book, Location } from "../../domain/types.js";
-import { ASSISTANT_AUDIO_MAX_BYTES } from "../../shared/assistant.js";
+import { ASSISTANT_AUDIO_MAX_BYTES, ASSISTANT_IMAGE_MAX_BYTES } from "../../shared/assistant.js";
 import type { AssistantResponse, BookMetadata } from "../../shared/api.js";
 import {
   createLibraryForTest,
@@ -16,6 +17,7 @@ import type {
 } from "./provider.js";
 import type { MetadataProvider } from "../metadata/provider.js";
 import type { AssistantTranscriber } from "./transcription.js";
+import type { AssistantVisionReader } from "./vision.js";
 
 let server: TestServer | null = null;
 
@@ -114,12 +116,14 @@ async function seed(
   generator: AssistantGenerator | null = null,
   metadata?: MetadataProvider,
   transcription: AssistantTranscriber | null = null,
+  vision: AssistantVisionReader | null = null,
 ): Promise<SeedContext> {
   await server?.close();
   server = null;
   server = createTestServer({
     assistantGenerator: generator,
     assistantTranscription: transcription,
+    assistantVision: vision,
     ...(metadata ? { metadata } : {}),
   });
   const account = await registerAccount(server, {
@@ -786,6 +790,134 @@ describe("API /api/assistant/transcription", () => {
     expect(response.statusCode).toBe(502);
     expect(response.json()).toEqual({
       error: "La transcription audio a échoué. Réessayez ou écrivez votre question.",
+    });
+  });
+});
+
+describe("API /api/assistant/vision", () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+  it("indique si la lecture de photo est configurée", async () => {
+    const withoutVision = await seed();
+    const unavailable = await withoutVision.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/vision",
+      headers: { cookie: withoutVision.cookie },
+    });
+    expect(unavailable.statusCode).toBe(200);
+    expect(unavailable.json()).toEqual({ available: false });
+
+    const withVision = await seed(null, undefined, null, {
+      readDescription: vi.fn(async () => "Un roman."),
+    });
+    const available = await withVision.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/vision",
+      headers: { cookie: withVision.cookie },
+    });
+    expect(available.statusCode).toBe(200);
+    expect(available.json()).toEqual({ available: true });
+  });
+
+  it("lit une photo authentifiée sans la stocker", async () => {
+    const readDescription = vi.fn(async () => "  La description du livre.  ");
+    const context = await seed(null, undefined, null, { readDescription });
+    const response = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "image/jpeg" },
+      payload: JPEG,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ text: "La description du livre." });
+    expect(readDescription).toHaveBeenCalledWith(expect.any(Uint8Array), "image/jpeg");
+  });
+
+  it("tronque le texte à la longueur maximale d'une description", async () => {
+    const context = await seed(null, undefined, null, {
+      readDescription: vi.fn(async () => "x".repeat(BOOK_DESCRIPTION_MAX_LENGTH + 100)),
+    });
+    const response = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "image/jpeg" },
+      payload: JPEG,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { text: string }).text).toHaveLength(BOOK_DESCRIPTION_MAX_LENGTH);
+  });
+
+  it("refuse un service non configuré, un format, un corps vide ou trop grand", async () => {
+    const withoutVision = await seed();
+    const unavailable = await withoutVision.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: withoutVision.cookie, "content-type": "image/jpeg" },
+      payload: JPEG,
+    });
+    expect(unavailable.statusCode).toBe(503);
+
+    const context = await seed(null, undefined, null, {
+      readDescription: vi.fn(async () => "Un roman."),
+    });
+    const unsupported = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "text/plain" },
+      payload: "bonjour",
+    });
+    expect(unsupported.statusCode).toBe(415);
+
+    const invalidImage = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "image/jpeg" },
+      payload: Buffer.from("pas une image"),
+    });
+    expect(invalidImage.statusCode).toBe(415);
+
+    const empty = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "image/jpeg" },
+    });
+    expect(empty.statusCode).toBe(400);
+
+    const tooLarge = await context.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: context.cookie, "content-type": "image/jpeg" },
+      payload: Buffer.concat([JPEG, Buffer.alloc(ASSISTANT_IMAGE_MAX_BYTES + 1 - JPEG.length)]),
+    });
+    expect(tooLarge.statusCode).toBe(413);
+  });
+
+  it("exige une session et signale une panne du fournisseur", async () => {
+    const unauthenticated = await seed(null, undefined, null, {
+      readDescription: vi.fn(async () => "Un roman."),
+    });
+    const denied = await unauthenticated.server.app.inject({
+      method: "GET",
+      url: "/api/assistant/vision",
+    });
+    expect(denied.statusCode).toBe(401);
+
+    const failing = await seed(null, undefined, null, {
+      readDescription: vi.fn(async () => {
+        throw new Error("Panne fournisseur.");
+      }),
+    });
+    const response = await failing.server.app.inject({
+      method: "POST",
+      url: "/api/assistant/vision",
+      headers: { cookie: failing.cookie, "content-type": "image/jpeg" },
+      payload: JPEG,
+    });
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toEqual({
+      error: "La lecture de la photo a échoué. Réessayez ou saisissez la description.",
     });
   });
 });

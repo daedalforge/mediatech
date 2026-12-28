@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { READING_STATUSES } from "../../domain/types.js";
+import { BOOK_DESCRIPTION_MAX_LENGTH, READING_STATUSES } from "../../domain/types.js";
 import { isAllowedCoverReference } from "../../shared/covers.js";
 
 const ratingSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
@@ -28,7 +28,11 @@ export const createBookSchema = z
     status: z.enum(READING_STATUSES).default("to-read"),
     rating: ratingSchema.nullable().optional(),
     review: z.string().max(2000, "L'avis est trop long.").nullable().optional(),
-    description: z.string().max(700, "La description est trop longue.").nullable().optional(),
+    description: z
+      .string()
+      .max(BOOK_DESCRIPTION_MAX_LENGTH, "La description est trop longue.")
+      .nullable()
+      .optional(),
     tags: tagsSchema.optional(),
     cover: coverSchema.nullable().optional(),
     locationId: locationIdSchema.nullable().optional(),
@@ -43,7 +47,11 @@ export const updateBookSchema = z
     status: z.enum(READING_STATUSES).optional(),
     rating: ratingSchema.nullable().optional(),
     review: z.string().max(2000, "L'avis est trop long.").nullable().optional(),
-    description: z.string().max(700, "La description est trop longue.").nullable().optional(),
+    description: z
+      .string()
+      .max(BOOK_DESCRIPTION_MAX_LENGTH, "La description est trop longue.")
+      .nullable()
+      .optional(),
     tags: tagsSchema.optional(),
     cover: coverSchema.nullable().optional(),
     locationId: locationIdSchema.nullable().optional(),

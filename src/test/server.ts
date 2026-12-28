@@ -18,6 +18,7 @@ import { CoverUploadService } from "../server/covers/upload.js";
 import type { MetadataProvider } from "../server/metadata/provider.js";
 import type { AssistantGenerator } from "../server/assistant/provider.js";
 import type { AssistantTranscriber } from "../server/assistant/transcription.js";
+import type { AssistantVisionReader } from "../server/assistant/vision.js";
 import type { User } from "../domain/types.js";
 
 export interface TestServerOptions {
@@ -30,6 +31,7 @@ export interface TestServerOptions {
   readonly coverFetch?: CoverFetch;
   readonly assistantGenerator?: AssistantGenerator | null;
   readonly assistantTranscription?: AssistantTranscriber | null;
+  readonly assistantVision?: AssistantVisionReader | null;
 }
 
 export interface TestServer {
@@ -87,6 +89,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     newId,
     assistantGenerator: options.assistantGenerator ?? null,
     assistantTranscription: options.assistantTranscription ?? null,
+    assistantVision: options.assistantVision ?? null,
     secureCookies: options.secureCookies ?? false,
     ...(options.webDist ? { webDist: options.webDist } : {}),
     ...(options.auth ? { auth: options.auth } : {}),

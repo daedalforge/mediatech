@@ -3,6 +3,8 @@ import type {
   AssistantResponse,
   AssistantTranscriptionCapability,
   AssistantTranscriptionResponse,
+  AssistantVisionCapability,
+  AssistantVisionResponse,
   AuthResponse,
   BookMetadata,
   CreateBookPayload,
@@ -24,7 +26,10 @@ import type {
   UpdateLibraryPayload,
   UpdateLocationPayload,
 } from "../shared/api.js";
-import type { AssistantAudioContentType } from "../shared/assistant.js";
+import type {
+  AssistantAudioContentType,
+  AssistantImageContentType,
+} from "../shared/assistant.js";
 
 export type FetchLike = typeof fetch;
 
@@ -84,6 +89,11 @@ export interface LibraryApi {
     audio: Blob,
     contentType: AssistantAudioContentType,
   ): Promise<AssistantTranscriptionResponse>;
+  getAssistantVision(): Promise<AssistantVisionCapability>;
+  readDescriptionPhoto(
+    image: Blob,
+    contentType: AssistantImageContentType,
+  ): Promise<AssistantVisionResponse>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -270,6 +280,13 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
         method: "POST",
         headers: { "content-type": contentType },
         body: audio,
+      }),
+    getAssistantVision: () => request<AssistantVisionCapability>("/api/assistant/vision"),
+    readDescriptionPhoto: (image, contentType) =>
+      request<AssistantVisionResponse>("/api/assistant/vision", {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body: image,
       }),
   };
 }

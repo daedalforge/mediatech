@@ -28,6 +28,7 @@ import type {
   LibrarySummary,
   UpdateBookPayload,
 } from "../shared/api.js";
+import { isAssistantImageContentType } from "../shared/assistant.js";
 import { libraryApi, type LibraryApi } from "./api.js";
 import {
   clearBookFormSession,
@@ -172,6 +173,7 @@ export function Workspace({
   const [query, setQuery] = useState("");
   const [panelBookId, setPanelBookId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [descriptionPhotoAvailable, setDescriptionPhotoAvailable] = useState(false);
   const [pendingAssistantBook, setPendingAssistantBook] = useState<{
     readonly libraryId: string;
     readonly bookId: string;
@@ -258,6 +260,22 @@ export function Workspace({
   useEffect(() => {
     void loadLibraries();
   }, [loadLibraries]);
+
+  useEffect(() => {
+    const getVision = api.getAssistantVision;
+    if (typeof getVision !== "function") return;
+    let cancelled = false;
+    void getVision()
+      .then((capability) => {
+        if (!cancelled) setDescriptionPhotoAvailable(capability.available);
+      })
+      .catch(() => {
+        if (!cancelled) setDescriptionPhotoAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   const loadInvitations = useCallback(async (): Promise<void> => {
     try {
@@ -1757,6 +1775,18 @@ export function Workspace({
         }
         onRetrieveCover={(isbn) => api.retrieveCover(isbn)}
         onUploadCover={(libraryId, image) => api.uploadCover(libraryId, image)}
+        descriptionPhotoAvailable={descriptionPhotoAvailable}
+        onExtractDescription={
+          typeof api.readDescriptionPhoto === "function"
+            ? (image) => {
+                const contentType = image.type;
+                if (!isAssistantImageContentType(contentType)) {
+                  throw new Error("Format d'image non pris en charge.");
+                }
+                return api.readDescriptionPhoto(image, contentType);
+              }
+            : undefined
+        }
       />
 
       <AssistantPanel

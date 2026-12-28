@@ -428,6 +428,42 @@ describe("createLibraryApi — assistant", () => {
     expect(calls[1]?.headers.get("content-type")).toBe("audio/mp4");
     expect(calls[1]?.body).toBe(audio);
   });
+
+  it("lit la disponibilité de la vision et envoie une photo brute", async () => {
+    const calls: Array<{
+      readonly path: string;
+      readonly method: string;
+      readonly headers: Headers;
+      readonly body: unknown;
+    }> = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      calls.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        headers: new Headers(init?.headers),
+        body: init?.body,
+      });
+      return calls.length === 1
+        ? responseJson({ available: true })
+        : responseJson({ text: "Un résumé." });
+    };
+    const api = createLibraryApi(fetchMock);
+
+    await expect(api.getAssistantVision()).resolves.toEqual({ available: true });
+    const photo = new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" });
+    await expect(api.readDescriptionPhoto(photo, "image/jpeg")).resolves.toEqual({
+      text: "Un résumé.",
+    });
+
+    expect(calls[0]).toMatchObject({
+      path: "/api/assistant/vision",
+      method: "GET",
+    });
+    expect(calls[1]?.path).toBe("/api/assistant/vision");
+    expect(calls[1]?.method).toBe("POST");
+    expect(calls[1]?.headers.get("content-type")).toBe("image/jpeg");
+    expect(calls[1]?.body).toBe(photo);
+  });
 });
 
 describe("createLibraryApi — erreurs", () => {

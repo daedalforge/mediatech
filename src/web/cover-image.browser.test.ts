@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resizeCoverImage } from "./cover-image.js";
+import { resizeCoverImage, resizeImageToJpeg } from "./cover-image.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -122,5 +122,22 @@ describe("resizeCoverImage", () => {
     expect(result.size).toBe(1_000);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("resizeImageToJpeg", () => {
+  it("borne la longueur maximale avant d'encoder", async () => {
+    stubBitmap(4_000, 3_000);
+    const sizes: string[] = [];
+    stubCanvas((width, height) => {
+      sizes.push(`${width}x${height}`);
+      return 1_000;
+    });
+
+    const result = await resizeImageToJpeg(imageFile(5_000), { maxEdge: 1_600 });
+
+    expect(sizes[0]).toBe("1600x1200");
+    expect(result.name).toBe("grande.jpg");
+    expect(result.type).toBe("image/jpeg");
   });
 });
