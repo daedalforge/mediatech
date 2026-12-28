@@ -177,7 +177,9 @@
     .screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
     .screen__top{flex:none;position:relative;z-index:2;background:var(--bg)}
     .screen__scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
-    .screen__scroll--list{padding:4px 16px 28px}
+    .screen__scroll--list{padding:0 16px 28px}
+    .screen__scroll--list > .screen__top{margin:0 -16px}
+    .screen__scroll--list > .book-row-list{margin-top:4px}
     .app-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 10px}
     .app-head--list{position:relative;isolation:isolate;align-items:flex-start;aspect-ratio:168 / 104;padding:14px 16px 12px;overflow:hidden}
     .app-head--page{padding:16px 18px 14px}
@@ -999,28 +1001,28 @@
               <div class="phone__app">
                 <div class="screens" id="screens">
                   <section class="screen" data-screen="list" aria-labelledby="list-title">
-                    <header class="screen__top" aria-label="En-tête du carnet">
-                      <div class="app-head app-head--list" id="listHeader">
-                        <div class="app-head__title-group">
-                          <h1 class="app-title" id="list-title" data-screen-title tabindex="-1">Mon carnet</h1>
-                          <p class="app-subtitle" id="listSummary">6 livres · 2 bibliothèques</p>
-                        </div>
-                        <span class="header-art">
-                          <svg class="header-art__scene" viewBox="0 0 168 104" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration d’en-tête : un fauteuil de lecture, un livre ouvert et une lampe">
-                            <use href="#i-art-carnet"></use>
-                          </svg>
-                        </span>
-                        <div class="app-head__actions">
-                          <button class="icon-button" type="button" aria-label="Rechercher et filtrer" aria-haspopup="dialog">
-                            <svg class="icon"><use href="#i-search"></use></svg>
-                          </button>
-                          <button class="icon-button icon-button--create" type="button" aria-label="Ajouter un livre">
-                            <svg class="icon"><use href="#i-plus"></use></svg>
-                          </button>
-                        </div>
-                      </div>
-                    </header>
                     <div class="screen__scroll screen__scroll--list" tabindex="0" role="region" aria-label="Liste des livres">
+                      <header class="screen__top" aria-label="En-tête du carnet">
+                        <div class="app-head app-head--list" id="listHeader">
+                          <div class="app-head__title-group">
+                            <h1 class="app-title" id="list-title" data-screen-title tabindex="-1">Mon carnet</h1>
+                            <p class="app-subtitle" id="listSummary">6 livres · 2 bibliothèques</p>
+                          </div>
+                          <span class="header-art">
+                            <svg class="header-art__scene" viewBox="0 0 168 104" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration d’en-tête : un fauteuil de lecture, un livre ouvert et une lampe">
+                              <use href="#i-art-carnet"></use>
+                            </svg>
+                          </span>
+                          <div class="app-head__actions">
+                            <button class="icon-button" type="button" aria-label="Rechercher et filtrer" aria-haspopup="dialog">
+                              <svg class="icon"><use href="#i-search"></use></svg>
+                            </button>
+                            <button class="icon-button icon-button--create" type="button" aria-label="Ajouter un livre">
+                              <svg class="icon"><use href="#i-plus"></use></svg>
+                            </button>
+                          </div>
+                        </div>
+                      </header>
                       <div class="book-row-list" id="mobileBookList" role="list"></div>
                     </div>
                   </section>
