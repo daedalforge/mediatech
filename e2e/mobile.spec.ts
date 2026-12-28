@@ -68,8 +68,8 @@ test.describe("carnet mobile — cartes par défaut", () => {
       const status = document.querySelector(".book-item .status-select__control");
       return {
         listTop: list?.top ?? -1,
-        headerHeight: document.querySelector(".mobile-appbar")?.getBoundingClientRect().height ?? -1,
-        headerWidth: document.querySelector(".mobile-appbar")?.getBoundingClientRect().width ?? -1,
+        bandHeight: document.querySelector(".mobile-theme-band")?.getBoundingClientRect().height ?? -1,
+        bandWidth: document.querySelector(".mobile-theme-band")?.getBoundingClientRect().width ?? -1,
         firstBottom: first?.bottom ?? -1,
         viewportHeight: window.innerHeight,
         scrollWidth: document.documentElement.scrollWidth,
@@ -97,8 +97,8 @@ test.describe("carnet mobile — cartes par défaut", () => {
       };
     })()`)) as {
       listTop: number;
-      headerHeight: number;
-      headerWidth: number;
+      bandHeight: number;
+      bandWidth: number;
       firstBottom: number;
       viewportHeight: number;
       scrollWidth: number;
@@ -116,9 +116,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
       cardContentHeight: number;
       statusHeight: number;
     };
-    const illustrationHeight = (geometry.headerWidth * 104) / 168;
-    expect(Math.abs(geometry.headerHeight - illustrationHeight)).toBeLessThan(2);
-    expect(geometry.listTop).toBeLessThanOrEqual(geometry.headerHeight + 20);
+    const illustrationHeight = (geometry.bandWidth * 104) / 168;
+    expect(Math.abs(geometry.bandHeight - illustrationHeight)).toBeLessThan(2);
+    expect(geometry.listTop).toBeLessThanOrEqual(geometry.bandHeight + 20);
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
     expect(geometry.firstBottom).toBeGreaterThan(0);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
@@ -143,8 +143,11 @@ test.describe("carnet mobile — cartes par défaut", () => {
     await expect.poll(async () => JSON.parse(await page.evaluate(
       `JSON.stringify({
         bar: Math.round(document.querySelector(".mobile-appbar")?.getBoundingClientRect().top ?? 0),
+        band: Math.round(document.querySelector(".mobile-theme-band")?.getBoundingClientRect().top ?? 0),
       })`,
-    ))).toEqual({ bar: -500 });
+    ))).toEqual({ bar: 0, band: -500 });
+    await expect(page.locator(".mobile-appbar")).toHaveClass(/is-scrolled/);
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
 
     await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });

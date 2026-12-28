@@ -905,21 +905,6 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 @keyframes sheet-up{from{opacity:.7;transform:translateY(28px)}to{opacity:1;transform:none}}
 
 @media (max-width:640px){
-  /* L’en-tête suit le ratio 168 / 104 des illustrations de thème, sur toute la largeur. */
-  .workspace-page{--mobile-appbar-height:calc(100vw * 104 / 168)}
-
-  .mobile-appbar{position:relative;z-index:7;display:flex;align-items:center;gap:4px;min-height:var(--mobile-appbar-height);margin-inline:calc(var(--pad) * -1);padding:0 var(--pad);background:var(--paper)}
-  .mobile-appbar__title{display:flex;align-items:center;flex:1;min-width:0;margin:0;font-weight:400;line-height:1;text-align:left}
-  .mobile-appbar__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--serif);font-size:22px;line-height:1.1;letter-spacing:-.006em}
-  .mobile-appbar__actions{display:flex;align-items:center;flex:none;gap:0}
-  .mobile-appbar__action{position:relative}
-  .mobile-appbar__action .icon{width:20px;height:20px}
-  .mobile-appbar__badge{position:absolute;top:5px;right:4px;display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-
-  .workspace-page .toolbar{position:sticky;top:var(--mobile-appbar-height);z-index:6;margin-top:0;background:var(--paper)}
-  .workspace-page .toolbar .tabs-scroller{background:var(--paper)}
-  .workspace-page .toolbar .search{display:none}
-
   .workspace-page .mobile-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-inline:calc(var(--pad) * -1);padding:10px var(--pad);border-bottom:1px solid var(--line);background:var(--surface)}
   .workspace-page .mobile-summary .results-count{flex:none}
   .workspace-page .mobile-summary .active-filters{display:flex;flex-wrap:wrap;align-items:center;flex:1 1 auto;gap:6px;min-width:0;padding:0}
@@ -1147,14 +1132,20 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 
 @media (max-width:640px){
   .workspace-page{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-  .workspace-page .mobile-appbar{position:relative;z-index:7;display:block;min-height:var(--mobile-appbar-height);margin-inline:calc(var(--pad) * -1);padding:0;overflow:hidden;background:var(--paper);border-bottom:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
-  .mobile-appbar__inner{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-height:var(--mobile-appbar-height);padding:14px var(--pad) 12px}
+
+  /* Bandeau illustré : dans le flux, il défile avec la liste. */
+  .mobile-theme-band{position:relative;width:auto;aspect-ratio:168 / 104;margin-inline:calc(var(--pad) * -1);overflow:hidden;background:var(--paper)}
+  .mobile-theme-band__veil{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 94%,transparent) 0%,color-mix(in srgb,var(--bg) 88%,transparent) 31%,color-mix(in srgb,var(--bg) 82%,transparent) 35%,color-mix(in srgb,var(--bg) 32%,transparent) 58%,color-mix(in srgb,var(--bg) 26%,transparent) 78%,color-mix(in srgb,var(--bg) 44%,transparent) 100%)}
+
+  /* Couche fixe : titre, compteurs et actions, hors du flux, au-dessus de l'image. */
+  .mobile-appbar{position:fixed;inset:0 0 auto 0;z-index:7;display:block;margin:0;padding:14px var(--pad) 12px;border-bottom:1px solid transparent;background:transparent;pointer-events:none;transition:background-color 200ms var(--ease),border-color 200ms var(--ease),box-shadow 200ms var(--ease),backdrop-filter 200ms var(--ease)}
+  .mobile-appbar.is-scrolled{background:color-mix(in srgb,var(--paper) 88%,transparent);border-bottom-color:color-mix(in srgb,var(--line) 80%,transparent);box-shadow:0 10px 22px -22px rgba(20,42,50,.65);backdrop-filter:blur(14px) saturate(1.08)}
+  .mobile-appbar__inner{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;width:100%}
   .mobile-appbar__title-group{min-width:0;flex:1 1 auto}
   .mobile-appbar__title{display:block;min-height:1em;margin:0;font-weight:400;line-height:1;text-align:left}
   .mobile-appbar__name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--serif);font-size:clamp(24px,7vw,29px);line-height:1.05;letter-spacing:-.01em;color:var(--ink);text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent)}
   .mobile-appbar__summary{margin-top:4px;overflow:hidden;color:var(--ink-2);font-size:11.5px;line-height:1.25;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent)}
-  .mobile-appbar__veil{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 94%,transparent) 0%,color-mix(in srgb,var(--bg) 88%,transparent) 31%,color-mix(in srgb,var(--bg) 82%,transparent) 35%,color-mix(in srgb,var(--bg) 32%,transparent) 58%,color-mix(in srgb,var(--bg) 26%,transparent) 78%,color-mix(in srgb,var(--bg) 44%,transparent) 100%)}
-  .mobile-appbar__actions{position:relative;z-index:2;display:flex;align-items:flex-start;flex:none;gap:0}
+  .mobile-appbar__actions{position:relative;z-index:2;display:flex;align-items:flex-start;flex:none;gap:0;pointer-events:auto}
   .mobile-appbar__action{position:relative;flex:none;color:var(--ink-2);filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent))}
   .mobile-appbar__action--add{color:var(--accent-text)}
   .mobile-appbar__action .icon{width:21px;height:21px;stroke-width:1.7}
