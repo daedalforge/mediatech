@@ -899,7 +899,7 @@ describe("BookFormDialog — brouillon et verrouillage", () => {
 describe("BookFormDialog — bibliothèque de destination", () => {
   const BD_BOOK: Book = { ...BOOK, id: "b2", libraryId: "l2", title: "Le Hobbit" };
 
-  it("limite les emplacements, suggestions et doublons à la bibliothèque choisie", async () => {
+  it("limite les emplacements, suggestions de titre/auteur/ISBN et doublons à la bibliothèque choisie", async () => {
     const user = userEvent.setup();
     const harness = renderForm([], {
       libraries: LIBRARIES,
@@ -933,6 +933,44 @@ describe("BookFormDialog — bibliothèque de destination", () => {
         expect.objectContaining({ title: "Le Hobbit", locationId: null }),
       ),
     );
+  });
+
+  it("propose les tags de toutes les bibliothèques accessibles, quel que soit le choix de destination", async () => {
+    const user = userEvent.setup();
+    const destination: Book = {
+      ...BOOK,
+      id: "b1",
+      libraryId: "l1",
+      title: "La Peste",
+      author: "Albert Camus",
+      tags: ["classique"],
+    };
+    const otherLibrary: Book = {
+      ...BOOK,
+      id: "b2",
+      libraryId: "l2",
+      title: "Le Hobbit",
+      author: "J.R.R. Tolkien",
+      tags: ["fantasy"],
+    };
+    renderForm([], {
+      libraries: LIBRARIES,
+      defaultLibraryId: "l1",
+      existingBooks: [destination, otherLibrary],
+    });
+
+    await user.click(screen.getByLabelText("Tags"));
+    expect(await screen.findByRole("option", { name: "fantasy" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "classique" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
+    await user.click(screen.getByLabelText("Tags"));
+    expect(await screen.findByRole("option", { name: "classique" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.type(screen.getByLabelText("Titre"), "La Peste");
+    expect(screen.queryByRole("option", { name: "La Peste" })).not.toBeInTheDocument();
   });
 
   it("ne permet pas de changer la bibliothèque d'un livre existant", () => {

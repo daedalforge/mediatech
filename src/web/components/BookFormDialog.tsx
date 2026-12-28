@@ -26,7 +26,7 @@ import type {
 } from "../../shared/api.js";
 import { coverUrlForIsbn } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
-import { formSuggestions } from "../form-suggestions.js";
+import { formSuggestions, tagSuggestions } from "../form-suggestions.js";
 import type { BookFormDraft } from "../book-form-session.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
@@ -726,6 +726,7 @@ export function BookFormDialog({
     [existingBooks, libraryId],
   );
   const suggestions = useMemo(() => formSuggestions(libraryBooks), [libraryBooks]);
+  const availableTags = useMemo(() => tagSuggestions(existingBooks), [existingBooks]);
   const duplicateMatches =
     mode === "add" ? findDuplicateBooks({ title, isbn }, libraryBooks) : [];
   const visibleLocations =
@@ -1169,7 +1170,7 @@ export function BookFormDialog({
             name="tags"
             tags={tags}
             onChange={setTags}
-            suggestions={suggestions.tags}
+            suggestions={availableTags}
             disabled={submitting}
             ariaDescribedBy="book-tags-hint"
           />
