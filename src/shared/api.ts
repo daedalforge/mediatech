@@ -121,6 +121,16 @@ export interface AssistantTranscriptionResponse {
   readonly text: string;
 }
 
+/** Réponse de `GET /api/assistant/vision`. */
+export interface AssistantVisionCapability {
+  readonly available: boolean;
+}
+
+/** Réponse de `POST /api/assistant/vision`. */
+export interface AssistantVisionResponse {
+  readonly text: string;
+}
+
 /** Corps accepté par `POST /api/auth/register`. */
 export interface RegisterPayload {
   displayName: string;

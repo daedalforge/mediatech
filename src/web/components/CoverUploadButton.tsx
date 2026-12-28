@@ -5,6 +5,7 @@ interface CoverUploadButtonProps {
   readonly label: string;
   readonly onFile: (file: File) => void | Promise<void>;
   readonly busy?: boolean | undefined;
+  readonly busyLabel?: string | undefined;
   readonly disabled?: boolean | undefined;
   readonly variant?: "secondary" | "quiet" | undefined;
   readonly icon?: "i-camera" | undefined;
@@ -13,13 +14,14 @@ interface CoverUploadButtonProps {
 }
 
 /**
- * Bouton de téléversement d'une couverture. Avec `capture="environment"`, le navigateur
+ * Bouton de téléversement d'une image (couverture ou photo de description). Avec `capture="environment"`, le navigateur
  * mobile ouvre directement l'appareil photo ; sans capture, il propose les fichiers existants.
  */
 export function CoverUploadButton({
   label,
   onFile,
   busy = false,
+  busyLabel = "Téléversement…",
   disabled = false,
   variant = "secondary",
   icon,
@@ -44,7 +46,7 @@ export function CoverUploadButton({
       aria-disabled={isDisabled || undefined}
     >
       {icon ? <Icon name={icon} /> : null}
-      <span>{busy ? "Téléversement…" : label}</span>
+      <span>{busy ? busyLabel : label}</span>
       <input
         className="sr-only"
         type="file"

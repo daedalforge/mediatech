@@ -137,8 +137,19 @@ async function encodeJpeg(
   });
 }
 
-/** Redimensionne et recompresse une image de couverture pour qu'elle tienne sous la limite. */
-export async function resizeCoverImage(file: File, maxBytes = MAX_COVER_BYTES): Promise<File> {
+export interface ResizeImageOptions {
+  readonly maxBytes?: number;
+  /** Longueur maximale du plus grand côté ; l'image est réduite proportionnellement si besoin. */
+  readonly maxEdge?: number;
+  /** Nom de base utilisé quand le fichier d'origine n'a pas de nom exploitable. */
+  readonly fallbackName?: string;
+}
+
+/** Redimensionne et recompresse une image en JPEG pour qu'elle tienne sous la limite. */
+export async function resizeImageToJpeg(
+  file: File,
+  options: ResizeImageOptions = {},
+): Promise<File> {
   let decoded: DecodedImage;
   try {
     decoded = await decodeImage(file);
@@ -149,15 +160,22 @@ export async function resizeCoverImage(file: File, maxBytes = MAX_COVER_BYTES): 
     );
   }
   try {
+    const maxBytes = options.maxBytes ?? MAX_COVER_BYTES;
+    const longestEdge = Math.max(decoded.width, decoded.height);
+    const edgeScale =
+      options.maxEdge === undefined ? 1 : Math.min(1, options.maxEdge / longestEdge);
+    const capped = scaledDimensions(decoded.width, decoded.height, edgeScale);
     const result = await fitCoverImage({
-      width: decoded.width,
-      height: decoded.height,
-      byteSize: file.size,
+      width: capped.width,
+      height: capped.height,
+      // Quand la longueur maximale a déjà réduit l'image, on ne pré-réduit plus
+      // d'après le poids du fichier d'origine : la boucle s'arrête dès que ça tient.
+      byteSize: options.maxEdge === undefined ? file.size : 0,
       maxBytes,
       encode: (width, height, quality) =>
         encodeJpeg(decoded.source, width, height, quality),
     });
-    const baseName = file.name.replace(/\.[^./]+$/, "") || "couverture";
+    const baseName = file.name.replace(/\.[^./]+$/, "") || options.fallbackName || "image";
     return new File([result.blob], `${baseName}.jpg`, {
       type: "image/jpeg",
       lastModified: file.lastModified,
@@ -171,6 +189,11 @@ export async function resizeCoverImage(file: File, maxBytes = MAX_COVER_BYTES): 
   } finally {
     decoded.release();
   }
+}
+
+/** Redimensionne et recompresse une image de couverture pour qu'elle tienne sous la limite. */
+export async function resizeCoverImage(file: File, maxBytes = MAX_COVER_BYTES): Promise<File> {
+  return resizeImageToJpeg(file, { maxBytes, fallbackName: "couverture" });
 }
 
 export interface PrepareCoverImageOptions {

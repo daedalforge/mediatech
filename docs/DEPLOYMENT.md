@@ -137,13 +137,27 @@ fly secrets set ASSISTANT_TRANSCRIPTION_MODEL='whisper-large-v3' --app mediatech
 fly secrets list --app mediatech-daedalforge
 ```
 
-- `ASSISTANT_API_BASE_URL` est facultative et vaut `https://api.openai.com/v1` par défaut. `ASSISTANT_API_KEY` et `ASSISTANT_MODEL` doivent être définis ensemble ; une configuration incomplète empêche le démarrage. `ASSISTANT_TRANSCRIPTION_MODEL` est facultative, nécessite `ASSISTANT_API_KEY` et réutilise `ASSISTANT_API_BASE_URL` ; sur OVHcloud, `whisper-large-v3` et `whisper-large-v3-turbo` sont disponibles.
+- `ASSISTANT_API_BASE_URL` est facultative et vaut `https://api.openai.com/v1` par défaut. `ASSISTANT_API_KEY` et `ASSISTANT_MODEL` doivent être définis ensemble ; une configuration incomplète empêche le démarrage. `ASSISTANT_TRANSCRIPTION_MODEL` est facultative, nécessite `ASSISTANT_API_KEY` et réutilise `ASSISTANT_API_BASE_URL` ; sur OVHcloud, `whisper-large-v3` et `whisper-large-v3-turbo` sont disponibles. `ASSISTANT_VISION_MODEL` suit la même règle pour la lecture d'une photo de description (voir ci-dessous).
 - Le fournisseur reçoit, pour les livres locaux, le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours sélectionnés ; pour les notices externes, le titre, l'auteur, l'ISBN, les tags, la description et la source. Il ne reçoit jamais les avis ni les notes personnelles (étoiles), ni le suivi d'un autre membre. La conversation n'est pas stockée côté serveur.
 - Si la question décrit un personnage, une intrigue ou un univers, ou si la recherche locale et la recherche directe dans les catalogues ne trouvent rien, le fournisseur IA reçoit une seconde fois la question seule pour proposer jusqu'à trois titres candidats, même si des livres locaux correspondent à un mot générique comme « shonen » ; chaque titre est ensuite vérifié dans les catalogues et seules les notices réellement trouvées sont affichées, les titres analysés passant avant les résultats directs. Cette analyse ajoute un appel (et un coût potentiel) uniquement dans ce cas ; elle ne s'applique pas aux questions d'ISBN ni aux pannes de catalogues.
 - En cas de panne, de délai dépassé ou de réponse invalide du fournisseur, l'assistant retombe sur la réponse locale ; l'interface indique « Réponse locale » au lieu de « Réponse IA ».
 - La lecture de la réponse utilise l'API vocale du navigateur (Chrome, Edge, Safari selon les cas). La dictée utilise cette API hors iOS ; sur iOS, où WebKit peut ne fournir l'audio qu'à la première session vocale d'un onglet (bug WebKit connu, voir [WebKit #84786](https://github.com/WebKit/WebKit/pull/84786)), le panneau enregistre l'audio avec `MediaRecorder` (bouton Parler / Arrêter) puis le fait transcrire par `POST /api/assistant/transcription`. L'audio est envoyé au fournisseur configuré (par exemple Whisper via OVHcloud), limité à 2 Mo et à 60 secondes, et n'est ni stocké ni journalisé par Mediatech ; la synthèse reste dans le navigateur. Sans `ASSISTANT_TRANSCRIPTION_MODEL`, la dictée navigateur reste le comportement, avec le clavier en repli. Les navigateurs sans dictée gardent la saisie clavier. La session de reconnaissance est arrêtée après chaque transcription et la dictée et la lecture ne démarrent pas simultanément.
 - Aucune migration n'est nécessaire. Facturer et surveiller l'usage du fournisseur ; la Machine Fly n'héberge aucun modèle.
 - La recherche dans les catalogues externes n'ajoute aucun nouveau service payant ni clé supplémentaire ; l'analyse d'indice utilise le fournisseur IA déjà configuré et la clé Google Books existante reste facultative. La transcription audio utilise le fournisseur configuré et peut être facturée séparément. Aucun site n'est aspiré : seules les API publiques de catalogues sont interrogées.
+
+### Photo de description (OCR, optionnel)
+
+Le champ Description du formulaire de livre peut être rempli depuis une photo de la 4e de couverture lorsqu'un modèle de vision est configuré, avec la même clé et la même URL de base que le fournisseur IA :
+
+```bash
+fly secrets set ASSISTANT_VISION_MODEL='qwen3-vl-30b-a3b' --app mediatech-daedalforge
+```
+
+- `ASSISTANT_VISION_MODEL` est facultatif et nécessite le fournisseur IA (`ASSISTANT_API_KEY` et `ASSISTANT_MODEL`). Exemple OVHcloud AI Endpoints : `qwen3-vl-30b-a3b`.
+- La photo est redimensionnée et recompressée dans le navigateur (JPEG, plus grand côté 1600 px, 2 Mo maximum), envoyée une fois au serveur puis au fournisseur ; elle n'est ni stockée ni journalisée par Mediatech.
+- Le texte extrait est tronqué à 700 caractères et renvoyé à l'utilisateur, qui le relit et peut le corriger ou rétablir la description précédente avant d'enregistrer.
+- Sans modèle de vision, l'action « Photographier la description » n'apparaît pas et aucun appel n'est fait.
+- Le service peut être facturé à l'usage ; une photo de résumé coûte une fraction de centime sur un modèle de vision OVHcloud.
 
 ## Exploitation
 

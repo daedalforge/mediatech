@@ -12,6 +12,9 @@ export const READING_STATUS_LABELS: Record<ReadingStatus, string> = {
   read: "Lu",
 };
 
+/** Longueur maximale d'une description de livre (texte libre). */
+export const BOOK_DESCRIPTION_MAX_LENGTH = 700;
+
 /** Compte local : l'email est unique et normalisé en minuscules. */
 export interface User {
   id: string;

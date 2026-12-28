@@ -34,6 +34,10 @@ import type {
 import { App } from "./App.js";
 import type { LibraryApi } from "./api.js";
 
+vi.mock("./description-image.js", () => ({
+  prepareDescriptionImage: async (file: File) => file,
+}));
+
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -298,6 +302,8 @@ interface FakeOptions {
   readonly invitations?: readonly InvitationForUser[];
   readonly locations?: Readonly<Record<string, readonly Location[]>>;
   readonly loans?: readonly LoanView[];
+  readonly descriptionPhotoAvailable?: boolean;
+  readonly descriptionText?: string;
 }
 
 function loanBase(loan: LoanView): Loan {
@@ -350,6 +356,7 @@ interface Calls {
   deletes: Array<{ libraryId: string; id: string }>;
   searches: string[];
   assistantQuestions: string[];
+  descriptionPhotos: Array<{ name: string; type: string; size: number }>;
 }
 
 function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
@@ -408,6 +415,7 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     deletes: [],
     searches: [],
     assistantQuestions: [],
+    descriptionPhotos: [],
   };
   const api: LibraryApi = {
     getCurrentUser: async () => {
@@ -732,6 +740,15 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
     },
     getAssistantTranscription: async () => ({ available: false }),
     transcribeAssistantAudio: async () => ({ text: "" }),
+    getAssistantVision: async () => ({ available: options.descriptionPhotoAvailable ?? false }),
+    readDescriptionPhoto: async (image, contentType) => {
+      calls.descriptionPhotos.push({
+        name: image instanceof File ? image.name : "",
+        type: contentType,
+        size: image.size,
+      });
+      return { text: options.descriptionText ?? "Description lue sur la photo." };
+    },
   };
   return { api, calls };
 }
@@ -1363,6 +1380,52 @@ describe("App — carnet", () => {
       ).toBeInTheDocument();
     });
     expect(within(panel).getByText("Albert Camus", { selector: "p.panel__author" })).toBeInTheDocument();
+  });
+
+  it("remplit la description depuis une photo quand la vision est configurée", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([PESTE], {
+      descriptionPhotoAvailable: true,
+      descriptionText: "La peste racontée par la photo.",
+    });
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "La Peste" });
+    const panel = await openPanel(user, "La Peste", "Albert Camus");
+    await user.click(within(panel).getByRole("button", { name: "Modifier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier le livre" });
+    const photoInput = await within(dialog).findByLabelText("Photographier la description");
+    const photo = new File([new Uint8Array([1, 2, 3])], "description.jpg", {
+      type: "image/jpeg",
+    });
+
+    await user.upload(photoInput, photo);
+
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText("Description")).toHaveValue(
+        "La peste racontée par la photo.",
+      ),
+    );
+    expect(fake.calls.descriptionPhotos).toEqual([
+      { name: "description.jpg", type: "image/jpeg", size: 3 },
+    ]);
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(fake.calls.updates.at(-1)?.payload).toMatchObject({
+        description: "La peste racontée par la photo.",
+      }),
+    );
+  });
+
+  it("masque l'action de photo quand la vision n'est pas configurée", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([PESTE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "La Peste" });
+    const panel = await openPanel(user, "La Peste", "Albert Camus");
+    await user.click(within(panel).getByRole("button", { name: "Modifier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier le livre" });
+    expect(within(dialog).queryByLabelText("Photographier la description")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Choisir une photo")).not.toBeInTheDocument();
   });
 
   it("retire un livre après confirmation", async () => {

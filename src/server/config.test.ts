@@ -121,6 +121,32 @@ describe("loadConfig", () => {
     ).toThrow(/Configuration invalide/);
   });
 
+  it("lit le modèle de vision optionnel de la photo de description", () => {
+    expect(
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_VISION_MODEL: "  qwen3-vl-30b-a3b  ",
+      }).assistant?.visionModel,
+    ).toBe("qwen3-vl-30b-a3b");
+    expect(
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+      }).assistant?.visionModel,
+    ).toBeUndefined();
+    expect(() => loadConfig({ ASSISTANT_VISION_MODEL: "qwen3-vl-30b-a3b" })).toThrow(
+      /ASSISTANT_API_KEY/,
+    );
+    expect(() =>
+      loadConfig({
+        ASSISTANT_API_KEY: "cle",
+        ASSISTANT_MODEL: "modele",
+        ASSISTANT_VISION_MODEL: "   ",
+      }),
+    ).toThrow(/Configuration invalide/);
+  });
+
   it("active le cookie Secure en production, sauf demande explicite contraire", () => {
     expect(loadConfig({ NODE_ENV: "production" }).secureCookies).toBe(true);
     expect(loadConfig({ NODE_ENV: "production", SESSION_COOKIE_SECURE: "false" }).secureCookies).toBe(false);

@@ -9,6 +9,7 @@ import {
 import { findDuplicateBooks, normalizeTags } from "../../domain/library.js";
 import { normalizeIsbn } from "../../domain/isbn.js";
 import {
+  BOOK_DESCRIPTION_MAX_LENGTH,
   READING_STATUSES,
   READING_STATUS_LABELS,
   type Book,
@@ -16,6 +17,7 @@ import {
   type ReadingStatus,
 } from "../../domain/types.js";
 import type {
+  AssistantVisionResponse,
   BookMetadata,
   CoverResponse,
   CreateBookPayload,
@@ -34,6 +36,7 @@ import {
   selectMissingMetadata,
 } from "../missing-info.js";
 import { prepareCoverImage } from "../cover-image.js";
+import { prepareDescriptionImage } from "../description-image.js";
 import { AutocompleteInput } from "./AutocompleteInput.js";
 import { Cover } from "./Cover.js";
 import { CoverUploadButton } from "./CoverUploadButton.js";
@@ -64,6 +67,11 @@ interface BookFormDialogProps {
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
   readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
   readonly onUploadCover: (libraryId: string, image: File) => Promise<CoverResponse>;
+  /** Vrai si un modèle de vision est configuré pour lire une photo de description. */
+  readonly descriptionPhotoAvailable?: boolean | undefined;
+  readonly onExtractDescription?: ((image: File) => Promise<AssistantVisionResponse>) | undefined;
+  /** Point d'injection pour les tests ; la préparation d'image réelle est utilisée par défaut. */
+  readonly prepareDescription?: ((image: File) => Promise<File>) | undefined;
   /** Point d'injection pour les tests ; le redimensionnement navigateur est utilisé par défaut. */
   readonly prepareCover?: ((image: File) => Promise<File>) | undefined;
   /** Point d'injection pour les tests ; le scanner caméra réel est utilisé par défaut. */
@@ -92,6 +100,9 @@ export function BookFormDialog({
   onSearchMetadata,
   onRetrieveCover,
   onUploadCover,
+  descriptionPhotoAvailable = false,
+  onExtractDescription,
+  prepareDescription,
   prepareCover,
   startScan,
 }: BookFormDialogProps) {
@@ -118,6 +129,9 @@ export function BookFormDialog({
   const [coverNotice, setCoverNotice] = useState<LookupMessage | null>(null);
   const [missingInfoBusy, setMissingInfoBusy] = useState(false);
   const [missingInfoNotice, setMissingInfoNotice] = useState<LookupMessage | null>(null);
+  const [descriptionPhotoBusy, setDescriptionPhotoBusy] = useState(false);
+  const [descriptionPhotoNotice, setDescriptionPhotoNotice] = useState<LookupMessage | null>(null);
+  const [previousDescription, setPreviousDescription] = useState<string | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
   const [coverTouched, setCoverTouchedState] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -125,6 +139,7 @@ export function BookFormDialog({
   const lookupSeq = useRef(0);
   const coverSeq = useRef(0);
   const missingInfoSeq = useRef(0);
+  const descriptionPhotoSeq = useRef(0);
   const autoCoverAttempted = useRef<Set<string>>(new Set());
   const coverTouchedRef = useRef(false);
   const pendingCover = useRef<Promise<string | null> | null>(null);
@@ -209,10 +224,14 @@ export function BookFormDialog({
     setCoverNotice(null);
     setMissingInfoBusy(false);
     setMissingInfoNotice(null);
+    setDescriptionPhotoBusy(false);
+    setDescriptionPhotoNotice(null);
+    setPreviousDescription(null);
     setScanOpen(false);
     lookupSeq.current += 1;
     coverSeq.current += 1;
     missingInfoSeq.current += 1;
+    descriptionPhotoSeq.current += 1;
     autoCoverAttempted.current = new Set();
     setCoverTouched(restored?.coverTouched ?? false);
     pendingCover.current = null;
@@ -415,6 +434,10 @@ export function BookFormDialog({
       setAuthor("");
       setTags([]);
       setDescription("");
+      setDescriptionPhotoBusy(false);
+      setDescriptionPhotoNotice(null);
+      setPreviousDescription(null);
+      descriptionPhotoSeq.current += 1;
       setCover(null);
       setPreviewFailed(false);
       setCoverTouched(false);
@@ -436,6 +459,10 @@ export function BookFormDialog({
   function applyMetadata(candidate: BookMetadata): void {
     cancelCoverRetrieval();
     cancelMissingInfoRetrieval();
+    descriptionPhotoSeq.current += 1;
+    setDescriptionPhotoBusy(false);
+    setDescriptionPhotoNotice(null);
+    setPreviousDescription(null);
     setCoverTouched(false);
     setTitle(candidate.title);
     setAuthor(candidate.author);
@@ -581,6 +608,49 @@ export function BookFormDialog({
     setCover(null);
     setCoverTouched(true);
     setCoverNotice({ text: "Couverture retirée." });
+  }
+
+  async function handleDescriptionPhoto(file: File): Promise<void> {
+    if (descriptionPhotoBusy || submitting || onExtractDescription === undefined) return;
+    const sequence = descriptionPhotoSeq.current + 1;
+    descriptionPhotoSeq.current = sequence;
+    setDescriptionPhotoBusy(true);
+    setDescriptionPhotoNotice({ text: "Lecture de la photo…" });
+    try {
+      const prepared = await (prepareDescription ?? prepareDescriptionImage)(file);
+      const result = await onExtractDescription(prepared);
+      if (sequence !== descriptionPhotoSeq.current) return;
+      const text = result.text.trim().slice(0, BOOK_DESCRIPTION_MAX_LENGTH);
+      if (text === "") {
+        setDescriptionPhotoNotice({
+          text: "Aucun texte lisible n’a été trouvé sur la photo. Reprenez la photo ou saisissez la description.",
+          error: true,
+        });
+        return;
+      }
+      if (description.trim() !== "" && description !== text) {
+        setPreviousDescription(description);
+      }
+      setDescription(text);
+      setDescriptionPhotoNotice({
+        text: "Description remplacée par la lecture de la photo. Relisez et corrigez si besoin.",
+      });
+    } catch (error) {
+      if (sequence !== descriptionPhotoSeq.current) return;
+      setDescriptionPhotoNotice({
+        text: toErrorMessage(error, "La lecture de la photo a échoué."),
+        error: true,
+      });
+    } finally {
+      if (sequence === descriptionPhotoSeq.current) setDescriptionPhotoBusy(false);
+    }
+  }
+
+  function handleRestoreDescription(): void {
+    if (previousDescription === null || descriptionPhotoBusy) return;
+    setDescription(previousDescription);
+    setPreviousDescription(null);
+    setDescriptionPhotoNotice({ text: "Description précédente rétablie." });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -1120,16 +1190,64 @@ export function BookFormDialog({
             id="book-description"
             name="description"
             rows={3}
-            maxLength={700}
+            maxLength={BOOK_DESCRIPTION_MAX_LENGTH}
             placeholder="Un résumé en quelques lignes…"
             aria-describedby="book-description-hint"
             value={description}
+            disabled={descriptionPhotoBusy}
             onChange={(event) => setDescription(event.target.value)}
           />
           <p className="field__hint" id="book-description-hint">
             Le résumé peut être complété avec « Rechercher les informations manquantes » à
             partir de l’ISBN, ou du titre et de l’auteur.
+            {descriptionPhotoAvailable && onExtractDescription
+              ? " Vous pouvez aussi photographier la description pour la remplacer."
+              : ""}
           </p>
+          {descriptionPhotoAvailable && onExtractDescription ? (
+            <div className="description-photo__actions">
+              <CoverUploadButton
+                label="Photographier la description"
+                variant="secondary"
+                icon="i-camera"
+                capture="environment"
+                busy={descriptionPhotoBusy}
+                busyLabel="Lecture de la photo…"
+                disabled={submitting}
+                describedBy="book-description-hint"
+                onFile={handleDescriptionPhoto}
+              />
+              <CoverUploadButton
+                label="Choisir une photo"
+                variant="secondary"
+                busy={descriptionPhotoBusy}
+                busyLabel="Lecture de la photo…"
+                disabled={submitting}
+                describedBy="book-description-hint"
+                onFile={handleDescriptionPhoto}
+              />
+              {previousDescription !== null ? (
+                <button
+                  className="btn btn--quiet btn--small"
+                  type="button"
+                  onClick={handleRestoreDescription}
+                  disabled={descriptionPhotoBusy || submitting}
+                >
+                  Rétablir la description précédente
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {descriptionPhotoNotice ? (
+            <p
+              className={
+                descriptionPhotoNotice.error ? "field__message is-error" : "field__message"
+              }
+              role={descriptionPhotoNotice.error ? "alert" : "status"}
+            >
+              {descriptionPhotoNotice.text}
+            </p>
+          ) : null}
         </div>
 
         <div className="form-actions">

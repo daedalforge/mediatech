@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type {
+  AssistantVisionResponse,
   BookMetadata,
   CoverResponse,
   CreateBookPayload,
@@ -38,6 +39,7 @@ interface Harness {
   readonly onCreate: Mock<(libraryId: string, payload: CreateBookPayload) => Promise<void>>;
   readonly onRetrieveCover: Mock<(isbn: string) => Promise<CoverResponse>>;
   readonly onUploadCover: Mock<(libraryId: string, image: File) => Promise<CoverResponse>>;
+  readonly onExtractDescription: Mock<(image: File) => Promise<AssistantVisionResponse>>;
   readonly onDraftChange: Mock<(draft: BookFormDraft) => void>;
   readonly onClose: Mock<() => void>;
   options: IsbnScanOptions | null;
@@ -58,6 +60,9 @@ function renderForm(
     readonly onDraftChange?: (draft: BookFormDraft) => void;
     readonly onCreate?: (libraryId: string, payload: CreateBookPayload) => Promise<void>;
     readonly prepareCover?: (image: File) => Promise<File>;
+    readonly descriptionPhotoAvailable?: boolean;
+    readonly onExtractDescription?: (image: File) => Promise<AssistantVisionResponse>;
+    readonly prepareDescription?: (image: File) => Promise<File>;
   } = {},
 ): Harness {
   const harness: Harness = {
@@ -78,6 +83,10 @@ function renderForm(
     ),
     onUploadCover: vi.fn<(libraryId: string, image: File) => Promise<CoverResponse>>(
       async () => ({ cover: "/api/covers/uploads/x" }),
+    ),
+    onExtractDescription: vi.fn<(image: File) => Promise<AssistantVisionResponse>>(
+      options.onExtractDescription ??
+        (async () => ({ text: "Un résumé lu sur la photo." })),
     ),
     onDraftChange: vi.fn<(draft: BookFormDraft) => void>(
       options.onDraftChange ?? (() => undefined),
@@ -114,6 +123,9 @@ function renderForm(
       onSearchMetadata={harness.onSearchMetadata}
       onRetrieveCover={harness.onRetrieveCover}
       onUploadCover={harness.onUploadCover}
+      descriptionPhotoAvailable={options.descriptionPhotoAvailable ?? false}
+      onExtractDescription={harness.onExtractDescription}
+      prepareDescription={options.prepareDescription ?? (async (image: File) => image)}
       prepareCover={options.prepareCover}
       startScan={harness.startScan}
     />,
@@ -932,5 +944,136 @@ describe("BookFormDialog — bibliothèque de destination", () => {
     });
     expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l1");
     expect(screen.getByLabelText("Bibliothèque")).toBeDisabled();
+  });
+});
+
+describe("BookFormDialog — photo de description", () => {
+  const photo = new File([new Uint8Array([1, 2, 3])], "photo.jpg", { type: "image/jpeg" });
+
+  it("n'affiche l'action de photo que si le modèle de vision est configuré", () => {
+    renderForm([], { descriptionPhotoAvailable: false });
+    expect(screen.queryByLabelText("Photographier la description")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Choisir une photo")).not.toBeInTheDocument();
+  });
+
+  it("prépare la photo, lit le texte et remplit la description", async () => {
+    const user = userEvent.setup();
+    const prepared = new File([new Uint8Array([9])], "description.jpg", {
+      type: "image/jpeg",
+    });
+    const prepareDescription = vi.fn(async () => prepared);
+    const harness = renderForm([], {
+      descriptionPhotoAvailable: true,
+      prepareDescription,
+      onExtractDescription: async () => ({ text: "  Un résumé lu sur la photo.  " }),
+    });
+
+    await user.upload(screen.getByLabelText("Photographier la description"), photo);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Description")).toHaveValue("Un résumé lu sur la photo."),
+    );
+    expect(prepareDescription).toHaveBeenCalledWith(photo);
+    expect(harness.onExtractDescription).toHaveBeenCalledWith(prepared);
+    expect(
+      screen.getByText("Description remplacée par la lecture de la photo. Relisez et corrigez si besoin."),
+    ).toBeInTheDocument();
+  });
+
+  it("remplace une description existante et permet de la rétablir", async () => {
+    const user = userEvent.setup();
+    renderForm([], {
+      mode: "edit",
+      book: { ...BOOK, description: "Ancienne description." },
+      descriptionPhotoAvailable: true,
+      onExtractDescription: async () => ({ text: "Nouvelle description." }),
+    });
+
+    await user.upload(screen.getByLabelText("Photographier la description"), photo);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Description")).toHaveValue("Nouvelle description."),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Rétablir la description précédente" }));
+    expect(screen.getByLabelText("Description")).toHaveValue("Ancienne description.");
+    expect(
+      screen.queryByRole("button", { name: "Rétablir la description précédente" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("signale une photo sans texte lisible sans modifier la description", async () => {
+    const user = userEvent.setup();
+    renderForm([], {
+      mode: "edit",
+      book: { ...BOOK, description: "Conservée." },
+      descriptionPhotoAvailable: true,
+      onExtractDescription: async () => ({ text: "   " }),
+    });
+
+    await user.upload(screen.getByLabelText("Photographier la description"), photo);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Aucun texte lisible"),
+    );
+    expect(screen.getByLabelText("Description")).toHaveValue("Conservée.");
+    expect(
+      screen.queryByRole("button", { name: "Rétablir la description précédente" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("signale une panne de lecture sans modifier la description", async () => {
+    const user = userEvent.setup();
+    renderForm([], {
+      mode: "edit",
+      book: { ...BOOK, description: "Conservée." },
+      descriptionPhotoAvailable: true,
+      onExtractDescription: async () => {
+        throw new Error("La lecture de la photo a échoué.");
+      },
+    });
+
+    await user.upload(screen.getByLabelText("Photographier la description"), photo);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("La lecture de la photo a échoué."),
+    );
+    expect(screen.getByLabelText("Description")).toHaveValue("Conservée.");
+  });
+
+  it("signale une image refusée sans envoyer la photo", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], {
+      descriptionPhotoAvailable: true,
+      prepareDescription: async () => {
+        throw new Error("Format d'image non pris en charge.");
+      },
+    });
+
+    await user.upload(screen.getByLabelText("Choisir une photo"), photo);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Format d'image non pris en charge."),
+    );
+    expect(harness.onExtractDescription).not.toHaveBeenCalled();
+  });
+
+  it("désactive la description et les actions pendant la lecture", async () => {
+    const user = userEvent.setup();
+    let release: (response: AssistantVisionResponse) => void = () => {};
+    renderForm([], {
+      descriptionPhotoAvailable: true,
+      onExtractDescription: () =>
+        new Promise<AssistantVisionResponse>((resolve) => {
+          release = resolve;
+        }),
+    });
+
+    await user.upload(screen.getByLabelText("Photographier la description"), photo);
+
+    await waitFor(() => expect(screen.getByLabelText("Description")).toBeDisabled());
+    expect(screen.getByLabelText("Photographier la description")).toBeDisabled();
+    release({ text: "Résumé." });
+    await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Résumé."));
+    expect(screen.getByLabelText("Description")).not.toBeDisabled();
   });
 });

@@ -1,11 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import {
-  ALLOWED_COVER_CONTENT_TYPES,
-  MAX_COVER_BYTES,
-  coverUrlForIsbn,
-  coverUrlForUpload,
-} from "../../shared/covers.js";
+import { coverUrlForIsbn, coverUrlForUpload } from "../../shared/covers.js";
 import { currentAccount } from "../accounts/guard.js";
+import { registerImageBodyParser } from "../image-body.js";
 import type { LibrariesStore } from "../libraries/repository.js";
 import { validationErrorMessage } from "../validation.js";
 import { CoverServiceError, type CoverService } from "./service.js";
@@ -27,13 +23,7 @@ function coverUnavailable(): { error: string } {
 }
 
 export function registerCoverRoutes(app: FastifyInstance, options: CoverRoutesOptions): void {
-  app.addContentTypeParser(
-    [...ALLOWED_COVER_CONTENT_TYPES, "application/octet-stream"],
-    { parseAs: "buffer", bodyLimit: MAX_COVER_BYTES },
-    (_request, body, done) => {
-      done(null, body);
-    },
-  );
+  registerImageBodyParser(app);
 
   app.get("/api/covers/isbn/:isbn", async (request, reply) => {
     const params = coverIsbnParamsSchema.safeParse(request.params);
