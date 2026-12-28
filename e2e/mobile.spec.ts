@@ -68,6 +68,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
       const status = document.querySelector(".book-item .status-select__control");
       return {
         listTop: list?.top ?? -1,
+        headerHeight: document.querySelector(".mobile-appbar")?.getBoundingClientRect().height ?? -1,
         firstBottom: first?.bottom ?? -1,
         viewportHeight: window.innerHeight,
         scrollWidth: document.documentElement.scrollWidth,
@@ -95,6 +96,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
       };
     })()`)) as {
       listTop: number;
+      headerHeight: number;
       firstBottom: number;
       viewportHeight: number;
       scrollWidth: number;
@@ -112,7 +114,8 @@ test.describe("carnet mobile — cartes par défaut", () => {
       cardContentHeight: number;
       statusHeight: number;
     };
-    expect(geometry.listTop).toBeLessThanOrEqual(140);
+    expect(geometry.headerHeight).toBeGreaterThanOrEqual(140);
+    expect(geometry.listTop).toBeLessThanOrEqual(170);
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
     expect(geometry.firstBottom).toBeGreaterThan(0);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
