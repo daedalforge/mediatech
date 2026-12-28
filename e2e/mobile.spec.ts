@@ -190,6 +190,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
     await page.getByRole("button", { name: "Ajouter un livre" }).click();
     const add = page.getByRole("dialog", { name: "Ajouter un livre" });
     await expect(add).toBeVisible();
+    const cameraUpload = add.getByLabel("Prendre une photo");
+    await expect(cameraUpload).toBeVisible();
+    await expect(cameraUpload).toHaveAttribute("capture", "environment");
     const addAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(addAccessibility.violations).toEqual([]);
     await add.getByRole("button", { name: "Annuler" }).click();

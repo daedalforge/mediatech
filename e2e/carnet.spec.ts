@@ -1055,6 +1055,8 @@ test.describe("carnet authentifié", () => {
     expect(homeResults.violations).toEqual([]);
 
     const dialog = await openAddDialog(page);
+    await expect(dialog.getByLabel("Téléverser une couverture")).toBeVisible();
+    await expect(dialog.getByLabel("Prendre une photo")).toBeHidden();
     const dialogResults = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(dialogResults.violations).toEqual([]);
     await dialog.getByRole("button", { name: "Fermer" }).click();

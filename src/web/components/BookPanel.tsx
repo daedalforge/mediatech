@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ChangeEvent, type RefObject } from "react";
+import { Fragment, useEffect, useState, type RefObject } from "react";
 import {
   READING_STATUSES,
   READING_STATUS_LABELS,
@@ -22,6 +22,7 @@ import {
   type MissingInfoOutcome,
 } from "../missing-info.js";
 import { Cover } from "./Cover.js";
+import { CoverUploadButton } from "./CoverUploadButton.js";
 import { Drawer } from "./Drawer.js";
 import { LoanBadge } from "./LoanBadge.js";
 import { TagList } from "./TagList.js";
@@ -183,11 +184,8 @@ export function BookPanel({
     }
   }
 
-  async function handleCoverUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const input = event.currentTarget;
-    const file = input.files?.[0] ?? null;
-    input.value = "";
-    if (!book || !file || uploadBusy) return;
+  async function handleCoverFile(file: File): Promise<void> {
+    if (!book || uploadBusy) return;
     setPanelError("");
     setUploadBusy(true);
     try {
@@ -297,36 +295,39 @@ export function BookPanel({
                       {coverBusy ? "Recherche…" : "Récupérer la couverture"}
                     </button>
                   ) : null}
-                  <label
-                    className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy || missingInfoBusy ? " is-disabled" : ""}`}
-                    aria-disabled={uploadBusy || coverBusy || missingInfoBusy ? true : undefined}
-                  >
-                    {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      aria-label="Téléverser une couverture"
-                      disabled={uploadBusy || coverBusy || missingInfoBusy}
-                      onChange={(event) => void handleCoverUpload(event)}
-                    />
-                  </label>
+                  <CoverUploadButton
+                    label="Téléverser une couverture"
+                    busy={uploadBusy}
+                    disabled={coverBusy || missingInfoBusy}
+                    onFile={handleCoverFile}
+                  />
+                  <CoverUploadButton
+                    label="Prendre une photo"
+                    variant="secondary"
+                    icon="i-camera"
+                    capture="environment"
+                    disabled={uploadBusy || coverBusy || missingInfoBusy}
+                    onFile={handleCoverFile}
+                  />
                 </>
               ) : (
-                <label
-                  className={`btn btn--quiet btn--small cover-upload${uploadBusy || missingInfoBusy ? " is-disabled" : ""}`}
-                  aria-disabled={uploadBusy || missingInfoBusy ? true : undefined}
-                >
-                  {uploadBusy ? "Téléversement…" : "Changer la couverture"}
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    aria-label="Changer la couverture"
-                    disabled={uploadBusy || missingInfoBusy}
-                    onChange={(event) => void handleCoverUpload(event)}
+                <>
+                  <CoverUploadButton
+                    label="Changer la couverture"
+                    variant="quiet"
+                    busy={uploadBusy}
+                    disabled={missingInfoBusy}
+                    onFile={handleCoverFile}
                   />
-                </label>
+                  <CoverUploadButton
+                    label="Prendre une photo"
+                    variant="quiet"
+                    icon="i-camera"
+                    capture="environment"
+                    disabled={uploadBusy || missingInfoBusy}
+                    onFile={handleCoverFile}
+                  />
+                </>
               )}
               {showMissingInfoButton ? (
                 <button
