@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ASSISTANT_QUESTION_MAX_LENGTH } from "../../domain/assistant.js";
@@ -40,6 +41,7 @@ interface AssistantPanelProps {
   readonly onOpenBook: (libraryId: string, bookId: string) => void;
   readonly onAddExternalBook: (book: AssistantExternalBookResult) => void;
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
+  readonly bottomNav?: ReactNode | undefined;
 }
 
 type ChatMessage =
@@ -259,6 +261,7 @@ export function AssistantPanel({
   onOpenBook,
   onAddExternalBook,
   returnFocusRef,
+  bottomNav,
 }: AssistantPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
@@ -697,7 +700,7 @@ export function AssistantPanel({
   return (
     <Drawer
       open={open}
-      className="panel assistant-panel"
+      className={`panel assistant-panel${bottomNav ? " assistant-panel--with-nav" : ""}`}
       labelledBy={titleId}
       focusKey={open ? "assistant" : null}
       onClose={onClose}
@@ -862,6 +865,7 @@ export function AssistantPanel({
         </div>
         <p className="assistant-composer__hint">{voiceHint}</p>
       </form>
+      {bottomNav}
     </Drawer>
   );
 }

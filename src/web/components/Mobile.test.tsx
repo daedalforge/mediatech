@@ -281,48 +281,41 @@ describe("MobileListSummary", () => {
 });
 
 describe("MobileAppBar", () => {
-  it("affiche le titre, les actions et leurs compteurs", async () => {
+  it("affiche le titre, les compteurs, la recherche et l'ajout", async () => {
     const user = userEvent.setup();
     const onOpenControls = vi.fn();
-    const onOpenSettings = vi.fn();
-    const onOpenAssistant = vi.fn();
+    const onAdd = vi.fn();
     const { rerender } = render(
       <MobileAppBar
         title="Mon carnet"
+        summary="6 livres · 2 bibliothèques"
         canOpenControls
-        canOpenAssistant
+        canAdd
         activeFilterCount={2}
-        invitationsCount={1}
         onOpenControls={onOpenControls}
-        onOpenSettings={onOpenSettings}
-        onOpenAssistant={onOpenAssistant}
+        onAdd={onAdd}
       />,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
+    expect(screen.getByText("6 livres · 2 bibliothèques")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Rechercher et filtrer, 2 critères actifs" }));
-    await user.click(screen.getByRole("button", { name: "Réglages, 1 invitation en attente" }));
-    const assistantButton = screen.getByRole("button", { name: "Ouvrir le bibliothécaire" });
-    await user.click(assistantButton);
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     expect(onOpenControls).toHaveBeenCalledTimes(1);
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
-    expect(onOpenAssistant).toHaveBeenCalledWith(assistantButton);
+    expect(onAdd).toHaveBeenCalledTimes(1);
 
     rerender(
       <MobileAppBar
         title="Mes bibliothèques"
         canOpenControls={false}
-        canOpenAssistant={false}
+        canAdd={false}
         activeFilterCount={0}
-        invitationsCount={0}
         onOpenControls={onOpenControls}
-        onOpenSettings={onOpenSettings}
-        onOpenAssistant={onOpenAssistant}
+        onAdd={onAdd}
       />,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Rechercher et filtrer/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ouvrir le bibliothécaire" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Réglages" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajouter un livre" })).not.toBeInTheDocument();
   });
 });
 
@@ -513,6 +506,8 @@ describe("MobileSettingsDialog", () => {
       onDeclineInvitation: vi.fn(async () => {}),
       onManageLibraries: vi.fn(),
       onManageLocations: vi.fn(),
+      onOpenTags: vi.fn(),
+      onOpenMembers: vi.fn(),
       onLogout: vi.fn(async () => {}),
       onClose: vi.fn(),
     };
@@ -527,6 +522,10 @@ describe("MobileSettingsDialog", () => {
       onManageLibraries: callbacks.onManageLibraries,
       canManageLocations: true,
       onManageLocations: callbacks.onManageLocations,
+      canOpenTags: true,
+      onOpenTags: callbacks.onOpenTags,
+      canOpenMembers: true,
+      onOpenMembers: callbacks.onOpenMembers,
       installPrompt: null,
       appInstalled: false,
       onInstallPromptConsumed: vi.fn(),
@@ -550,6 +549,8 @@ describe("MobileSettingsDialog", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Gérer les bibliothèques" }));
     await user.click(within(dialog).getByRole("button", { name: "Gérer les emplacements" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tags" }));
+    await user.click(within(dialog).getByRole("button", { name: "Membres et invitations" }));
     await user.click(within(dialog).getByRole("button", { name: "Se déconnecter" }));
     await user.click(within(dialog).getByRole("button", { name: /Accepter l’invitation/ }));
     await user.click(within(dialog).getByRole("button", { name: /Refuser l’invitation/ }));
@@ -557,6 +558,8 @@ describe("MobileSettingsDialog", () => {
 
     expect(callbacks.onManageLibraries).toHaveBeenCalledTimes(1);
     expect(callbacks.onManageLocations).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenTags).toHaveBeenCalledTimes(1);
+    expect(callbacks.onOpenMembers).toHaveBeenCalledTimes(1);
     expect(callbacks.onLogout).toHaveBeenCalledTimes(1);
     expect(callbacks.onAcceptInvitation).toHaveBeenCalledWith(INVITATION);
     expect(callbacks.onDeclineInvitation).toHaveBeenCalledWith(INVITATION);
@@ -568,12 +571,16 @@ describe("MobileSettingsDialog", () => {
       invitations: [],
       canManageLibraries: false,
       canManageLocations: false,
+      canOpenTags: false,
+      canOpenMembers: false,
       appInstalled: true,
       loggingOut: true,
     });
     const dialog = screen.getByRole("dialog", { name: "Réglages" });
     expect(within(dialog).queryByRole("button", { name: "Gérer les bibliothèques" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Gérer les emplacements" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Tags" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Membres et invitations" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Installer l’application" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("heading", { name: "Invitations en attente" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Déconnexion…" })).toBeDisabled();

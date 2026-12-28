@@ -13,6 +13,7 @@ import type { Book, Loan, LoanView, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
 import { coverUrlForIsbn } from "../shared/covers.js";
 import { LIST_PREFERENCES_KEY } from "./list-query.js";
+import { themeStorageKey } from "./themes.js";
 import type {
   BookMetadata,
   CreateBookPayload,
@@ -26,6 +27,7 @@ import type {
   LibrarySummary,
   LoginPayload,
   RegisterPayload,
+  ThemePreferencesPayload,
   UpdateBookPayload,
   UpdateLoanPayload,
   UpdateLibraryPayload,
@@ -363,6 +365,10 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
   let books = [...initial];
   let libraries = [...(options.libraries ?? [LIBRARY])];
   let sessionUser: User | null = options.currentUser === undefined ? USER : options.currentUser;
+  let themePreferences: ThemePreferencesPayload = {
+    activeThemeId: "carnet",
+    customThemes: [],
+  };
   let membersByLibrary: Record<string, LibraryMember[]> = Object.fromEntries(
     Object.entries(options.members ?? {}).map(([libraryId, members]) => [libraryId, [...members]]),
   );
@@ -437,6 +443,11 @@ function createFakeApi(initial: readonly Book[], options: FakeOptions = {}) {
       calls.logouts += 1;
       if (options.failLogout) throw new Error("Déconnexion impossible.");
       sessionUser = null;
+    },
+    getThemePreferences: async () => themePreferences,
+    updateThemePreferences: async (preferences) => {
+      themePreferences = preferences;
+      return preferences;
     },
     listLibraries: async () => {
       libraryListAttempts += 1;
@@ -2747,5 +2758,72 @@ describe("App — bibliothécaire", () => {
       description: "Un roman où les fourmis ont une civilisation.",
       tags: ["roman", "science-fiction"],
     });
+  });
+});
+
+describe("App — navigation desktop et thème", () => {
+  it("choisit le thème depuis Réglages et met à jour l'illustration du header", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    expect(
+      screen.getByRole("img", { name: /fauteuil de lecture, un livre ouvert et une lampe/ }),
+    ).toHaveAttribute("src", "/theme-art/carnet.svg");
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    const settings = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(settings).getByRole("button", { name: "Clair Base claire" }));
+    expect(document.documentElement.dataset.theme).toBe("clair");
+    expect(
+      within(settings).getByRole("button", { name: "Clair Base claire" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(JSON.parse(window.localStorage.getItem(themeStorageKey(USER.id)) ?? "{}")).toMatchObject({
+      activeThemeId: "clair",
+    });
+    await user.click(within(settings).getByRole("button", { name: "Fermer" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Réglages" })).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("img", { name: /fenêtre lumineuse, une plante et des livres/ }),
+    ).toHaveAttribute("src", "/theme-art/clair.svg");
+  });
+});
+
+describe("App — réglages par sujet", () => {
+  it("gère les tags et ouvre les membres depuis Réglages", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([DUNE, PESTE, HOBBIT]);
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Dune" });
+
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    let settings = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(settings).getByRole("button", { name: "Tags" }));
+    const tags = await screen.findByRole("dialog", { name: "Tags" });
+    expect(within(tags).getByText("roman")).toBeInTheDocument();
+    await user.click(within(tags).getByRole("button", { name: "Renommer le tag roman" }));
+    const input = within(tags).getByLabelText("Nouveau nom pour le tag roman");
+    await user.clear(input);
+    await user.type(input, "fiction");
+    await user.click(within(tags).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(fake.calls.updates).toHaveLength(3));
+    expect(fake.calls.updates.map((entry) => entry.payload)).toEqual([
+      { tags: ["fiction", "science-fiction", "aventure"] },
+      { tags: ["fiction", "classique"] },
+      { tags: ["fiction", "fantasy"] },
+    ]);
+    expect(await within(tags).findByText("Le tag roman a été renommé en fiction.")).toBeInTheDocument();
+
+    await user.click(within(tags).getByRole("button", { name: "Fermer" }));
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    settings = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(settings).getByRole("button", { name: "Membres et invitations" }));
+    const members = await screen.findByRole("dialog", { name: "Membres et invitations" });
+    expect(await within(members).findByText("Albert Camus")).toBeInTheDocument();
+    expect(within(members).getByText("Carnet privé")).toBeInTheDocument();
+    await user.click(within(members).getByRole("button", { name: "Gérer les membres de Mon carnet" }));
+    expect(await screen.findByRole("dialog", { name: "Partager «\u00A0Mon carnet\u00A0»" })).toBeInTheDocument();
   });
 });

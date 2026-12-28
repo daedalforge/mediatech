@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickDefaultLibraryId } from "../domain/accounts.js";
 import { loanCounterparties } from "../domain/loans.js";
-import { matchesSearch, readingSummary } from "../domain/library.js";
+import { matchesSearch, normalizeTag, normalizeTags, readingSummary } from "../domain/library.js";
 import {
   countBooksInLocation,
   libraryLocationPathLabels,
@@ -53,9 +53,13 @@ import { LibrariesDialog } from "./components/LibrariesDialog.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
 import { MobileAppBar } from "./components/MobileAppBar.js";
 import { MobileBookList } from "./components/MobileBookList.js";
+import { MobileBottomNav } from "./components/MobileBottomNav.js";
 import { MobileControlsDialog } from "./components/MobileControlsDialog.js";
 import { MobileListSummary } from "./components/MobileListSummary.js";
 import { MobileSettingsDialog } from "./components/MobileSettingsDialog.js";
+import { MembersDialog } from "./components/MembersDialog.js";
+import { TagsDialog } from "./components/TagsDialog.js";
+import { ThemeHeaderArt } from "./components/ThemeHeaderArt.js";
 import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
 import { LibraryToolbar } from "./components/LibraryToolbar.js";
 import { ListControls } from "./components/ListControls.js";
@@ -160,6 +164,9 @@ export function Workspace({
   const [librariesDialogOpen, setLibrariesDialogOpen] = useState(false);
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const [desktopSettingsOpen, setDesktopSettingsOpen] = useState(false);
+  const [tagsDialogOpen, setTagsDialogOpen] = useState(false);
+  const [membersDialogOpen, setMembersDialogOpen] = useState(false);
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
   const [locationManagerOpen, setLocationManagerOpen] = useState(false);
   const [locationNameForm, setLocationNameForm] = useState<LocationNameFormState | null>(null);
@@ -370,6 +377,10 @@ export function Workspace({
     setLibrariesDialogOpen(false);
     setMobileControlsOpen(false);
     setMobileSettingsOpen(false);
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile) setDesktopSettingsOpen(false);
   }, [isMobile]);
 
   const defaultLibraryId = useMemo(() => pickDefaultLibraryId(libraries), [libraries]);
@@ -705,8 +716,11 @@ export function Workspace({
     loanForm !== null ||
     deletingLoan !== null ||
     librariesDialogOpen ||
+    tagsDialogOpen ||
+    membersDialogOpen ||
     mobileControlsOpen ||
-    mobileSettingsOpen;
+    mobileSettingsOpen ||
+    desktopSettingsOpen;
   const panelOpen = selectedBook !== null;
   useEffect(() => {
     const root = document.documentElement;
@@ -1051,6 +1065,45 @@ export function Workspace({
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
   }
 
+  async function handleTagAction(from: string, to: string | null): Promise<void> {
+    const target = to === null ? null : normalizeTag(to);
+    if (target !== null && target === "") throw new Error("Le nom du tag est obligatoire.");
+    if (target === from) return;
+    const affected = books.filter((book) => book.tags.includes(from));
+    if (affected.length === 0) return;
+    const results = await Promise.allSettled(
+      affected.map(async (book) => {
+        const tags =
+          target === null
+            ? book.tags.filter((tag) => tag !== from)
+            : normalizeTags(book.tags.map((tag) => (tag === from ? target : tag)));
+        return api.updateBook(book.libraryId, book.id, { tags });
+      }),
+    );
+    const updated = new Map<string, Book>();
+    let failures = 0;
+    for (const result of results) {
+      if (result.status === "fulfilled") updated.set(result.value.id, result.value);
+      else failures += 1;
+    }
+    if (updated.size > 0) {
+      setBooks((current) => current.map((book) => updated.get(book.id) ?? book));
+    }
+    if (failures > 0) {
+      const failedLabel = `${plural(failures, "livre", "livres")} ${failures > 1 ? "n’ont" : "n’a"} pas pu être mis à jour. Réessayez pour terminer le changement de tag.`;
+      notify(
+        failedLabel,
+        true,
+      );
+      throw new Error(failedLabel);
+    }
+    notify(
+      target === null
+        ? `Le tag ${quote(from)} a été retiré.`
+        : `Le tag ${quote(from)} a été renommé en ${quote(target)}.`,
+    );
+  }
+
   async function updateBookTracking(
     id: string,
     patch: { status?: ReadingStatus; rating?: Rating | null; review?: string },
@@ -1146,7 +1199,6 @@ export function Workspace({
       : `${plural(summary.total, "livre", "livres")} · ${summary.reading} en cours · ${plural(summary.read, "lu", "lus")}${
           loanSummary === "" ? "" : ` · ${loanSummary}`
         }`;
-
   function clearSearchAndFocus(): void {
     setQuery("");
     window.setTimeout(() => {
@@ -1161,6 +1213,9 @@ export function Workspace({
   }
 
   const hasLibraries = librariesState === "ready" && libraries.length > 0;
+  const mobileHeaderSummary = hasLibraries
+    ? `${plural(summary.total, "livre", "livres")} · ${plural(libraries.length, "bibliothèque", "bibliothèques")}`
+    : undefined;
   const bookLoading = hasLibraries && (loadState === "idle" || loadState === "loading");
   const showFilterRail =
     !isMobile && hasLibraries && loadState === "ready" && books.length > 0;
@@ -1240,6 +1295,34 @@ export function Workspace({
             <span className="brand__name">Mediatech</span>
             <span className="brand__sub">Carnet de lecture</span>
           </div>
+          <nav className="site-nav" aria-label="Navigation principale">
+            <button
+              className="site-nav__item is-active"
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              aria-current="page"
+            >
+              <Icon name="i-books" />
+              <span>Carnet</span>
+            </button>
+            <button
+              className="site-nav__item"
+              type="button"
+              onClick={(event) => handleOpenAssistant(event.currentTarget)}
+              data-drawer-trigger=""
+            >
+              <Icon name="i-sparkle" />
+              <span>Bibliothécaire</span>
+            </button>
+            <button
+              className="site-nav__item"
+              type="button"
+              onClick={() => setDesktopSettingsOpen(true)}
+            >
+              <Icon name="i-sliders" />
+              <span>Réglages</span>
+            </button>
+          </nav>
           <div className="account">
             <span className="account__identity">
               <span className="account__avatar" aria-hidden="true">{monogram(user.displayName)}</span>
@@ -1291,13 +1374,12 @@ export function Workspace({
               {isMobile ? (
                 <MobileAppBar
                   title={hasLibraries ? "Mon carnet" : "Mes bibliothèques"}
+                  summary={mobileHeaderSummary}
                   canOpenControls={canOpenMobileControls}
+                  canAdd={hasLibraries && loadState === "ready"}
                   activeFilterCount={mobileFilterCount}
-                  invitationsCount={invitations.length}
-                  canOpenAssistant={librariesState === "ready" && libraries.length > 0}
                   onOpenControls={() => setMobileControlsOpen(true)}
-                  onOpenSettings={() => setMobileSettingsOpen(true)}
-                  onOpenAssistant={handleOpenAssistant}
+                  onAdd={() => openBookForm({ mode: "add" })}
                 />
               ) : (
               <div className="masthead">
@@ -1310,6 +1392,9 @@ export function Workspace({
                       <p className="summary">{displaySummary}</p>
                     ) : null}
                   </div>
+                  {hasLibraries && loadState === "ready" ? (
+                    <ThemeHeaderArt variant="vignette" />
+                  ) : null}
                   {hasLibraries ? (
                     <div className="masthead__actions">
                       <button
@@ -1320,16 +1405,6 @@ export function Workspace({
                       >
                         <Icon name="i-book" />
                         <span>Bibliothèques</span>
-                      </button>
-                      <button
-                        className="btn btn--secondary"
-                        type="button"
-                        onClick={(event) => handleOpenAssistant(event.currentTarget)}
-                        aria-haspopup="dialog"
-                        data-drawer-trigger=""
-                      >
-                        <Icon name="i-sparkle" />
-                        <span>Bibliothécaire</span>
                       </button>
                       <button
                         className="btn btn--secondary"
@@ -1345,15 +1420,6 @@ export function Workspace({
                         installed={appInstalled}
                         onPromptConsumed={onInstallPromptConsumed}
                       />
-                      <button
-                        className="btn btn--primary"
-                        type="button"
-                        onClick={() => openBookForm({ mode: "add" })}
-                        disabled={loadState !== "ready"}
-                      >
-                        <Icon name="i-plus" />
-                        <span>Ajouter un livre</span>
-                      </button>
                     </div>
                   ) : null}
                 </div>
@@ -1433,6 +1499,14 @@ export function Workspace({
                   />
                 ) : null}
 
+                {!isMobile && hasLibraries && loadState === "ready" && books.length === 0 ? (
+                  <LibraryToolbar
+                    query={query}
+                    onQueryChange={setQuery}
+                    onAdd={() => openBookForm({ mode: "add" })}
+                  />
+                ) : null}
+
                 {hasLibraries && loadState === "ready" && books.length === 0 ? (
                   <EmptyState
                     icon="i-book"
@@ -1455,7 +1529,11 @@ export function Workspace({
                 {hasLibraries && loadState === "ready" && books.length > 0 ? (
                   <>
                     {!isMobile ? (
-                      <LibraryToolbar query={query} onQueryChange={setQuery} />
+                      <LibraryToolbar
+                        query={query}
+                        onQueryChange={setQuery}
+                        onAdd={() => openBookForm({ mode: "add" })}
+                      />
                     ) : null}
                     {!isMobile ? (
                       <>
@@ -1725,6 +1803,19 @@ export function Workspace({
         </div>
       </footer>
 
+      {isMobile ? (
+        <MobileBottomNav
+          canOpenAssistant={librariesState === "ready" && libraries.length > 0}
+          invitationsCount={invitations.length}
+          onOpenCarnet={() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            document.getElementById("page-title")?.focus({ preventScroll: true });
+          }}
+          onOpenAssistant={handleOpenAssistant}
+          onOpenSettings={() => setMobileSettingsOpen(true)}
+        />
+      ) : null}
+
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {toast?.message ?? ""}
       </div>
@@ -1796,6 +1887,21 @@ export function Workspace({
         onOpenBook={handleAssistantOpenBook}
         onAddExternalBook={handleAssistantAddExternalBook}
         returnFocusRef={assistantTriggerRef}
+        bottomNav={
+          isMobile ? (
+            <MobileBottomNav
+              active="assistant"
+              canOpenAssistant
+              invitationsCount={invitations.length}
+              onOpenCarnet={() => setAssistantOpen(false)}
+              onOpenAssistant={() => undefined}
+              onOpenSettings={() => {
+                setAssistantOpen(false);
+                setMobileSettingsOpen(true);
+              }}
+            />
+          ) : undefined
+        }
       />
 
       <LoanDialog
@@ -1861,6 +1967,28 @@ export function Workspace({
         onClose={() => setShareLibraryId(null)}
         onLeave={handleLeaveLibrary}
         onNotify={(message) => notify(message)}
+      />
+
+      <TagsDialog
+        open={tagsDialogOpen}
+        books={books}
+        libraries={libraries}
+        sheet={isMobile}
+        onApply={handleTagAction}
+        onClose={() => setTagsDialogOpen(false)}
+      />
+
+      <MembersDialog
+        open={membersDialogOpen}
+        libraries={libraries}
+        currentUserId={user.id}
+        api={api}
+        sheet={isMobile}
+        onManageLibrary={(library) => {
+          setMembersDialogOpen(false);
+          setShareLibraryId(library.id);
+        }}
+        onClose={() => setMembersDialogOpen(false)}
       />
 
       <FilterDialog
@@ -1961,19 +2089,6 @@ export function Workspace({
         onMove={handleMoveBook}
       />
 
-      {isMobile && hasLibraries ? (
-        <button
-          className="mobile-fab"
-          type="button"
-          onClick={() => openBookForm({ mode: "add" })}
-          disabled={loadState !== "ready"}
-          aria-label="Ajouter un livre"
-        >
-          <Icon name="i-plus" />
-          <span>Ajouter</span>
-        </button>
-      ) : null}
-
       <LibrariesDialog
         open={librariesDialogOpen}
         libraries={libraries}
@@ -2050,14 +2165,74 @@ export function Workspace({
               setMobileSettingsOpen(false);
               setLocationManagerOpen(true);
             }}
+            canOpenTags={librariesState === "ready"}
+            onOpenTags={() => {
+              setMobileSettingsOpen(false);
+              setTagsDialogOpen(true);
+            }}
+            canOpenMembers={librariesState === "ready" && libraries.length > 0}
+            onOpenMembers={() => {
+              setMobileSettingsOpen(false);
+              setMembersDialogOpen(true);
+            }}
             installPrompt={installPrompt}
             appInstalled={appInstalled}
             onInstallPromptConsumed={onInstallPromptConsumed}
             loggingOut={loggingOut}
             onLogout={handleLogout}
             onClose={() => setMobileSettingsOpen(false)}
+            bottomNav={
+              <MobileBottomNav
+                active="settings"
+                canOpenAssistant={librariesState === "ready" && libraries.length > 0}
+                invitationsCount={invitations.length}
+                onOpenCarnet={() => setMobileSettingsOpen(false)}
+                onOpenAssistant={(trigger) => {
+                  setMobileSettingsOpen(false);
+                  handleOpenAssistant(trigger);
+                }}
+                onOpenSettings={() => undefined}
+              />
+            }
           />
         </>
+      ) : null}
+
+      {!isMobile ? (
+        <MobileSettingsDialog
+          open={desktopSettingsOpen}
+          user={user}
+          invitations={invitations}
+          invitationBusyId={invitationBusyId}
+          onAcceptInvitation={handleAcceptInvitation}
+          onDeclineInvitation={handleDeclineInvitation}
+          canManageLibraries={librariesState === "ready"}
+          onManageLibraries={() => {
+            setDesktopSettingsOpen(false);
+            setLibrariesDialogOpen(true);
+          }}
+          canManageLocations={hasLibraries && loadState === "ready"}
+          onManageLocations={() => {
+            setDesktopSettingsOpen(false);
+            setLocationManagerOpen(true);
+          }}
+          canOpenTags={librariesState === "ready"}
+          onOpenTags={() => {
+            setDesktopSettingsOpen(false);
+            setTagsDialogOpen(true);
+          }}
+          canOpenMembers={librariesState === "ready" && libraries.length > 0}
+          onOpenMembers={() => {
+            setDesktopSettingsOpen(false);
+            setMembersDialogOpen(true);
+          }}
+          installPrompt={installPrompt}
+          appInstalled={appInstalled}
+          onInstallPromptConsumed={onInstallPromptConsumed}
+          loggingOut={loggingOut}
+          onLogout={handleLogout}
+          onClose={() => setDesktopSettingsOpen(false)}
+        />
       ) : null}
     </div>
   );

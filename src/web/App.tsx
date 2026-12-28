@@ -5,6 +5,7 @@ import { AuthScreen } from "./components/AuthScreen.js";
 import { IconSprite } from "./icons.js";
 import { toErrorMessage } from "./format.js";
 import { isInstallPromptEvent, type InstallPromptEvent } from "./pwa.js";
+import { ThemeProvider } from "./theme-context.js";
 import { Workspace } from "./Workspace.js";
 
 interface AppProps {
@@ -106,14 +107,16 @@ export function App({ api = libraryApi }: AppProps) {
       ) : null}
 
       {session.status === "authenticated" ? (
-        <Workspace
-          api={api}
-          user={session.user}
-          onLogout={handleLogout}
-          installPrompt={installPrompt}
-          appInstalled={appInstalled}
-          onInstallPromptConsumed={() => setInstallPrompt(null)}
-        />
+        <ThemeProvider api={api} userId={session.user.id}>
+          <Workspace
+            api={api}
+            user={session.user}
+            onLogout={handleLogout}
+            installPrompt={installPrompt}
+            appInstalled={appInstalled}
+            onInstallPromptConsumed={() => setInstallPrompt(null)}
+          />
+        </ThemeProvider>
       ) : null}
     </>
   );

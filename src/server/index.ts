@@ -24,6 +24,7 @@ import {
 import { CoverService } from "./covers/service.js";
 import { CoverUploadService } from "./covers/upload.js";
 import { createOpenLibraryMetadataProvider } from "./metadata/provider.js";
+import { SqliteThemesRepository } from "./themes/repository.js";
 
 async function main(): Promise<void> {
   let config: AppConfig;
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
     now,
     newId: randomUUID,
   });
+  const themes = new SqliteThemesRepository(db, now);
   const books = new SqliteBooksRepository(db);
   const covers = new CoverService(new SqliteCoverCacheRepository(db), {
     now,
@@ -101,6 +103,7 @@ async function main(): Promise<void> {
     covers,
     uploads,
     accounts,
+    themes,
     metadata,
     today: () => todayISOInTimeZone(config.timezone),
     now,

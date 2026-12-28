@@ -24,6 +24,8 @@ import type { LoansStore } from "./loans/repository.js";
 import { registerLoanRoutes } from "./loans/routes.js";
 import { registerMetadataRoutes } from "./metadata/routes.js";
 import type { MetadataProvider } from "./metadata/provider.js";
+import type { ThemesStore } from "./themes/repository.js";
+import { registerThemeRoutes } from "./themes/routes.js";
 
 function clientErrorStatus(error: unknown): number | null {
   if (typeof error !== "object" || error === null || !("statusCode" in error)) return null;
@@ -39,6 +41,7 @@ export interface BuildAppOptions {
   readonly covers: CoverService;
   readonly uploads: CoverUploadService;
   readonly accounts: AccountsService;
+  readonly themes: ThemesStore;
   readonly metadata: MetadataProvider;
   readonly today: () => string;
   readonly now: () => Date;
@@ -85,6 +88,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   registerAccountGuard(app, { accounts: options.accounts, secureCookies });
   app.get("/api/health", async () => ({ status: "ok" }));
   registerAccountRoutes(app, { accounts: options.accounts, secureCookies });
+  registerThemeRoutes(app, { themes: options.themes });
   registerLibraryRoutes(app, {
     libraries: options.libraries,
     accounts: options.accounts,
