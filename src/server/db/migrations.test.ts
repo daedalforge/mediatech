@@ -32,6 +32,7 @@ describe("migrate", () => {
     expect(tables.map((row) => row.name)).toContain("locations");
     expect(tables.map((row) => row.name)).toContain("cover_cache");
     expect(tables.map((row) => row.name)).toContain("cover_uploads");
+    expect(tables.map((row) => row.name)).toContain("user_theme_preferences");
     expect(tables.map((row) => row.name)).toContain("schema_migrations");
     const versions = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
     expect(versions).toEqual(MIGRATIONS.map((migration) => ({ version: migration.version })));

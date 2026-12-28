@@ -230,3 +230,38 @@ export type LibraryResponse = LibrarySummary;
 export interface ApiError {
   readonly error: string;
 }
+
+/** Thèmes intégrés et bases acceptées par les préférences de compte. */
+export const THEME_BUILTIN_IDS = ["carnet", "clair", "sombre", "hiver"] as const;
+export const THEME_BASE_IDS = ["clair", "sombre"] as const;
+export const THEME_ACCENT_IDS = [
+  "encre",
+  "foret",
+  "glacier",
+  "baie",
+  "ambre",
+  "prune",
+  "olive",
+  "graphite",
+] as const;
+export type ThemeBaseId = (typeof THEME_BASE_IDS)[number];
+export type ThemeAccentId = (typeof THEME_ACCENT_IDS)[number];
+
+/** Définition d'un thème personnel, stockée avec les préférences du compte. */
+export interface ThemeCustomDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly baseId: ThemeBaseId;
+  readonly accentId: ThemeAccentId;
+}
+
+/** Préférences de thème d'un compte, renvoyées par l'API. */
+export interface ThemePreferencesPayload {
+  readonly activeThemeId: string;
+  readonly customThemes: readonly ThemeCustomDefinition[];
+}
+
+export const DEFAULT_THEME_PREFERENCES: ThemePreferencesPayload = {
+  activeThemeId: "carnet",
+  customThemes: [],
+};

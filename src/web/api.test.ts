@@ -135,6 +135,24 @@ describe("createLibraryApi — session", () => {
   });
 });
 
+describe("createLibraryApi — thème", () => {
+  it("lit et enregistre les préférences de thème du compte", async () => {
+    const preferences = {
+      activeThemeId: "hiver",
+      customThemes: [
+        { id: "custom-1", name: "Veillée", baseId: "sombre" as const, accentId: "baie" as const },
+      ],
+    };
+    const { calls, fetchMock } = recordCalls(() => responseJson(preferences));
+    const api = createLibraryApi(fetchMock);
+    expect(await api.getThemePreferences()).toEqual(preferences);
+    expect(await api.updateThemePreferences(preferences)).toEqual(preferences);
+    expect(calls[0]).toMatchObject({ path: "/api/preferences/theme", method: "GET" });
+    expect(calls[1]).toMatchObject({ path: "/api/preferences/theme", method: "PUT" });
+    expect(calls[1]?.body).toBe(JSON.stringify(preferences));
+  });
+});
+
 describe("createLibraryApi — bibliothèques", () => {
   it("liste, crée, renomme et supprime des bibliothèques", async () => {
     const { calls, fetchMock } = recordCalls((call) => {

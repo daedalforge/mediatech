@@ -47,6 +47,31 @@ Toutes les erreurs API ont la forme `{ "error": "message lisible" }` et un code 
 
 Le corps des `POST`/`PATCH` est strict : un champ inconnu est refusé (`400`). L'email est nettoyé et normalisé en minuscules.
 
+## Préférences de thème
+
+Les thèmes sont une préférence du compte, stockée dans la table `user_theme_preferences` (migration `v11`). Le serveur ne stocke que l'identifiant du thème actif et la définition des thèmes personnels ; les tokens visuels et les illustrations restent dans l'interface.
+
+```json
+{
+  "activeThemeId": "custom-1",
+  "customThemes": [
+    {
+      "id": "custom-1",
+      "name": "Veillée",
+      "baseId": "sombre",
+      "accentId": "baie"
+    }
+  ]
+}
+```
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| `GET` | `/api/preferences/theme` | Préférences de thème du compte connecté. Sans enregistrement, renvoie `{ "activeThemeId": "carnet", "customThemes": [] }`. |
+| `PUT` | `/api/preferences/theme` | Remplace les préférences du compte. Corps identique à la réponse. `400` si le thème actif n'existe pas, si une base ou un accent est inconnu, si un thème personnel dépasse 20 entrées ou si un nom ou un identifiant est vide, dupliqué ou identique à un thème intégré. |
+
+`activeThemeId` accepte les thèmes intégrés `carnet`, `clair`, `sombre` et `hiver`, ou l'identifiant d'un thème personnel. `baseId` vaut `clair` ou `sombre` ; `accentId` vaut `encre`, `foret`, `glacier`, `baie`, `ambre`, `prune`, `olive` ou `graphite`. Les espaces de début et de fin sont nettoyés. Les préférences sont isolées par compte.
+
 ## Bibliothèques
 
 Une bibliothèque a un propriétaire et des membres invités. Chaque réponse contient le rôle de l'utilisateur connecté et le nom du propriétaire.
@@ -165,7 +190,7 @@ La liste des livres réunit toutes les bibliothèques accessibles et est calcul�
 
 Un livre appartient à une seule bibliothèque. Toutes les routes livres sont préfixées par cette bibliothèque, accessible à l'utilisateur (propriétaire ou membre).
 
-Les informations bibliographiques (titre, auteur, ISBN, tags, description, couverture, emplacement, date d'ajout) sont communes à tous les membres. Les types de livres sont des tags normalisés (`roman`, `bd`, `manga`, `essai`, `autre`), sans champ `type` distinct. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
+Les informations bibliographiques (titre, auteur, ISBN, tags, description, couverture, emplacement, date d'ajout) sont communes à tous les membres. L'interface Réglages › Tags regroupe les tags par bibliothèque ; renommer ou retirer un tag met à jour chaque livre concerné par `PATCH /api/libraries/:libraryId/books/:id`, sans route dédiée. Les types de livres sont des tags normalisés (`roman`, `bd`, `manga`, `essai`, `autre`), sans champ `type` distinct. Le statut, les dates de début et de fin, la note et l'avis renvoyés par l'API sont ceux du membre connecté ; les autres membres ne les voient pas. Si un membre n'a pas encore ouvert un livre, son statut vaut `to-read`, sans date, note ni avis.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |

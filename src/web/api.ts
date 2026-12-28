@@ -25,6 +25,7 @@ import type {
   UpdateLoanPayload,
   UpdateLibraryPayload,
   UpdateLocationPayload,
+  ThemePreferencesPayload,
 } from "../shared/api.js";
 import type {
   AssistantAudioContentType,
@@ -48,6 +49,8 @@ export interface LibraryApi {
   register(payload: RegisterPayload): Promise<User>;
   login(payload: LoginPayload): Promise<User>;
   logout(): Promise<void>;
+  getThemePreferences(): Promise<ThemePreferencesPayload>;
+  updateThemePreferences(preferences: ThemePreferencesPayload): Promise<ThemePreferencesPayload>;
   listLibraries(): Promise<LibrarySummary[]>;
   createLibrary(payload: CreateLibraryPayload): Promise<LibrarySummary>;
   updateLibrary(id: string, payload: UpdateLibraryPayload): Promise<LibrarySummary>;
@@ -165,6 +168,9 @@ export function createLibraryApi(fetchImpl: FetchLike = globalThis.fetch): Libra
     register: (payload) => authenticate("/api/auth/register", payload),
     login: (payload) => authenticate("/api/auth/login", payload),
     logout: () => requestVoid("/api/auth/logout", { method: "POST" }),
+    getThemePreferences: () => request<ThemePreferencesPayload>("/api/preferences/theme"),
+    updateThemePreferences: (preferences) =>
+      request<ThemePreferencesPayload>("/api/preferences/theme", jsonRequest("PUT", preferences)),
     listLibraries: () => request<LibrarySummary[]>("/api/libraries"),
     createLibrary: (payload) =>
       request<LibrarySummary>("/api/libraries", jsonRequest("POST", payload)),

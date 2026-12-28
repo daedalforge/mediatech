@@ -19,6 +19,7 @@ import type { MetadataProvider } from "../server/metadata/provider.js";
 import type { AssistantGenerator } from "../server/assistant/provider.js";
 import type { AssistantTranscriber } from "../server/assistant/transcription.js";
 import type { AssistantVisionReader } from "../server/assistant/vision.js";
+import { SqliteThemesRepository } from "../server/themes/repository.js";
 import type { User } from "../domain/types.js";
 
 export interface TestServerOptions {
@@ -38,6 +39,7 @@ export interface TestServer {
   readonly app: FastifyInstance;
   readonly db: SqliteDatabase;
   readonly accounts: AccountsService;
+  readonly themes: SqliteThemesRepository;
   readonly libraries: SqliteLibrariesRepository;
   readonly locations: SqliteLocationsRepository;
   readonly loans: SqliteLoansRepository;
@@ -66,6 +68,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
   const now = options.now ?? (() => new Date("2026-12-26T10:00:00.000Z"));
   const today = options.today ?? (() => "2026-12-26");
   const accounts = new AccountsService(new SqliteAuthRepository(db), { now, newId });
+  const themes = new SqliteThemesRepository(db, now);
   const libraries = new SqliteLibrariesRepository(db);
   const locations = new SqliteLocationsRepository(db);
   const covers = new CoverService(new SqliteCoverCacheRepository(db), {
@@ -83,6 +86,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     covers,
     uploads,
     accounts,
+    themes,
     metadata: options.metadata ?? { search: async () => [] },
     today,
     now,
@@ -98,6 +102,7 @@ export function createTestServer(options: TestServerOptions = {}): TestServer {
     app,
     db,
     accounts,
+    themes,
     libraries,
     locations,
     loans,

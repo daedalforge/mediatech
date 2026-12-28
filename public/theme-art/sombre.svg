@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 104">
+      <rect width="168" height="104" fill="#121B22"/>
+      <rect y="76" width="168" height="28" fill="#0E171D"/>
+      <rect x="97" y="11" width="53" height="48" rx="3" fill="#233542"/>
+      <rect x="102" y="16" width="43" height="38" rx="1" fill="#152A37"/>
+      <g fill="#DDEBF2">
+        <circle cx="109" cy="23" r=".8"/><circle cx="119" cy="31" r=".6"/><circle cx="132" cy="22" r=".9"/>
+        <circle cx="137" cy="37" r=".6"/><circle cx="115" cy="42" r=".7"/><circle cx="126" cy="14" r=".6"/>
+      </g>
+      <rect x="123" y="16" width="2" height="38" fill="#2A3D4A"/>
+      <rect x="102" y="34" width="43" height="2" fill="#2A3D4A"/>
+      <path d="M28 49h31l9 38H19Z" fill="#F1C879" opacity=".12"/>
+      <circle cx="44" cy="47" r="20" fill="#F1C879" opacity=".08"/>
+      <rect x="43" y="45" width="3" height="43" fill="#B18C58"/>
+      <path d="M33 46h23l-5-17H38Z" fill="#D8B06B"/>
+      <ellipse cx="44.5" cy="89" rx="17" ry="2.5" fill="#B18C58"/>
+      <path d="M70 79c10-4 19-4 29-1 10-3 19-3 29 1v6c-10-3-19-3-29 0-10-3-19-3-29 0Z" fill="#F2E8D7"/>
+      <path d="M84 79c5-2 10-2 15 0 5-2 10-2 15 0v6c-5-2-10-2-15 0-5-2-10-2-15 0Z" fill="#FFF9EC"/>
+      <path d="M99 79v6" stroke="#C3B69F" stroke-width=".7"/>
+      <path d="M88 81h8M104 81h8M88 83h7M105 83h8" stroke="#9BA7A6" stroke-width=".6"/>
+    </svg>

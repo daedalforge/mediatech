@@ -130,6 +130,11 @@ function createFakeApi(initialLibraries: LibrarySummary[] = makeLibraries()) {
   };
   const api = {
     getCurrentUser: vi.fn(async () => USER),
+    getThemePreferences: vi.fn(async () => ({
+      activeThemeId: "carnet",
+      customThemes: [],
+    })),
+    updateThemePreferences: vi.fn(async (preferences: unknown) => preferences),
     listLibraries: vi.fn(async () => libraries),
     listInvitations: vi.fn(async () => [INVITATION]),
     listBooks: vi.fn(async (libraryId: string) => booksByLibrary[libraryId] ?? []),

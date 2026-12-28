@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { InvitationForUser } from "../../shared/api.js";
 import type { User } from "../../domain/types.js";
 import { monogram } from "../format.js";
@@ -6,6 +7,7 @@ import type { InstallPromptEvent } from "../pwa.js";
 import { InstallAppButton } from "./InstallAppButton.js";
 import { InvitationsPanel } from "./InvitationsPanel.js";
 import { Modal } from "./Modal.js";
+import { ThemeSettings } from "./ThemeSettings.js";
 
 interface MobileSettingsDialogProps {
   readonly open: boolean;
@@ -18,12 +20,17 @@ interface MobileSettingsDialogProps {
   readonly onManageLibraries: () => void;
   readonly canManageLocations: boolean;
   readonly onManageLocations: () => void;
+  readonly canOpenTags: boolean;
+  readonly onOpenTags: () => void;
+  readonly canOpenMembers: boolean;
+  readonly onOpenMembers: () => void;
   readonly installPrompt: InstallPromptEvent | null;
   readonly appInstalled: boolean;
   readonly onInstallPromptConsumed: () => void;
   readonly loggingOut: boolean;
   readonly onLogout: () => Promise<void>;
   readonly onClose: () => void;
+  readonly bottomNav?: ReactNode | undefined;
 }
 
 /** Feuille mobile des réglages : compte, emplacements, installation et invitations. */
@@ -38,12 +45,17 @@ export function MobileSettingsDialog({
   onManageLibraries,
   canManageLocations,
   onManageLocations,
+  canOpenTags,
+  onOpenTags,
+  canOpenMembers,
+  onOpenMembers,
   installPrompt,
   appInstalled,
   onInstallPromptConsumed,
   loggingOut,
   onLogout,
   onClose,
+  bottomNav,
 }: MobileSettingsDialogProps) {
   return (
     <Modal
@@ -71,6 +83,7 @@ export function MobileSettingsDialog({
         </span>
       </section>
 
+      <h3 className="mobile-settings__group-label">Mon carnet</h3>
       <div className="mobile-settings__actions">
         {canManageLibraries ? (
           <button className="mobile-sheet-action" type="button" onClick={onManageLibraries}>
@@ -84,6 +97,47 @@ export function MobileSettingsDialog({
             <span>Gérer les emplacements</span>
           </button>
         ) : null}
+        {canOpenTags ? (
+          <button className="mobile-sheet-action" type="button" onClick={onOpenTags}>
+            <Icon name="i-tag" />
+            <span>Tags</span>
+          </button>
+        ) : null}
+      </div>
+
+      {canOpenMembers || invitations.length > 0 ? (
+        <>
+          <h3 className="mobile-settings__group-label">Partage</h3>
+          {canOpenMembers ? (
+            <div className="mobile-settings__actions">
+              <button className="mobile-sheet-action" type="button" onClick={onOpenMembers}>
+                <Icon name="i-users" />
+                <span>Membres et invitations</span>
+              </button>
+            </div>
+          ) : null}
+          {invitations.length > 0 ? (
+            <div className="mobile-settings__invitations" aria-labelledby="mobile-settings-invitations">
+              <InvitationsPanel
+                invitations={invitations}
+                busyId={invitationBusyId}
+                onAccept={onAcceptInvitation}
+                onDecline={onDeclineInvitation}
+              />
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      <section className="mobile-settings__appearance" aria-labelledby="mobile-settings-appearance">
+        <h3 className="mobile-settings__group-label" id="mobile-settings-appearance">
+          Apparence
+        </h3>
+        <ThemeSettings />
+      </section>
+
+      <h3 className="mobile-settings__group-label">Application</h3>
+      <div className="mobile-settings__actions">
         <InstallAppButton
           promptEvent={installPrompt}
           installed={appInstalled}
@@ -99,17 +153,7 @@ export function MobileSettingsDialog({
           <span>{loggingOut ? "Déconnexion…" : "Se déconnecter"}</span>
         </button>
       </div>
-
-      {invitations.length > 0 ? (
-        <div className="mobile-settings__invitations">
-          <InvitationsPanel
-            invitations={invitations}
-            busyId={invitationBusyId}
-            onAccept={onAcceptInvitation}
-            onDecline={onDeclineInvitation}
-          />
-        </div>
-      ) : null}
+      {bottomNav}
     </Modal>
   );
 }

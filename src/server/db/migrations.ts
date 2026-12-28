@@ -228,6 +228,18 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE UNIQUE INDEX book_loans_active_idx ON book_loans(book_id) WHERE returned_on IS NULL;
     `,
   },
+  {
+    version: 11,
+    name: "user_theme_preferences",
+    sql: `
+      CREATE TABLE user_theme_preferences (
+        user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        active_theme_id TEXT NOT NULL DEFAULT 'carnet',
+        custom_themes TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 /** Applique les migrations non encore appliquées, dans une transaction. */
