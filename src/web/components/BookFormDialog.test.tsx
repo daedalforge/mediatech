@@ -3,7 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
-import type { BookMetadata, CoverResponse, CreateBookPayload } from "../../shared/api.js";
+import type {
+  BookMetadata,
+  CoverResponse,
+  CreateBookPayload,
+  LibrarySummary,
+} from "../../shared/api.js";
 import { MAX_COVER_BYTES } from "../../shared/covers.js";
 import type { Book, Location } from "../../domain/types.js";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
@@ -30,9 +35,9 @@ const LA_PESTE: BookMetadata = {
 interface Harness {
   readonly startScan: Mock<(options: IsbnScanOptions) => Promise<IsbnScanSession>>;
   readonly onSearchMetadata: Mock<(query: string) => Promise<BookMetadata[]>>;
-  readonly onCreate: Mock<(payload: CreateBookPayload) => Promise<void>>;
+  readonly onCreate: Mock<(libraryId: string, payload: CreateBookPayload) => Promise<void>>;
   readonly onRetrieveCover: Mock<(isbn: string) => Promise<CoverResponse>>;
-  readonly onUploadCover: Mock<(image: File) => Promise<CoverResponse>>;
+  readonly onUploadCover: Mock<(libraryId: string, image: File) => Promise<CoverResponse>>;
   readonly onDraftChange: Mock<(draft: BookFormDraft) => void>;
   readonly onClose: Mock<() => void>;
   options: IsbnScanOptions | null;
@@ -45,11 +50,13 @@ function renderForm(
     readonly onRetrieveCover?: (isbn: string) => Promise<CoverResponse>;
     readonly mode?: "add" | "edit";
     readonly book?: Book | null;
+    readonly libraries?: readonly LibrarySummary[];
+    readonly defaultLibraryId?: string | null;
     readonly existingBooks?: readonly Book[];
     readonly initialMetadata?: BookMetadata | null;
     readonly initialDraft?: BookFormDraft | null;
     readonly onDraftChange?: (draft: BookFormDraft) => void;
-    readonly onCreate?: (payload: CreateBookPayload) => Promise<void>;
+    readonly onCreate?: (libraryId: string, payload: CreateBookPayload) => Promise<void>;
     readonly prepareCover?: (image: File) => Promise<File>;
   } = {},
 ): Harness {
@@ -62,16 +69,16 @@ function renderForm(
     onSearchMetadata: vi.fn<(query: string) => Promise<BookMetadata[]>>(async () =>
       typeof searchResults === "function" ? searchResults() : searchResults,
     ),
-    onCreate: vi.fn<(payload: CreateBookPayload) => Promise<void>>(
+    onCreate: vi.fn<(libraryId: string, payload: CreateBookPayload) => Promise<void>>(
       options.onCreate ?? (async () => undefined),
     ),
     onRetrieveCover: vi.fn<(isbn: string) => Promise<CoverResponse>>(
       options.onRetrieveCover ??
         (async (isbn) => ({ cover: `/api/covers/isbn/${isbn}` })),
     ),
-    onUploadCover: vi.fn<(image: File) => Promise<CoverResponse>>(async () => ({
-      cover: "/api/covers/uploads/x",
-    })),
+    onUploadCover: vi.fn<(libraryId: string, image: File) => Promise<CoverResponse>>(
+      async () => ({ cover: "/api/covers/uploads/x" }),
+    ),
     onDraftChange: vi.fn<(draft: BookFormDraft) => void>(
       options.onDraftChange ?? (() => undefined),
     ),
@@ -86,6 +93,20 @@ function renderForm(
       initialDraft={options.initialDraft ?? null}
       onDraftChange={harness.onDraftChange}
       existingBooks={options.existingBooks ?? []}
+      libraries={
+        options.libraries ?? [
+          {
+            id: "l1",
+            ownerId: "u1",
+            name: "Mon carnet",
+            createdAt: "2026-12-26T10:00:00.000Z",
+            role: "owner",
+            ownerName: "Alex",
+            isDefault: true,
+          },
+        ]
+      }
+      defaultLibraryId={options.defaultLibraryId ?? "l1"}
       locations={options.locations ?? []}
       onClose={harness.onClose}
       onCreate={harness.onCreate}
@@ -116,6 +137,36 @@ const BOOK: Book = {
   addedOn: "2026-12-26",
   startedOn: null,
   finishedOn: null,
+};
+
+const LIBRARIES: readonly LibrarySummary[] = [
+  {
+    id: "l1",
+    ownerId: "u1",
+    name: "Mon carnet",
+    createdAt: "2026-12-26T10:00:00.000Z",
+    role: "owner",
+    ownerName: "Alex",
+    isDefault: true,
+  },
+  {
+    id: "l2",
+    ownerId: "u1",
+    name: "BD",
+    createdAt: "2026-12-26T10:00:00.000Z",
+    role: "owner",
+    ownerName: "Alex",
+    isDefault: false,
+  },
+];
+
+const BD_LOCATION: Location = {
+  id: "loc-cartons",
+  libraryId: "l2",
+  parentId: null,
+  level: "building",
+  name: "Cartons",
+  createdAt: "2026-12-26T10:00:00.000Z",
 };
 
 const LOCATIONS: readonly Location[] = [
@@ -406,6 +457,7 @@ describe("BookFormDialog — couverture automatique et emplacement", () => {
 
     await waitFor(() =>
       expect(harness.onCreate).toHaveBeenCalledWith(
+        "l1",
         expect.objectContaining({ locationId: "loc-salon" }),
       ),
     );
@@ -420,6 +472,7 @@ describe("BookFormDialog — couverture automatique et emplacement", () => {
 
     await waitFor(() =>
       expect(harness.onCreate).toHaveBeenCalledWith(
+        "l1",
         expect.objectContaining({ locationId: null }),
       ),
     );
@@ -677,7 +730,7 @@ describe("BookFormDialog — couverture téléversée", () => {
 
     await user.upload(camera, image);
     expect(await screen.findByText("Couverture téléversée.")).toBeInTheDocument();
-    expect(harness.onUploadCover).toHaveBeenCalledWith(image);
+    expect(harness.onUploadCover).toHaveBeenCalledWith("l1", image);
   });
 
   it("transmet une image redimensionnée quand le fichier dépasse 2 Mo", async () => {
@@ -696,7 +749,7 @@ describe("BookFormDialog — couverture téléversée", () => {
     await user.upload(screen.getByLabelText("Téléverser une couverture"), image);
     expect(await screen.findByText("Couverture téléversée.")).toBeInTheDocument();
     expect(prepareCover).toHaveBeenCalledWith(image);
-    expect(harness.onUploadCover).toHaveBeenCalledWith(prepared);
+    expect(harness.onUploadCover).toHaveBeenCalledWith("l1", prepared);
   });
 
   it("signale un échec de préparation de l'image", async () => {
@@ -758,7 +811,11 @@ describe("BookFormDialog — brouillon et verrouillage", () => {
     await user.selectOptions(screen.getByLabelText("Emplacement"), "loc-maison");
     await waitFor(() =>
       expect(harness.onDraftChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ title: "Dune", locationId: "loc-maison" }),
+        expect.objectContaining({
+          title: "Dune",
+          locationId: "loc-maison",
+          libraryId: "l1",
+        }),
       ),
     );
   });
@@ -824,5 +881,56 @@ describe("BookFormDialog — brouillon et verrouillage", () => {
     expect(selectedTags()).toEqual([]);
     expect(screen.getByRole("radio", { name: "En cours" })).toBeChecked();
     expect(screen.getByLabelText("Emplacement")).toHaveValue("loc-maison");
+  });
+});
+
+describe("BookFormDialog — bibliothèque de destination", () => {
+  const BD_BOOK: Book = { ...BOOK, id: "b2", libraryId: "l2", title: "Le Hobbit" };
+
+  it("limite les emplacements, suggestions et doublons à la bibliothèque choisie", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], {
+      libraries: LIBRARIES,
+      defaultLibraryId: "l1",
+      locations: [...LOCATIONS, BD_LOCATION],
+      existingBooks: [BOOK, BD_BOOK],
+    });
+    const library = screen.getByLabelText("Bibliothèque");
+    expect(library).toHaveValue("l1");
+    expect(screen.getByRole("option", { name: "BD" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Cartons" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Emplacement"), "loc-salon");
+    await user.type(screen.getByLabelText("Titre"), "Le Hobbit");
+    expect(
+      screen.queryByText("Un livre avec le même titre existe déjà dans la bibliothèque."),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(library, "l2");
+    expect(screen.getByLabelText("Emplacement")).toHaveValue("");
+    expect(screen.queryByRole("option", { name: "Maison" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Cartons" })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Un livre avec le même titre existe déjà dans la bibliothèque."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ajouter le livre" }));
+    await waitFor(() =>
+      expect(harness.onCreate).toHaveBeenCalledWith(
+        "l2",
+        expect.objectContaining({ title: "Le Hobbit", locationId: null }),
+      ),
+    );
+  });
+
+  it("ne permet pas de changer la bibliothèque d'un livre existant", () => {
+    renderForm([], {
+      mode: "edit",
+      book: BOOK,
+      libraries: LIBRARIES,
+      locations: LOCATIONS,
+    });
+    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l1");
+    expect(screen.getByLabelText("Bibliothèque")).toBeDisabled();
   });
 });

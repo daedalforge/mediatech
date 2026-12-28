@@ -13,6 +13,8 @@ export interface BookFormDraft {
   readonly description: string;
   readonly cover: string | null;
   readonly locationId: string | null;
+  /** Bibliothèque de destination ; absente des brouillons enregistrés avant son ajout. */
+  readonly libraryId?: string | null;
   readonly coverTouched: boolean;
 }
 
@@ -72,6 +74,9 @@ function isBookFormDraft(value: unknown): value is BookFormDraft {
     typeof value.description === "string" &&
     (value.cover === null || typeof value.cover === "string") &&
     (value.locationId === null || typeof value.locationId === "string") &&
+    (value.libraryId === undefined ||
+      value.libraryId === null ||
+      typeof value.libraryId === "string") &&
     typeof value.coverTouched === "boolean"
   );
 }

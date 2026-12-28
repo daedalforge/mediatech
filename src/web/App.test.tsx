@@ -741,6 +741,11 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>, title: string
   return screen.findByRole("dialog", { name: title });
 }
 
+async function openLibraries(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+  return screen.findByRole("dialog", { name: "Bibliothèques" });
+}
+
 describe("App — session et bibliothèques", () => {
   it("charge la session, les bibliothèques puis les livres", async () => {
     const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
@@ -750,7 +755,7 @@ describe("App — session et bibliothèques", () => {
     });
     fake.api.listBooks = () => booksPromise;
     render(<App api={fake.api} />);
-    expect(await screen.findByText("Chargement de la bibliothèque…")).toBeInTheDocument();
+    expect(await screen.findByText("Chargement des livres…")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
     releaseBooks([HOBBIT, PESTE, DUNE]);
 
@@ -763,7 +768,7 @@ describe("App — session et bibliothèques", () => {
     ).toHaveTextContent("1");
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l1");
+    expect(screen.getByRole("button", { name: "Bibliothèques" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Se déconnecter" })).toBeEnabled();
   });
 
@@ -842,29 +847,41 @@ describe("App — session et bibliothèques", () => {
     const dialog = await screen.findByRole("dialog", { name: "Nouvelle bibliothèque" });
     await user.type(within(dialog).getByLabelText("Nom de la bibliothèque"), "Romans");
     await user.click(within(dialog).getByRole("button", { name: "Créer la bibliothèque" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Romans" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Commencez cette bibliothèque." }),
+      await screen.findByRole("heading", { name: "Commencez votre carnet." }),
     ).toBeInTheDocument();
     expect(fake.calls.libraryCreates).toEqual([{ name: "Romans" }]);
   });
 
-  it("change de bibliothèque active sans afficher les livres des autres", async () => {
+  it("affiche ensemble les livres de toutes les bibliothèques accessibles", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE, HOBBIT_BD], { libraries: [LIBRARY, BD_LIBRARY] });
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Dune" });
+    expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
-
-    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
-    expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
     expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
+
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+    await user.click(within(rail).getByRole("radio", { name: /^BD,/ }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    // La bibliothèque filtre comme un emplacement racine, sans recharger les livres.
+    expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
+
+    await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
+    const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
+    expect(within(manager).getByText("Mon carnet", { exact: true })).toBeInTheDocument();
+    expect(within(manager).getByText("BD", { exact: true })).toBeInTheDocument();
+    expect(
+      within(manager).getByRole("button", { name: "Ajouter un bâtiment dans BD" }),
+    ).toBeInTheDocument();
+    await user.click(within(manager).getAllByRole("button", { name: "Fermer" })[0]!);
   });
 
-  it("ouvre la bibliothèque choisie par défaut plutôt que la première", async () => {
+  it("présélectionne la bibliothèque par défaut pour l'ajout", async () => {
+    const user = userEvent.setup();
     const fake = createFakeApi([DUNE, HOBBIT_BD], {
       libraries: [
         { ...LIBRARY, isDefault: false },
@@ -872,33 +889,47 @@ describe("App — session et bibliothèques", () => {
       ],
     });
     render(<App api={fake.api} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l2");
-    expect(fake.calls.bookLists).toEqual(["l2"]);
-    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
-    expect(screen.getByText("Par défaut")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
+
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    expect(within(dialog).getByLabelText("Bibliothèque")).toHaveValue("l2");
+    await user.type(within(dialog).getByLabelText("Titre"), "Nouveau livre");
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+    await waitFor(() =>
+      expect(fake.calls.creates).toEqual([
+        expect.objectContaining({ libraryId: "l2", payload: expect.objectContaining({ title: "Nouveau livre" }) }),
+      ]),
+    );
   });
 
-  it("définit la bibliothèque active comme bibliothèque par défaut", async () => {
+  it("définit la bibliothèque proposée par défaut depuis le dialogue Bibliothèques", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE, HOBBIT_BD], { libraries: [LIBRARY, BD_LIBRARY] });
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    expect(screen.getByText("Par défaut")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const dialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    expect(within(dialog).getAllByText("Par défaut")).toHaveLength(1);
+    expect(
+      within(dialog).queryByRole("button", { name: "Définir par défaut : Mon carnet" }),
+    ).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
-    await screen.findByRole("heading", { name: "Le Hobbit" });
-    await user.click(screen.getByRole("button", { name: "Définir par défaut" }));
+    await user.click(within(dialog).getByRole("button", { name: "Définir par défaut : BD" }));
     await waitFor(() =>
-      expect(document.querySelector(".toast")).toHaveTextContent("s’ouvrira par défaut"),
+      expect(document.querySelector(".toast")).toHaveTextContent(
+        "sera proposée pour les prochains ajouts",
+      ),
     );
     expect(fake.calls.defaultSets).toEqual(["l2"]);
-    expect(screen.getByText("Par défaut")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Mon carnet" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Définir par défaut : Mon carnet" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Définir par défaut : BD" }),
+    ).not.toBeInTheDocument();
   });
 
   it("signale un échec quand la bibliothèque par défaut n'est pas enregistrée", async () => {
@@ -909,25 +940,29 @@ describe("App — session et bibliothèques", () => {
     };
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l2");
-    await screen.findByRole("heading", { name: "Le Hobbit" });
-    await user.click(screen.getByRole("button", { name: "Définir par défaut" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const dialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    await user.click(within(dialog).getByRole("button", { name: "Définir par défaut : BD" }));
     await waitFor(() =>
       expect(document.querySelector(".toast--error")).toHaveTextContent(
         "Enregistrement impossible.",
       ),
     );
-    expect(screen.getByRole("button", { name: "Définir par défaut" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Mon carnet (par défaut)" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Définir par défaut : BD" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Par défaut")).toHaveLength(1);
   });
 
   it("crée, renomme et supprime une bibliothèque", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE]);
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { level: 1, name: "Mon carnet" });
+    await screen.findByRole("heading", { name: "Dune" });
 
-    await user.click(screen.getByRole("button", { name: "Nouvelle bibliothèque" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    let librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    await user.click(within(librariesDialog).getByRole("button", { name: "Nouvelle bibliothèque" }));
     let dialog = await screen.findByRole("dialog", { name: "Nouvelle bibliothèque" });
     await user.click(within(dialog).getByRole("button", { name: "Créer la bibliothèque" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
@@ -936,29 +971,41 @@ describe("App — session et bibliothèques", () => {
     expect(fake.calls.libraryCreates).toHaveLength(0);
     await user.type(within(dialog).getByLabelText("Nom de la bibliothèque"), "  Mes   classiques ");
     await user.click(within(dialog).getByRole("button", { name: "Créer la bibliothèque" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Mes classiques" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nouvelle bibliothèque" })).not.toBeInTheDocument());
     expect(fake.calls.libraryCreates).toEqual([{ name: "Mes   classiques" }]);
-    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("new-lib-1");
 
-    await user.click(screen.getByRole("button", { name: "Renommer" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    expect(within(librariesDialog).getByText("Mes classiques")).toBeInTheDocument();
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Renommer Mes classiques" }),
+    );
     dialog = await screen.findByRole("dialog", { name: "Renommer la bibliothèque" });
     const nameInput = within(dialog).getByLabelText("Nom de la bibliothèque");
     expect(nameInput).toHaveValue("Mes classiques");
     await user.clear(nameInput);
     await user.type(nameInput, "Classiques");
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Classiques" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Renommer la bibliothèque" })).not.toBeInTheDocument(),
+    );
     expect(fake.calls.libraryUpdates).toEqual([
       { id: "new-lib-1", payload: { name: "Classiques" } },
     ]);
 
-    await user.click(screen.getByRole("button", { name: "Supprimer" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    expect(within(librariesDialog).getByText("Classiques")).toBeInTheDocument();
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Supprimer Classiques" }),
+    );
     const confirm = await screen.findByRole("dialog", { name: /Supprimer/ });
     await user.click(within(confirm).getByRole("button", { name: "Supprimer la bibliothèque" }));
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(fake.calls.libraryDeletes).toEqual(["new-lib-1"]);
-    expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l1");
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    expect(within(librariesDialog).queryByText("Classiques")).not.toBeInTheDocument();
   });
 
   it("garde le dialogue de bibliothèque ouvert si le serveur refuse", async () => {
@@ -968,8 +1015,10 @@ describe("App — session et bibliothèques", () => {
       throw new Error("Vous avez déjà une bibliothèque avec ce nom.");
     };
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { level: 1, name: "Mon carnet" });
-    await user.click(screen.getByRole("button", { name: "Nouvelle bibliothèque" }));
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    await user.click(within(librariesDialog).getByRole("button", { name: "Nouvelle bibliothèque" }));
     const dialog = await screen.findByRole("dialog", { name: "Nouvelle bibliothèque" });
     await user.type(within(dialog).getByLabelText("Nom de la bibliothèque"), "Mon carnet");
     await user.click(within(dialog).getByRole("button", { name: "Créer la bibliothèque" }));
@@ -984,7 +1033,11 @@ describe("App — session et bibliothèques", () => {
     const fake = createFakeApi([DUNE]);
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.click(screen.getByRole("button", { name: "Supprimer" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Supprimer Mon carnet" }),
+    );
     const confirm = await screen.findByRole("dialog", { name: /Supprimer/ });
     expect(confirm).toHaveAccessibleName(/Supprimer.*Mon carnet/);
     await user.click(within(confirm).getByRole("button", { name: "Supprimer la bibliothèque" }));
@@ -992,7 +1045,6 @@ describe("App — session et bibliothèques", () => {
       await screen.findByRole("heading", { name: "Créez votre première bibliothèque." }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Bibliothèque")).not.toBeInTheDocument();
   });
 
   it("bascule sur la bibliothèque suivante après suppression", async () => {
@@ -1000,14 +1052,25 @@ describe("App — session et bibliothèques", () => {
     const fake = createFakeApi([DUNE, HOBBIT_BD], { libraries: [LIBRARY, BD_LIBRARY] });
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.click(screen.getByRole("button", { name: "Supprimer" }));
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const librariesDialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Supprimer Mon carnet" }),
+    );
     const confirm = await screen.findByRole("dialog", { name: /Supprimer/ });
     await user.click(within(confirm).getByRole("button", { name: "Supprimer la bibliothèque" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
-    expect(screen.getByText("Par défaut")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Définir par défaut" })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "BD (par défaut)" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    const remaining = await screen.findByRole("dialog", { name: "Bibliothèques" });
+    expect(within(remaining).getByText("BD")).toBeInTheDocument();
+    expect(within(remaining).getAllByText("Par défaut")).toHaveLength(1);
+    expect(
+      within(remaining).queryByRole("button", { name: /Définir par défaut/ }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1023,7 +1086,7 @@ describe("App — carnet", () => {
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
 
     await user.click(within(statusGroup()).getByRole("radio", { name: /Tous/ }));
-    const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    const search = screen.getByRole("searchbox", { name: /Rechercher dans tous les livres/ });
     await user.type(search, "épidémie");
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
@@ -1032,7 +1095,7 @@ describe("App — carnet", () => {
     await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
 
-    const searchAgain = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    const searchAgain = screen.getByRole("searchbox", { name: /Rechercher dans tous les livres/ });
     await user.type(searchAgain, "fantasy");
     expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
@@ -1048,7 +1111,7 @@ describe("App — carnet", () => {
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
     expect(
-      await screen.findByRole("heading", { name: "Commencez cette bibliothèque." }),
+      await screen.findByRole("heading", { name: "Commencez votre carnet." }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ajouter un premier livre/ })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -1059,7 +1122,7 @@ describe("App — carnet", () => {
     const fake = createFakeApi([DUNE], { failFirstBooks: true });
     render(<App api={fake.api} />);
     expect(
-      await screen.findByRole("heading", { name: "Impossible de charger la bibliothèque." }),
+      await screen.findByRole("heading", { name: "Impossible de charger les livres." }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
@@ -1111,7 +1174,7 @@ describe("App — carnet", () => {
     const user = userEvent.setup();
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
 
@@ -1144,7 +1207,7 @@ describe("App — carnet", () => {
     const user = userEvent.setup();
     const fake = createFakeApi([]);
     const first = render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     let dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     await user.type(within(dialog).getByLabelText("Titre"), "Le Hobbit");
@@ -1168,7 +1231,7 @@ describe("App — carnet", () => {
     second.unmount();
 
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     expect(
       screen.queryByRole("dialog", { name: "Ajouter un livre" }),
     ).not.toBeInTheDocument();
@@ -1241,7 +1304,7 @@ describe("App — carnet", () => {
     const user = userEvent.setup();
     const fake = createFakeApi([], { locations: { l1: LOCATIONS } });
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
 
@@ -1450,7 +1513,7 @@ describe("App — carnet", () => {
       throw new Error("Panne formulaire.");
     };
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     await user.type(within(dialog).getByLabelText("Titre"), "Livre");
@@ -1496,7 +1559,7 @@ describe("App — carnet", () => {
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
     await user.click(within(statusGroup()).getByRole("radio", { name: /À lire/ }));
-    const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    const search = screen.getByRole("searchbox", { name: /Rechercher dans tous les livres/ });
     await user.type(search, "Arrakis");
     expect(await screen.findByRole("heading", { name: /Aucun résultat dans/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Chercher dans tous les livres" }));
@@ -1514,7 +1577,10 @@ describe("App — partage de bibliothèque", () => {
     });
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.click(screen.getByRole("button", { name: "Partager" }));
+    const librariesDialog = await openLibraries(user);
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Partager Mon carnet" }),
+    );
 
     const dialog = await screen.findByRole("dialog", { name: /Partager.*Mon carnet/ });
     expect(await within(dialog).findByText("Camille Claudel")).toBeInTheDocument();
@@ -1562,7 +1628,10 @@ describe("App — partage de bibliothèque", () => {
     };
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.click(screen.getByRole("button", { name: "Partager" }));
+    const librariesDialog = await openLibraries(user);
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Partager Mon carnet" }),
+    );
     const dialog = await screen.findByRole("dialog", { name: /Partager.*Mon carnet/ });
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Serveur indisponible.");
     await user.click(within(dialog).getByRole("button", { name: "Réessayer" }));
@@ -1584,9 +1653,11 @@ describe("App — partage de bibliothèque", () => {
     const fake = createFakeApi([DUNE], { libraries: [LIBRARY, SHARED_LIBRARY] });
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.selectOptions(screen.getByLabelText("Bibliothèque"), "l3");
-    expect(await screen.findByText("Partagée par Camille Claudel")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Membres" }));
+    const librariesDialog = await openLibraries(user);
+    expect(await within(librariesDialog).findByText("Partagée par Camille Claudel")).toBeInTheDocument();
+    await user.click(
+      within(librariesDialog).getByRole("button", { name: "Membres de Romans de Camille (Camille Claudel)" }),
+    );
     const dialog = await screen.findByRole("dialog", { name: /Membres de.*Romans de Camille/ });
     expect(await within(dialog).findByText(/Vous · Membre/)).toBeInTheDocument();
     expect(within(dialog).getByText("Camille Claudel")).toBeInTheDocument();
@@ -1598,7 +1669,8 @@ describe("App — partage de bibliothèque", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Membres de/ })).not.toBeInTheDocument());
     expect(await screen.findByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
     expect(fake.calls.leaves).toEqual(["l3"]);
-    expect(screen.queryByRole("option", { name: /Romans de Camille/ })).not.toBeInTheDocument();
+    const remainingLibraries = await openLibraries(user);
+    expect(within(remainingLibraries).queryByText("Romans de Camille")).not.toBeInTheDocument();
   });
 
   it("accepte une invitation reçue, refuse l’autre et ajoute la bibliothèque partagée", async () => {
@@ -1613,18 +1685,27 @@ describe("App — partage de bibliothèque", () => {
     await user.click(
       screen.getByRole("button", { name: /Accepter l’invitation à la bibliothèque.*Les classiques/ }),
     );
-    await waitFor(() => expect(screen.queryByText("Les classiques de Camille")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", {
+          name: /Accepter l’invitation à la bibliothèque.*Les classiques/,
+        }),
+      ).not.toBeInTheDocument(),
+    );
     expect(fake.calls.invitationAccepts).toEqual(["inv-a"]);
+    let librariesDialog = await openLibraries(user);
     expect(
-      await screen.findByRole("option", { name: "Les classiques de Camille (Camille Claudel)" }),
+      await within(librariesDialog).findByText("Les classiques de Camille"),
     ).toBeInTheDocument();
+    await user.click(within(librariesDialog).getByRole("button", { name: "Fermer" }));
 
     await user.click(
       screen.getByRole("button", { name: /Refuser l’invitation à la bibliothèque.*Poésie/ }),
     );
     await waitFor(() => expect(screen.queryByText("Invitations en attente")).not.toBeInTheDocument());
     expect(fake.calls.invitationDeclines).toEqual(["inv-b"]);
-    expect(screen.queryByRole("option", { name: /Poésie/ })).not.toBeInTheDocument();
+    librariesDialog = await openLibraries(user);
+    expect(within(librariesDialog).queryByText("Poésie")).not.toBeInTheDocument();
   });
 });
 
@@ -1651,18 +1732,18 @@ describe("App — emplacements physiques", () => {
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
 
-    expect(within(bookCard("Dune")).getByText("Maison › Salon › Étagère A")).toBeInTheDocument();
-    expect(within(bookCard("La Peste")).getByText("Maison › Salon")).toBeInTheDocument();
-    expect(within(bookCard("Le Hobbit")).getByText("Bureau pro")).toBeInTheDocument();
-    expect(within(bookCard("1984")).getByText("Non rangé")).toBeInTheDocument();
+    expect(within(bookCard("Dune")).getByText("Mon carnet › Maison › Salon › Étagère A")).toBeInTheDocument();
+    expect(within(bookCard("La Peste")).getByText("Mon carnet › Maison › Salon")).toBeInTheDocument();
+    expect(within(bookCard("Le Hobbit")).getByText("Mon carnet › Bureau pro")).toBeInTheDocument();
+    expect(within(bookCard("1984")).getByText("Mon carnet › Non rangé")).toBeInTheDocument();
     const rail = screen.getByRole("complementary", { name: "Filtres" });
     expect(within(rail).getByRole("radio", { name: /Non rangés/ })).toBeInTheDocument();
-    expect(within(rail).getByRole("radio", { name: "Maison, 2 livres" })).toBeInTheDocument();
-    expect(within(rail).getByRole("radio", { name: "Maison › Salon, 2 livres" })).toBeInTheDocument();
+    expect(within(rail).getByRole("radio", { name: "Mon carnet › Maison, 2 livres" })).toBeInTheDocument();
+    expect(within(rail).getByRole("radio", { name: "Mon carnet › Maison › Salon, 2 livres" })).toBeInTheDocument();
     expect(
-      within(rail).getByRole("radio", { name: "Maison › Salon › Étagère A, 1 livre" }),
+      within(rail).getByRole("radio", { name: "Mon carnet › Maison › Salon › Étagère A, 1 livre" }),
     ).toBeInTheDocument();
-    await user.click(within(rail).getByRole("radio", { name: "Maison, 2 livres" }));
+    await user.click(within(rail).getByRole("radio", { name: "Mon carnet › Maison, 2 livres" }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
@@ -1675,7 +1756,7 @@ describe("App — emplacements physiques", () => {
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
 
-    const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    const search = screen.getByRole("searchbox", { name: /Rechercher dans tous les livres/ });
     await user.type(search, "salon");
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
@@ -1702,26 +1783,26 @@ describe("App — emplacements physiques", () => {
     await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
     const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
 
-    await user.click(within(manager).getByRole("button", { name: "Nouveau bâtiment" }));
-    let form = await screen.findByRole("dialog", { name: "Nouveau bâtiment" });
+    await user.click(within(manager).getByRole("button", { name: "Ajouter un bâtiment dans Mon carnet" }));
+    let form = await screen.findByRole("dialog", { name: /Nouveau bâtiment dans/ });
     await user.click(within(form).getByRole("button", { name: "Créer" }));
     expect(within(form).getByRole("alert")).toHaveTextContent("Donnez un nom à cet emplacement.");
     await user.type(within(form).getByLabelText("Nom"), "Grenier");
     await user.click(within(form).getByRole("button", { name: "Créer" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nouveau bâtiment" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Nouveau bâtiment dans/ })).not.toBeInTheDocument());
     expect(within(manager).getByText("Grenier")).toBeInTheDocument();
 
-    await user.click(within(manager).getByRole("button", { name: "Ajouter une salle dans Grenier" }));
+    await user.click(within(manager).getByRole("button", { name: "Ajouter une salle dans Mon carnet › Grenier" }));
     form = await screen.findByRole("dialog", { name: /Nouvelle salle dans/ });
     await user.type(within(form).getByLabelText("Nom"), "Étage");
     await user.click(within(form).getByRole("button", { name: "Créer" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /Nouvelle salle dans/ })).not.toBeInTheDocument(),
     );
-    expect(within(manager).getByRole("button", { name: "Ajouter une étagère dans Grenier › Étage" })).toBeInTheDocument();
+    expect(within(manager).getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Grenier › Étage" })).toBeInTheDocument();
 
     await user.click(
-      within(manager).getByRole("button", { name: "Ajouter une étagère dans Grenier › Étage" }),
+      within(manager).getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Grenier › Étage" }),
     );
     form = await screen.findByRole("dialog", { name: /Nouvelle étagère dans/ });
     await user.type(within(form).getByLabelText("Nom"), "Étagère haute");
@@ -1730,7 +1811,7 @@ describe("App — emplacements physiques", () => {
       expect(screen.queryByRole("dialog", { name: /Nouvelle étagère dans/ })).not.toBeInTheDocument(),
     );
 
-    await user.click(within(manager).getByRole("button", { name: "Renommer Grenier › Étage" }));
+    await user.click(within(manager).getByRole("button", { name: "Renommer Mon carnet › Grenier › Étage" }));
     form = await screen.findByRole("dialog", { name: /Renommer/ });
     const nameInput = within(form).getByLabelText("Nom");
     expect(nameInput).toHaveValue("Étage");
@@ -1739,10 +1820,10 @@ describe("App — emplacements physiques", () => {
     await user.click(within(form).getByRole("button", { name: "Renommer" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Renommer/ })).not.toBeInTheDocument());
     expect(
-      within(manager).getByRole("button", { name: "Supprimer Grenier › Combles › Étagère haute" }),
+      within(manager).getByRole("button", { name: "Supprimer Mon carnet › Grenier › Combles › Étagère haute" }),
     ).toBeInTheDocument();
 
-    await user.click(within(manager).getByRole("button", { name: "Supprimer Grenier" }));
+    await user.click(within(manager).getByRole("button", { name: "Supprimer Mon carnet › Grenier" }));
     const confirm = await screen.findByRole("dialog", { name: /Supprimer.*Grenier/ });
     expect(confirm).toHaveTextContent("Aucun livre n’est rangé ici.");
     await user.click(within(confirm).getByRole("button", { name: "Supprimer" }));
@@ -1763,7 +1844,7 @@ describe("App — emplacements physiques", () => {
 
     await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
     const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
-    await user.click(within(manager).getByRole("button", { name: "Supprimer Maison" }));
+    await user.click(within(manager).getByRole("button", { name: "Supprimer Mon carnet › Maison" }));
     const confirm = await screen.findByRole("dialog", { name: /Supprimer.*Maison/ });
     expect(confirm).toHaveTextContent("2 livres seront marqués « Non rangés ».");
     await user.click(within(confirm).getByRole("button", { name: "Supprimer" }));
@@ -1771,8 +1852,8 @@ describe("App — emplacements physiques", () => {
     await user.click(within(manager).getAllByRole("button", { name: "Fermer" })[0]!);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Gérer les emplacements" })).not.toBeInTheDocument());
 
-    expect(within(bookCard("Dune")).getByText("Non rangé")).toBeInTheDocument();
-    expect(within(bookCard("La Peste")).getByText("Non rangé")).toBeInTheDocument();
+    expect(within(bookCard("Dune")).getByText("Mon carnet › Non rangé")).toBeInTheDocument();
+    expect(within(bookCard("La Peste")).getByText("Mon carnet › Non rangé")).toBeInTheDocument();
     const rail = screen.getByRole("complementary", { name: "Filtres" });
     expect(
       within(rail).getByRole("radio", { name: /Non rangés, 3 livres/ }),
@@ -1806,21 +1887,21 @@ describe("App — emplacements physiques", () => {
     await screen.findByRole("heading", { name: "Dune" });
     await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }));
     const panel = await screen.findByRole("dialog", { name: "Dune" });
-    expect(within(panel).getByText("Maison › Salon › Étagère A")).toBeInTheDocument();
+    expect(within(panel).getByText("Mon carnet › Maison › Salon › Étagère A")).toBeInTheDocument();
 
     await user.click(within(panel).getByRole("button", { name: "Déplacer" }));
     let moveDialog = await screen.findByRole("dialog", { name: /Déplacer.*Dune/ });
     await user.click(within(moveDialog).getByRole("radio", { name: /^Bureau pro,/ }));
     await user.click(within(moveDialog).getByRole("button", { name: "Déplacer" }));
     await waitFor(() => expect(moveDialog).not.toBeInTheDocument());
-    expect(within(panel).getByText("Bureau pro")).toBeInTheDocument();
+    expect(within(panel).getByText("Mon carnet › Bureau pro")).toBeInTheDocument();
 
     await user.click(within(panel).getByRole("button", { name: "Déplacer" }));
     moveDialog = await screen.findByRole("dialog", { name: /Déplacer.*Dune/ });
     await user.click(within(moveDialog).getByRole("radio", { name: /^Non rangé,/ }));
     await user.click(within(moveDialog).getByRole("button", { name: "Déplacer" }));
     await waitFor(() => expect(moveDialog).not.toBeInTheDocument());
-    expect(within(panel).getByText("Non rangé")).toBeInTheDocument();
+    expect(within(panel).getByText("Mon carnet › Non rangé")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Ranger le livre" })).toBeInTheDocument();
     expect(fake.calls.updates).toEqual([
       { libraryId: "l1", id: "b1", payload: { locationId: "loc-bureau-pro" } },
@@ -1834,7 +1915,7 @@ describe("App — couvertures", () => {
     const user = userEvent.setup();
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     expect(
@@ -1885,7 +1966,7 @@ describe("App — couvertures", () => {
       throw new Error("Aucune couverture trouvée pour cet ISBN.");
     };
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     await user.type(within(dialog).getByLabelText("ISBN"), "9782070409228");
@@ -1945,7 +2026,7 @@ describe("App — couvertures", () => {
     const user = userEvent.setup();
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     const image = new File(
@@ -1975,7 +2056,7 @@ describe("App — couvertures", () => {
     const user = userEvent.setup({ applyAccept: false });
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
-    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await screen.findByRole("heading", { name: "Commencez votre carnet." });
     await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
     const dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
     const input = within(dialog).getByLabelText("Téléverser une couverture");
@@ -2511,7 +2592,7 @@ describe("App — prêts et emprunts", () => {
 });
 
 describe("App — bibliothécaire", () => {
-  it("ouvre un livre trouvé dans une autre bibliothèque et change de bibliothèque", async () => {
+  it("ouvre un livre trouvé dans une autre bibliothèque sans changer la liste", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([DUNE, HOBBIT_BD], {
       libraries: [LIBRARY, BD_LIBRARY],
@@ -2547,7 +2628,7 @@ describe("App — bibliothécaire", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Le bibliothécaire" })).not.toBeInTheDocument();
     });
-    expect(await screen.findByRole("heading", { level: 1, name: "BD" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: "Le Hobbit" })).toBeInTheDocument();
     expect(fake.calls.bookLists).toEqual(["l1", "l2"]);
   });

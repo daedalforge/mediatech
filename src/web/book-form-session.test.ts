@@ -35,6 +35,7 @@ const DRAFT: BookFormDraft = {
   description: "Un voyage.",
   cover: null,
   locationId: null,
+  libraryId: "l1",
   coverTouched: false,
 };
 

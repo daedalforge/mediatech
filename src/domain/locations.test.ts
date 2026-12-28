@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLocationTree,
+  countBooksInLibrary,
   countBooksInLocation,
   countUnlocatedBooks,
+  libraryLocationFilterCounts,
+  libraryLocationPathLabels,
   locationFilterCounts,
   locationLevelForParent,
   locationOptions,
@@ -13,7 +16,7 @@ import {
   normalizeLocationName,
   sameLocationName,
 } from "./locations.js";
-import type { Book, Location } from "./types.js";
+import type { Book, Library, Location } from "./types.js";
 
 function makeLocation(overrides: Partial<Location> = {}): Location {
   return {
@@ -56,6 +59,21 @@ const locations: Location[] = [
   makeLocation({ id: "bureau-pro", level: "building", name: "Bureau pro" }),
 ];
 
+const libraries: Library[] = [
+  {
+    id: "l1",
+    ownerId: "u1",
+    name: "Mon carnet",
+    createdAt: "2026-12-26T10:00:00.000Z",
+  },
+  {
+    id: "l2",
+    ownerId: "u1",
+    name: "BD",
+    createdAt: "2026-12-26T10:00:00.000Z",
+  },
+];
+
 describe("noms d'emplacements", () => {
   it("nettoie les noms", () => {
     expect(normalizeLocationName("  Étagère   A  ")).toBe("Étagère A");
@@ -95,6 +113,12 @@ describe("arborescence", () => {
     expect(locationPathLabels(locations).get("bureau")).toBe("Maison › Bureau");
     expect(locationPath(locations, "etagere-b")).toBe("Maison › Salon › Étagère B");
     expect(locationPath(locations, "inconnu")).toBeNull();
+  });
+
+  it("préfixe les chemins par la bibliothèque racine", () => {
+    const labels = libraryLocationPathLabels(libraries, locations);
+    expect(labels.get("bureau")).toBe("Mon carnet › Maison › Bureau");
+    expect(labels.get("etagere-b")).toBe("Mon carnet › Maison › Salon › Étagère B");
   });
 
   it("ignore les cycles éventuels", () => {
@@ -140,6 +164,19 @@ describe("sous-arbre, comptages et filtre", () => {
     expect(counts.byLocation.get("bureau")).toBe(1);
   });
 
+  it("compte les livres par bibliothèque racine", () => {
+    const books = [
+      makeBook("etagere-a"),
+      { ...makeBook(null), id: "b-l2", libraryId: "l2" },
+    ];
+    expect(countBooksInLibrary(books, "l1")).toBe(1);
+    expect(countBooksInLibrary(books, "l2")).toBe(1);
+    const counts = libraryLocationFilterCounts(books, locations, libraries);
+    expect(counts.byLibrary.get("l1")).toBe(1);
+    expect(counts.byLibrary.get("l2")).toBe(1);
+    expect(counts.unlocated).toBe(1);
+  });
+
   it("filtre par emplacement, sous-arbre ou non rangés", () => {
     const books = [makeBook("etagere-a"), makeBook("bureau-pro"), makeBook(null)];
     expect(books.filter((book) => matchesLocationFilter(book, locations, { kind: "all" }))).toHaveLength(3);
@@ -152,6 +189,24 @@ describe("sous-arbre, comptages et filtre", () => {
     expect(
       books.filter((book) =>
         matchesLocationFilter(book, locations, { kind: "location", locationId: "etagere-a" }),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("filtre par bibliothèque racine, y compris ses livres non rangés", () => {
+    const books = [
+      makeBook("etagere-a"),
+      makeBook(null),
+      { ...makeBook("etagere-a"), id: "b-l2", libraryId: "l2" },
+    ];
+    expect(
+      books.filter((book) =>
+        matchesLocationFilter(book, locations, { kind: "library", libraryId: "l1" }),
+      ),
+    ).toHaveLength(2);
+    expect(
+      books.filter((book) =>
+        matchesLocationFilter(book, locations, { kind: "library", libraryId: "l2" }),
       ),
     ).toHaveLength(1);
   });

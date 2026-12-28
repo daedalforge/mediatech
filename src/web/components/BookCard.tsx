@@ -8,16 +8,25 @@ import { TagList } from "./TagList.js";
 
 interface BookCardProps {
   readonly book: Book;
+  /** Chemin complet, préfixé par la bibliothèque racine. */
   readonly locationLabel: string | null;
+  /** Distingue un livre sans emplacement physique, même quand le libellé contient sa bibliothèque. */
+  readonly locationEmpty?: boolean;
   readonly loan: LoanView | null;
   readonly onOpen: (id: string, trigger: HTMLElement) => void;
   readonly onStatusChange: (id: string, status: ReadingStatus) => Promise<void>;
 }
 
-function BookLocation({ label }: { readonly label: string | null }) {
+function BookLocation({
+  label,
+  unlocated,
+}: {
+  readonly label: string | null;
+  readonly unlocated: boolean;
+}) {
   return (
     <p
-      className={label === null ? "book-location book-location--empty" : "book-location"}
+      className={unlocated ? "book-location book-location--empty" : "book-location"}
       title={label ?? undefined}
     >
       <Icon name="i-pin" />
@@ -26,7 +35,14 @@ function BookLocation({ label }: { readonly label: string | null }) {
   );
 }
 
-export function BookCard({ book, locationLabel, loan, onOpen, onStatusChange }: BookCardProps) {
+export function BookCard({
+  book,
+  locationLabel,
+  locationEmpty = false,
+  loan,
+  onOpen,
+  onStatusChange,
+}: BookCardProps) {
   const label = `Ouvrir la fiche de ${book.title}${book.author ? `, de ${book.author}` : ""}`;
   return (
     <li className="book-item">
@@ -38,7 +54,7 @@ export function BookCard({ book, locationLabel, loan, onOpen, onStatusChange }: 
             <span className="meta__author">{book.author}</span>
           ) : null}
         </p>
-        <BookLocation label={locationLabel} />
+        <BookLocation label={locationLabel} unlocated={locationEmpty || locationLabel === null} />
         {loan ? (
           <div className="book-loan">
             <LoanBadge loan={loan} />

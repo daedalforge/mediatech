@@ -417,14 +417,14 @@ export function BookPanel({
                   onClick={() => onMove(book)}
                 >
                   <Icon name="i-pin" />
-                  <span>{locationLabel === null ? "Ranger le livre" : "Déplacer"}</span>
+                  <span>{book.locationId === null ? "Ranger le livre" : "Déplacer"}</span>
                 </button>
               </div>
               <div className="location-panel">
                 <Icon name="i-pin" />
                 <div className="location-panel__text">
-                  {locationLabel === null ? (
-                    <p className="location-panel__empty">Non rangé</p>
+                  {book.locationId === null ? (
+                    <p className="location-panel__empty">{locationLabel ?? "Non rangé"}</p>
                   ) : (
                     <>
                       <p className="location-panel__path">{locationLabel}</p>

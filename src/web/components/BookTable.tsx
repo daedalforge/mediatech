@@ -18,7 +18,8 @@ import { StatusSelect } from "./StatusSelect.js";
 
 interface BookTableProps {
   readonly books: readonly Book[];
-  readonly locationLabels: ReadonlyMap<string, string>;
+  /** Chemin complet d'un livre, bibliothèque racine comprise. */
+  readonly locationLabel: (book: Book) => string;
   readonly loans: ReadonlyMap<string, LoanView>;
   readonly sort: BookSort;
   readonly onSort: (sort: BookSort) => void;
@@ -59,7 +60,7 @@ function SortHeader({ kind, label, sortLabel, sort, onSort }: SortHeaderProps) {
 
 export function BookTable({
   books,
-  locationLabels,
+  locationLabel,
   loans,
   sort,
   onSort,
@@ -69,7 +70,7 @@ export function BookTable({
   return (
     <div className="book-table-wrap" role="region" aria-label="Liste des livres" tabIndex={0}>
       <table className="book-table">
-        <caption className="sr-only">Liste des livres de la bibliothèque</caption>
+        <caption className="sr-only">Liste de tous les livres</caption>
         <thead>
           <tr>
             <SortHeader kind="title" label="Livre" sortLabel="Trier par titre" sort={sort} onSort={onSort} />
@@ -82,8 +83,8 @@ export function BookTable({
         </thead>
         <tbody>
           {books.map((book) => {
-            const locationLabel =
-              book.locationId === null ? null : (locationLabels.get(book.locationId) ?? null);
+            const label = locationLabel(book);
+            const unlocated = book.locationId === null;
             const loan = loans.get(book.id) ?? null;
             return (
               <tr key={book.id}>
@@ -125,10 +126,10 @@ export function BookTable({
                 </td>
                 <td className="col-location">
                   <span
-                    className={locationLabel === null ? "table-location table-location--empty" : "table-location"}
-                    title={locationLabel ?? undefined}
+                    className={unlocated ? "table-location table-location--empty" : "table-location"}
+                    title={label}
                   >
-                    {locationLabel ?? "Non rangé"}
+                    {label}
                   </span>
                 </td>
                 <td className="col-loan">

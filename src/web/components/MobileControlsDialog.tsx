@@ -1,5 +1,5 @@
 import type { LocationFilter } from "../../domain/locations.js";
-import type { Book, Location } from "../../domain/types.js";
+import type { Book, Library, Location } from "../../domain/types.js";
 import type { FilterKey } from "../filters.js";
 import { plural } from "../format.js";
 import type {
@@ -33,6 +33,7 @@ interface MobileControlsDialogProps {
   readonly infoCounts: Readonly<Record<InfoFilter, number>>;
   readonly loanFilter: LoanFilter;
   readonly loanCounts: Readonly<Record<LoanFilter, number>>;
+  readonly libraries: readonly Library[];
   readonly locations: readonly Location[];
   readonly locationScopeBooks: readonly Book[];
   readonly locationFilter: LocationFilter;
@@ -67,6 +68,7 @@ export function MobileControlsDialog({
   infoCounts,
   loanFilter,
   loanCounts,
+  libraries,
   locations,
   locationScopeBooks,
   locationFilter,
@@ -102,7 +104,7 @@ export function MobileControlsDialog({
       <SearchBox
         inputId="mobile-search-input"
         formLabel="Rechercher dans vos livres"
-        label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type, emplacement ou personne du prêt en cours"
+        label="Rechercher dans tous les livres : titre, auteur, ISBN, tags, description, type, bibliothèque, emplacement ou personne du prêt en cours"
         placeholder="Titre, auteur, ISBN, tag…"
         value={query}
         onChange={onQueryChange}
@@ -117,6 +119,7 @@ export function MobileControlsDialog({
           locationFilters={
             <div className="facet mobile-controls__location-filter">
               <LocationSelect
+                libraries={libraries}
                 locations={locations}
                 books={locationScopeBooks}
                 filter={locationFilter}

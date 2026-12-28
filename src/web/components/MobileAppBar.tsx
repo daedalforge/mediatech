@@ -2,12 +2,10 @@ import { Icon } from "../icons.js";
 
 interface MobileAppBarProps {
   readonly title: string;
-  readonly canOpenLibraries: boolean;
   readonly canOpenControls: boolean;
   readonly activeFilterCount: number;
   readonly invitationsCount: number;
   readonly canOpenAssistant: boolean;
-  readonly onOpenLibraries: () => void;
   readonly onOpenControls: () => void;
   readonly onOpenSettings: () => void;
   readonly onOpenAssistant: (trigger: HTMLElement) => void;
@@ -16,12 +14,10 @@ interface MobileAppBarProps {
 /** Barre compacte du carnet mobile : bibliothèque, recherche et réglages. */
 export function MobileAppBar({
   title,
-  canOpenLibraries,
   canOpenControls,
   activeFilterCount,
   invitationsCount,
   canOpenAssistant,
-  onOpenLibraries,
   onOpenControls,
   onOpenSettings,
   onOpenAssistant,
@@ -38,19 +34,7 @@ export function MobileAppBar({
   return (
     <header className="mobile-appbar">
       <h1 className="mobile-appbar__title" id="page-title">
-        {canOpenLibraries ? (
-          <button
-            className="mobile-appbar__library"
-            type="button"
-            onClick={onOpenLibraries}
-            aria-haspopup="dialog"
-          >
-            <span className="mobile-appbar__name">{title}</span>
-            <Icon name="i-chevron-down" />
-          </button>
-        ) : (
-          <span className="mobile-appbar__name">{title}</span>
-        )}
+        <span className="mobile-appbar__name">{title}</span>
       </h1>
       <div className="mobile-appbar__actions">
         {canOpenAssistant ? (

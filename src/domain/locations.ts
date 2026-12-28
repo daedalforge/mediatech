@@ -1,4 +1,4 @@
-import type { Book, Location, LocationLevel } from "./types.js";
+import type { Book, Library, Location, LocationLevel } from "./types.js";
 
 export const MAX_LOCATION_NAME_LENGTH = 80;
 
@@ -97,6 +97,26 @@ export function locationPathLabels(locations: readonly Location[]): ReadonlyMap<
   return labels;
 }
 
+/**
+ * Indexe chaque emplacement vers son chemin complet préfixé par sa bibliothèque,
+ * qui est la racine de l'arborescence.
+ */
+export function libraryLocationPathLabels(
+  libraries: readonly Pick<Library, "id" | "name">[],
+  locations: readonly Location[],
+): ReadonlyMap<string, string> {
+  const libraryNames = new Map(libraries.map((library) => [library.id, library.name]));
+  const paths = locationPathLabels(locations);
+  const labels = new Map<string, string>();
+  for (const location of locations) {
+    const path = paths.get(location.id);
+    if (path === undefined) continue;
+    const libraryName = libraryNames.get(location.libraryId);
+    labels.set(location.id, libraryName === undefined ? path : `${libraryName} › ${path}`);
+  }
+  return labels;
+}
+
 /** Retourne l'ensemble des identifiants d'un emplacement et de tous ses descendants. */
 export function locationSubtreeIds(
   locations: readonly Location[],
@@ -132,11 +152,21 @@ export function countUnlocatedBooks(books: readonly Book[]): number {
   return books.filter((book) => book.locationId === null).length;
 }
 
+/** Compte les livres d'une bibliothèque, quel que soit leur emplacement physique. */
+export function countBooksInLibrary(books: readonly Book[], libraryId: string): number {
+  return books.filter((book) => book.libraryId === libraryId).length;
+}
+
 /** Compteurs du filtre d'emplacement : total, non rangés et chaque emplacement (sous-niveaux compris). */
 export interface LocationFilterCounts {
   readonly all: number;
   readonly unlocated: number;
   readonly byLocation: ReadonlyMap<string, number>;
+}
+
+export interface LibraryLocationFilterCounts extends LocationFilterCounts {
+  /** Compteurs par bibliothèque, la bibliothèque étant la racine de l'arborescence. */
+  readonly byLibrary: ReadonlyMap<string, number>;
 }
 
 export function locationFilterCounts(
@@ -154,10 +184,27 @@ export function locationFilterCounts(
   };
 }
 
+/**
+ * Compteurs du filtre d'emplacement avec les bibliothèques comme racines :
+ * chaque bibliothèque compte tous ses livres, ses emplacements comptent leurs sous-niveaux.
+ */
+export function libraryLocationFilterCounts(
+  books: readonly Book[],
+  locations: readonly Location[],
+  libraries: readonly Pick<Library, "id">[],
+): LibraryLocationFilterCounts {
+  const byLibrary = new Map<string, number>();
+  for (const library of libraries) {
+    byLibrary.set(library.id, countBooksInLibrary(books, library.id));
+  }
+  return { ...locationFilterCounts(books, locations), byLibrary };
+}
+
 /** Combinaison d'un filtre de liste par emplacement. */
 export type LocationFilter =
   | { readonly kind: "all" }
   | { readonly kind: "unlocated" }
+  | { readonly kind: "library"; readonly libraryId: string }
   | { readonly kind: "location"; readonly locationId: string };
 
 /** Indique si un livre correspond au filtre d'emplacement courant. */
@@ -168,6 +215,7 @@ export function matchesLocationFilter(
 ): boolean {
   if (filter.kind === "all") return true;
   if (filter.kind === "unlocated") return book.locationId === null;
+  if (filter.kind === "library") return book.libraryId === filter.libraryId;
   if (book.locationId === null) return false;
   return locationSubtreeIds(locations, filter.locationId).has(book.locationId);
 }

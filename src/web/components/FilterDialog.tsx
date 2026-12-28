@@ -1,5 +1,5 @@
 import type { LocationFilter } from "../../domain/locations.js";
-import type { Book, Location } from "../../domain/types.js";
+import type { Book, Library, Location } from "../../domain/types.js";
 import type { FilterKey } from "../filters.js";
 import type {
   FacetSelection,
@@ -18,6 +18,7 @@ interface FilterDialogProps {
   readonly status: FilterKey;
   readonly statusCounts: Readonly<Record<FilterKey, number>>;
   readonly onStatusChange: (filter: FilterKey) => void;
+  readonly libraries: readonly Library[];
   readonly locations: readonly Location[];
   readonly locationScopeBooks: readonly Book[];
   readonly locationFilter: LocationFilter;
@@ -45,6 +46,7 @@ export function FilterDialog({
   status,
   statusCounts,
   onStatusChange,
+  libraries,
   locations,
   locationScopeBooks,
   locationFilter,
@@ -91,6 +93,7 @@ export function FilterDialog({
         onStatusChange={onStatusChange}
         locationFilters={
           <LocationFacet
+            libraries={libraries}
             locations={locations}
             books={locationScopeBooks}
             filter={locationFilter}

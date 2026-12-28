@@ -11,10 +11,10 @@ Quick reminders (details in PLAYBOOK.md):
 - Build components once, globally — reuse shared components across all views, never redevelop per view
 - Domain rules stay pure in `src/domain/`; keep `docs/BUSINESS.md` in sync
 - Every book belongs to a library; its owner manages the library and its members, while the owner and invited members can access its books. Non-members get 404; member attempts at owner-only actions get 403
-- Physical locations (building › room › shelf) belong to a library and are shared; all members can manage them, and deleting one only unassigns its books
+- Libraries are the root of the location tree (library › building › room › shelf); physical locations belong to a library and are shared, all members can manage them, and deleting one only unassigns its books
 - Covers are fetched server-side by ISBN (Open Library Cover, then Google Books fallback), validated, size-limited and cached; members can also upload a cover image (JPEG/PNG/WebP/GIF, 2 MB max, validated by signature and stored in SQLite) as a fallback; never fetch arbitrary user-provided URLs
-- List filters, sorting and views are client-side pure helpers; only sort and view are stored in `localStorage` (the mobile view has its own compact-list preference), filters reset on library change, and no API change is required
-- Mobile (≤ 640 px) uses the “list first” shell: compact top bar, sticky status tabs, one search/filter sheet, floating add button, compact rows by default, and library/settings sheets; keep desktop, API and business rules unchanged
+- One list shows the books of every accessible library; there is no active library selector. List filters, sorting and views are client-side pure helpers; only sort and view are stored in `localStorage` (the mobile view has its own compact-list preference), filters are not persisted, and no API change is required
+- Mobile (≤ 640 px) uses the “list first” shell: compact top bar, one search/filter sheet, floating add button, compact rows by default, and a settings sheet for libraries, locations and account; keep desktop, API and business rules unchanged
 - Keep the product simple: no purchases, resales or stock management; loans are limited to a shared per-book state and history; reading tracking stays personal per member
 - Conventional commits; never commit secrets
 - After any code change: `npm run typecheck` and `npm run build`; never weaken compiler flags
