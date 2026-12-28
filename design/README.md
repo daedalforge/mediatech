@@ -10,6 +10,7 @@ La direction retenue est **Carnet** : un carnet de lecture personnel, simple et 
 - **Localisation des livres** : [emplacements.html](emplacements.html) — ranger un livre par bâtiment, salle et étagère ; maquette implémentée
 - **Mobile** : [mobile.html](mobile.html) — trois directions pour remettre la liste des livres dans le premier écran ; la coque de la direction **A — Liste d'abord** est retenue et implémentée, avec des cartes compactes sur une seule colonne par défaut
 - **Le bibliothécaire à la voix** : [assistant.html](assistant.html) — assistant vocal et RAG sur les livres de la bibliothèque ; trois directions comparées, la direction **A — Le bibliothécaire** étant retenue et implémentée
+- **Espaces, réglages et thèmes** : [espaces-themes.html](espaces-themes.html) — navigation mobile en trois espaces, réglages par sujet et thèmes par compte ; Carnet, Clair, Sombre et Hiver
 - **Archives** : [archive/](archive/) — anciennes explorations (prêts, achats, reventes, stock), conservées pour l'historique mais abandonnées.
 
 `carnet.html` est un fichier autonome : CSS, JavaScript, polices et couvertures de démonstration sont intégrés, aucune installation, aucun serveur et aucune requête réseau. Il s'ouvre directement dans un navigateur récent. Les données de démonstration vivent en mémoire : un rechargement de la page restaure l'état initial, comme le bouton « Réinitialiser la démo ». Les évolutions retenues pour la liste, la localisation et le mobile sont, elles, implémentées dans l'application React (`src/web/`).
@@ -92,6 +93,26 @@ Ce que la maquette ne promet pas : elle n’héberge pas de modèle de langage (
 
 Le fichier est autonome : polices, styles et script sont intégrés, sans ressource externe chargée ; la dictée est simulée et les données restent en mémoire. Vérifications effectuées : 320–1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur les trois directions, parcours rejoués (requêtes d’exemple, dictée simulée, effacement, fiche, recherche naturelle, pistes) et absence d’erreur JavaScript.
 
+## Espaces, réglages et thèmes
+
+[espaces-themes.html](espaces-themes.html) propose une nouvelle coque pour le carnet, d’abord sur mobile, puis dans un aperçu web. La proposition est traitée dans l’issue #142 ; elle ne modifie ni l’API, ni le schéma, ni les règles métier, et aucun thème n’est implémenté dans l’application.
+
+Elle compare trois modèles de navigation :
+
+| Direction | Parti pris | Ce qu'elle change |
+| --- | --- | --- |
+| **A — Trois espaces** | Barre basse Carnet · Bibliothécaire · Réglages, thème rapide dans l’en-tête du carnet. | La liste reste centrale ; le bibliothécaire et les réglages deviennent des destinations visibles et accessibles au pouce. Direction proposée. |
+| **B — Tiroir latéral** | Un bouton menu ouvre Bibliothécaire et Réglages dans un tiroir. | La liste est très dégagée, mais les deux espaces sont moins découvrables et le thème rapide n’a plus de place naturelle. |
+| **C — Onglets en haut** | Onglets Carnet et Bibliothécaire, réglages dans une feuille. | Plus visible qu’un tiroir, mais les onglets prennent le premier écran et quittent la zone du pouce. |
+
+La direction **A** est proposée. Le bibliothécaire quitte l’en-tête de la liste et gagne son propre écran. Réglages regroupe les bibliothèques, les emplacements, les tags et les membres et invitations. La gestion des utilisateurs reste celle du produit : des membres et des invitations par bibliothèque, sans annuaire global.
+
+Les thèmes sont liés au compte, pas à l’appareil. Le sélecteur de compte de la démo permet de vérifier ce lien : Camille et Alex retrouvent chacun leur thème et leurs thèmes personnels. **Carnet** reste le thème actuel. **Clair** et **Sombre** sont les deux bases, l’une claire et l’autre sombre. **Hiver** est une proposition saisonnière. L’écran Apparence permet de choisir, de créer un thème personnel à partir de Clair ou de Sombre, de le modifier, de le supprimer et d’annuler la suppression. Le web reprend la navigation, les réglages par sujet et la sélection des thèmes du compte ; le créateur de thème y est renvoyé à la maquette mobile.
+
+Le fichier est autonome : polices, styles et script sont intégrés, sans requête réseau. Le thème actif et les thèmes personnels de la démo sont conservés dans `localStorage` pour survivre à un rechargement. Vérifications effectuées : 320–1440 px sans débordement horizontal, audit axe (WCAG A et AA) sans violation sur les quatre thèmes, des thèmes personnels et les écrans principaux, focus piégé dans la feuille d’apparence et rendu au déclencheur, création et suppression d’un thème avec annulation, persistance par compte, absence d’erreur JavaScript.
+
+Ce que la maquette ne simule pas : la recherche, les filtres, la fiche d’un livre et les actions détaillées de gestion (créer un emplacement, renommer un tag, inviter un membre, installer l’application). Ces écrans restent représentés pour valider l’organisation ; leurs actions ne sont pas branchées. Les données de gestion sont illustratives, tandis que le sélecteur de compte sert à montrer que le thème suit l’utilisateur.
+
 ## La localisation des livres
 
 [emplacements.html](emplacements.html) montre comment ranger physiquement un livre et le retrouver : une arborescence **Bâtiment › Salle › Étagère**, partagée avec les membres de la bibliothèque. La maquette a été implémentée dans `src/web/` et reste la référence visuelle. Un livre peut être placé sur une étagère, dans une salle, dans un bâtiment, ou rester « Non rangé ». La maquette couvre :
@@ -119,7 +140,7 @@ Les décisions de localisation — plan par bibliothèque, affectation à un bâ
 
 ## Ce qui a été abandonné
 
-Les prêts et emprunts, achats, reventes, emplacements de stockage, le tableau de bord multi-vues et les thèmes visuels précédents. Les tags ne sont plus hors périmètre : ils reviennent sous une forme simple et libre. Les explorations correspondantes dans [archive/](archive/) ne décrivent plus le produit.
+Les prêts et emprunts, achats, reventes, emplacements de stockage, le tableau de bord multi-vues et les thèmes visuels précédents, remplacés par la proposition [Espaces et thèmes](espaces-themes.html). Les tags ne sont plus hors périmètre : ils reviennent sous une forme simple et libre. Les explorations correspondantes dans [archive/](archive/) ne décrivent plus le produit.
 
 ## Vérifications effectuées
 
