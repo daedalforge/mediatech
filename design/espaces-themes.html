@@ -177,9 +177,9 @@
     .screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
     .screen__top{flex:none;position:relative;z-index:2;background:var(--bg)}
     .screen__scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
-    .screen__scroll--list{padding:4px 16px 92px}
+    .screen__scroll--list{padding:4px 16px 28px}
     .app-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 10px}
-    .app-head--list{align-items:flex-start;padding:14px 16px 12px}
+    .app-head--list{align-items:flex-start;padding:14px 16px 12px;container-type:inline-size}
     .app-head--page{padding:16px 18px 14px}
     .app-head--sub{padding:8px 12px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
     .app-head__back{display:grid;place-items:center;width:40px;height:40px;flex:none;margin-left:-8px;border:0;border-radius:50%;background:transparent;color:var(--ink-2)}
@@ -189,13 +189,18 @@
     .app-title--small{font-size:25px}
     .app-subtitle{margin-top:4px;color:var(--ink-3);font-size:11.5px;line-height:1.35}
     .app-head__actions{display:flex;align-items:center;gap:4px;flex:none}
+    .app-head--list .app-head__actions{gap:2px}
     .app-head__title-group{min-width:0;flex:0 0 auto}
-    .header-art{display:none;flex:0 1 84px;width:84px;min-width:44px;aspect-ratio:168 / 104;align-self:center;overflow:hidden;border:1px solid var(--line-strong);border-radius:10px;background:#DFEDF1;box-shadow:0 5px 14px rgba(20,48,58,.10)}
+    .header-art{display:none;flex:0 1 84px;width:84px;min-width:40px;aspect-ratio:168 / 104;align-self:center;overflow:hidden;border:1px solid var(--line-strong);border-radius:10px;background:#DFEDF1;box-shadow:0 5px 14px rgba(20,48,58,.10)}
     [data-header-art="hiver"] .header-art{display:block}
+    @container (max-width: 320px){.app-head--list .header-art{display:none}}
     .header-art__scene{display:block;width:100%;height:100%}
     .icon-button{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--ink-2);font-size:19px}
     .icon-button:hover{background:var(--surface-2);color:var(--ink)}
     .icon-button--theme{position:relative}
+    .icon-button--create{background:var(--accent);color:var(--accent-ink)}
+    .icon-button--create:hover{background:var(--accent-hover);color:var(--accent-ink)}
+    .icon-button--create .icon{font-size:18px;stroke-width:2}
     .icon-button--small{width:34px;height:34px;font-size:16px}
     .theme-swatch{display:block;width:20px;height:20px;border-radius:50%;border:1px solid var(--line-strong);background:linear-gradient(135deg,var(--accent) 0 50%,var(--surface) 50% 100%);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--surface) 45%,transparent)}
     .phone .danger{color:var(--danger)}
@@ -205,10 +210,6 @@
     .app-nav__item:hover{color:var(--ink)}
     .app-nav__item[aria-current="page"]{color:var(--accent-text)}
     .app-nav__item[aria-current="page"] .icon{stroke-width:1.9}
-    .fab{position:absolute;right:16px;bottom:16px;z-index:4;display:inline-flex;align-items:center;gap:7px;min-height:50px;padding:0 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);box-shadow:0 12px 28px color-mix(in srgb,var(--accent) 34%,transparent);font-size:14px;font-weight:600;line-height:1}
-    .fab:hover{background:var(--accent-hover)}
-    .fab .icon{font-size:18px}
-
     /* Book cards */
     .book-row-list{display:flex;flex-direction:column;gap:10px}
     .book-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:13px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink)}
@@ -601,8 +602,12 @@
     .web-rail__inner{padding:23px 19px}
     .web-rail__title{font-family:var(--serif);font-size:28px;font-weight:400;line-height:1}
     .web-rail__subtitle{margin-top:5px;color:var(--rail-ink-2);font-size:10.5px;line-height:1.4}
-    .web-search{display:flex;align-items:center;gap:6px;margin-top:20px;padding:7px 9px;border:1px solid var(--rail-line);border-radius:7px;background:var(--rail-hover);color:var(--rail-ink-2);font-size:11px}
+    .web-search-row{display:flex;align-items:center;gap:6px;margin-top:20px}
+    .web-search{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:7px 9px;border:1px solid var(--rail-line);border-radius:7px;background:var(--rail-hover);color:var(--rail-ink-2);font-size:11px}
     .web-search .icon{font-size:14px}
+    .web-search__add{display:grid;place-items:center;width:36px;height:36px;flex:none;border:0;border-radius:50%;background:var(--rail-accent);color:var(--rail);font-size:17px}
+    .web-search__add:hover{background:var(--rail-ink);color:var(--rail)}
+    .web-search__add .icon{font-size:16px;stroke-width:2}
     .web-facet{margin-top:21px}
     .web-facet__head{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--rail-line);color:var(--rail-ink);font-size:11px;font-weight:600}
     .web-facet__head .icon{font-size:12px;color:var(--rail-ink-2)}
@@ -970,16 +975,15 @@
                           <button class="icon-button" type="button" aria-label="Rechercher et filtrer" aria-haspopup="dialog">
                             <svg class="icon"><use href="#i-search"></use></svg>
                           </button>
+                          <button class="icon-button icon-button--create" type="button" aria-label="Ajouter un livre">
+                            <svg class="icon"><use href="#i-plus"></use></svg>
+                          </button>
                         </div>
                       </div>
                     </div>
                     <div class="screen__scroll screen__scroll--list" tabindex="0" role="region" aria-label="Liste des livres">
                       <div class="book-row-list" id="mobileBookList" role="list"></div>
                     </div>
-                    <button class="fab" type="button" aria-label="Ajouter un livre">
-                      <svg class="icon"><use href="#i-plus"></use></svg>
-                      Ajouter
-                    </button>
                   </section>
 
                   <section class="screen" hidden data-screen="assistant" aria-labelledby="assistant-title">
@@ -1494,7 +1498,7 @@
           <p class="section__label">Navigation</p>
           <h2 class="section__title" id="spaces-title">Une barre,<br><em>trois destinations.</em></h2>
         </div>
-        <p class="section__copy">Le bibliothécaire quitte l’en-tête de la liste : il a désormais son propre onglet, sa propre page et, sur mobile, tout l’espace. Réglages devient une destination plutôt qu’une feuille fourre-tout. L’ajout reste à portée de pouce.</p>
+        <p class="section__copy">Le bibliothécaire quitte l’en-tête de la liste : il a désormais son propre onglet, sa propre page et, sur mobile, tout l’espace. Réglages devient une destination plutôt qu’une feuille fourre-tout. L’ajout quitte le bas de la liste et rejoint la recherche, en icône seule, pour laisser les livres respirer.</p>
       </div>
       <div class="spaces-grid">
         <button class="space-card" type="button" data-screen-pick="list">
@@ -1503,7 +1507,7 @@
             <svg class="icon space-card__arrow"><use href="#i-chevron-right"></use></svg>
           </span>
           <span class="space-card__name">Carnet</span>
-          <span class="space-card__text">La liste des livres, la recherche et les filtres. Le carnet reste le premier écran et garde la priorité.</span>
+          <span class="space-card__text">La liste des livres, la recherche, les filtres et l’ajout dans l’en-tête. Le carnet reste le premier écran et garde la priorité.</span>
           <span class="space-card__nav" aria-hidden="true"><i class="is-active"></i><i></i><i></i></span>
           <span class="space-card__cta">Voir l’écran</span>
         </button>
@@ -1615,7 +1619,7 @@
           <p class="section__label">Web</p>
           <h2 class="section__title" id="web-title">Le même carnet,<br><em>à l’échelle du bureau.</em></h2>
         </div>
-        <p class="section__copy">Même navigation, mêmes réglages, mêmes thèmes. La barre supérieure remplace la barre du bas, le rail de filtres reste à gauche, et la gestion des thèmes retrouve sa place dans Réglages › Apparence.</p>
+        <p class="section__copy">Même navigation, mêmes réglages, mêmes thèmes. La barre supérieure remplace la barre du bas, le rail de filtres reste à gauche, le plus d’ajout se place près de la recherche et la gestion des thèmes retrouve sa place dans Réglages › Apparence.</p>
       </div>
       <div class="web-scroll" tabindex="0" aria-label="Aperçu web, faites défiler horizontalement si nécessaire">
         <div class="browser">
@@ -1662,7 +1666,10 @@
                   <div class="web-rail__inner">
                     <h2 class="web-rail__title">Filtres</h2>
                     <p class="web-rail__subtitle">Filtres et recherche</p>
-                    <div class="web-search"><svg class="icon"><use href="#i-search"></use></svg>Rechercher dans le carnet</div>
+                    <div class="web-search-row">
+                      <div class="web-search"><svg class="icon"><use href="#i-search"></use></svg>Rechercher dans le carnet</div>
+                      <button class="web-search__add" type="button" aria-label="Ajouter un livre"><svg class="icon"><use href="#i-plus"></use></svg></button>
+                    </div>
                     <div class="web-facet">
                       <div class="web-facet__head">Statut <svg class="icon"><use href="#i-chevron-down"></use></svg></div>
                       <div class="web-facet__item"><span class="web-check"><i class="is-checked"></i>Tous</span><span>6</span></div>
@@ -1704,7 +1711,6 @@
                         <button type="button" class="is-active" aria-label="Vue grille"><svg class="icon"><use href="#i-grid"></use></svg></button>
                         <button type="button" aria-label="Vue liste"><svg class="icon"><use href="#i-list"></use></svg></button>
                       </div>
-                      <button class="mini-button mini-button--primary" type="button"><svg class="icon"><use href="#i-plus"></use></svg>Ajouter un livre</button>
                     </div>
                   </div>
                   <div class="web-toolbar">
@@ -1992,7 +1998,7 @@
           <p class="note-block__text">Bibliothèques, emplacements, tags et membres suivent les règles existantes de propriété et de partage. Déplacer une gestion dans Réglages ne change ni l’API ni les droits ; cela change seulement l’endroit où on la trouve.</p>
         </div>
       </div>
-      <p class="note-scope"><strong>Hors périmètre de cette maquette :</strong> la recherche, les filtres, la fiche d’un livre et les actions de gestion détaillées restent ceux de l’application. Les écrans de gestion sont représentés pour valider l’organisation ; leurs actions ne sont pas branchées. Le sélecteur de compte sert à vérifier que le thème suit l’utilisateur, les données de gestion restent illustratives.</p>
+      <p class="note-scope"><strong>Hors périmètre de cette maquette :</strong> la recherche, les filtres, la fiche d’un livre, le formulaire d’ajout et les actions de gestion détaillées restent ceux de l’application. Les écrans de gestion sont représentés pour valider l’organisation ; leurs actions ne sont pas branchées. Le sélecteur de compte sert à vérifier que le thème suit l’utilisateur, les données de gestion restent illustratives.</p>
     </section>
   </main>
 
