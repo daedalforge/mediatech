@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
@@ -7,6 +7,7 @@ import type { BookMetadata, CoverResponse, CreateBookPayload } from "../../share
 import { MAX_COVER_BYTES } from "../../shared/covers.js";
 import type { Book, Location } from "../../domain/types.js";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
+import type { BookFormDraft } from "../book-form-session.js";
 import { BookFormDialog } from "./BookFormDialog.js";
 
 afterEach(cleanup);
@@ -32,6 +33,7 @@ interface Harness {
   readonly onCreate: Mock<(payload: CreateBookPayload) => Promise<void>>;
   readonly onRetrieveCover: Mock<(isbn: string) => Promise<CoverResponse>>;
   readonly onUploadCover: Mock<(image: File) => Promise<CoverResponse>>;
+  readonly onDraftChange: Mock<(draft: BookFormDraft) => void>;
   readonly onClose: Mock<() => void>;
   options: IsbnScanOptions | null;
 }
@@ -45,6 +47,9 @@ function renderForm(
     readonly book?: Book | null;
     readonly existingBooks?: readonly Book[];
     readonly initialMetadata?: BookMetadata | null;
+    readonly initialDraft?: BookFormDraft | null;
+    readonly onDraftChange?: (draft: BookFormDraft) => void;
+    readonly onCreate?: (payload: CreateBookPayload) => Promise<void>;
     readonly prepareCover?: (image: File) => Promise<File>;
   } = {},
 ): Harness {
@@ -57,7 +62,9 @@ function renderForm(
     onSearchMetadata: vi.fn<(query: string) => Promise<BookMetadata[]>>(async () =>
       typeof searchResults === "function" ? searchResults() : searchResults,
     ),
-    onCreate: vi.fn<(payload: CreateBookPayload) => Promise<void>>(async () => undefined),
+    onCreate: vi.fn<(payload: CreateBookPayload) => Promise<void>>(
+      options.onCreate ?? (async () => undefined),
+    ),
     onRetrieveCover: vi.fn<(isbn: string) => Promise<CoverResponse>>(
       options.onRetrieveCover ??
         (async (isbn) => ({ cover: `/api/covers/isbn/${isbn}` })),
@@ -65,6 +72,9 @@ function renderForm(
     onUploadCover: vi.fn<(image: File) => Promise<CoverResponse>>(async () => ({
       cover: "/api/covers/uploads/x",
     })),
+    onDraftChange: vi.fn<(draft: BookFormDraft) => void>(
+      options.onDraftChange ?? (() => undefined),
+    ),
     onClose: vi.fn<() => void>(),
   };
   render(
@@ -73,6 +83,8 @@ function renderForm(
       mode={options.mode ?? "add"}
       book={options.book ?? null}
       initialMetadata={options.initialMetadata ?? null}
+      initialDraft={options.initialDraft ?? null}
+      onDraftChange={harness.onDraftChange}
       existingBooks={options.existingBooks ?? []}
       locations={options.locations ?? []}
       onClose={harness.onClose}
@@ -701,5 +713,116 @@ describe("BookFormDialog — couverture téléversée", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Impossible de redimensionner l'image.",
     );
+  });
+});
+
+describe("BookFormDialog — brouillon et verrouillage", () => {
+  it("restaure le brouillon d'une saisie interrompue", () => {
+    renderForm([], {
+      locations: LOCATIONS,
+      initialDraft: {
+        title: "Le Hobbit",
+        author: "J. R. R. Tolkien",
+        isbn: "9782253067377",
+        status: "reading",
+        tags: ["roman", "classique"],
+        description: "Un voyage inattendu.",
+        cover: "/api/covers/isbn/9782253067377",
+        locationId: "loc-salon",
+        coverTouched: true,
+      },
+    });
+
+    expect(screen.getByLabelText("Titre")).toHaveValue("Le Hobbit");
+    expect(screen.getByLabelText("Auteur")).toHaveValue("J. R. R. Tolkien");
+    expect(screen.getByLabelText("ISBN")).toHaveValue("9782253067377");
+    expect(screen.getByLabelText("Description")).toHaveValue("Un voyage inattendu.");
+    expect(selectedTags()).toEqual(["roman", "classique"]);
+    expect(screen.getByLabelText("Emplacement")).toHaveValue("loc-salon");
+    expect(screen.getByRole("radio", { name: "En cours" })).toBeChecked();
+  });
+
+  it("signale chaque modification du brouillon au parent", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([], { locations: LOCATIONS });
+    await waitFor(() => expect(harness.onDraftChange).toHaveBeenCalled());
+    harness.onDraftChange.mockClear();
+
+    await user.type(screen.getByLabelText("Titre"), "Dune");
+    await waitFor(() =>
+      expect(harness.onDraftChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: "Dune" }),
+      ),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Emplacement"), "loc-maison");
+    await waitFor(() =>
+      expect(harness.onDraftChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: "Dune", locationId: "loc-maison" }),
+      ),
+    );
+  });
+
+  it("ne se ferme pas par Échap ou le retour arrière", async () => {
+    const harness = renderForm([]);
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un livre" });
+    const cancel = new Event("cancel", { cancelable: true });
+    fireEvent(dialog, cancel);
+
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(harness.onClose).not.toHaveBeenCalled();
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("désactive les boutons de fermeture pendant l'enregistrement", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    const save = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const harness = renderForm([], { onCreate: () => save });
+    await user.type(screen.getByLabelText("Titre"), "Dune");
+    await user.click(screen.getByRole("button", { name: "Ajouter le livre" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Fermer" })).toBeDisabled(),
+    );
+    expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
+    finish();
+    await waitFor(() => expect(harness.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("nettoie les métadonnées du ISBN précédent avant un nouveau scan", async () => {
+    const user = userEvent.setup();
+    let results: BookMetadata[] = [LA_PESTE];
+    const harness = renderForm(
+      () => Promise.resolve(results),
+      { locations: LOCATIONS },
+    );
+    await openScanner(harness);
+    harness.options?.onDetected("9782070368228");
+    await waitFor(() => expect(screen.getByLabelText("Titre")).toHaveValue("La Peste"));
+
+    await user.click(screen.getByRole("radio", { name: "En cours" }));
+    await user.selectOptions(screen.getByLabelText("Emplacement"), "loc-maison");
+    results = [];
+    await user.click(
+      screen.getByRole("button", { name: "Scanner l’ISBN avec la caméra" }),
+    );
+    await waitFor(() => expect(harness.startScan).toHaveBeenCalledTimes(2));
+    harness.options?.onDetected("9782070360024");
+
+    expect(
+      await screen.findByText(
+        "Aucun livre trouvé pour cet ISBN. Complétez la fiche manuellement.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("ISBN")).toHaveValue("9782070360024");
+    expect(screen.getByLabelText("Titre")).toHaveValue("");
+    expect(screen.getByLabelText("Auteur")).toHaveValue("");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+    expect(selectedTags()).toEqual([]);
+    expect(screen.getByRole("radio", { name: "En cours" })).toBeChecked();
+    expect(screen.getByLabelText("Emplacement")).toHaveValue("loc-maison");
   });
 });

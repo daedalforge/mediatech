@@ -34,7 +34,10 @@ import type {
 import { App } from "./App.js";
 import type { LibraryApi } from "./api.js";
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
 afterEach(cleanup);
 
 function selectedTags(container: HTMLElement): string[] {
@@ -1135,6 +1138,40 @@ describe("App — carnet", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Ajouter un livre" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("restaure le formulaire d'ajout et son brouillon après un rechargement", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi([]);
+    const first = render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    let dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    await user.type(within(dialog).getByLabelText("Titre"), "Le Hobbit");
+    await user.type(within(dialog).getByLabelText("Auteur"), "J. R. R. Tolkien");
+    await waitFor(() =>
+      expect(document.querySelector("dialog[open]")).toBeInTheDocument(),
+    );
+    first.unmount();
+
+    const second = render(<App api={fake.api} />);
+    dialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
+    expect(within(dialog).getByLabelText("Titre")).toHaveValue("Le Hobbit");
+    expect(within(dialog).getByLabelText("Auteur")).toHaveValue("J. R. R. Tolkien");
+
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Ajouter un livre" }),
+      ).not.toBeInTheDocument(),
+    );
+    second.unmount();
+
+    render(<App api={fake.api} />);
+    await screen.findByRole("heading", { name: "Commencez cette bibliothèque." });
+    expect(
+      screen.queryByRole("dialog", { name: "Ajouter un livre" }),
+    ).not.toBeInTheDocument();
   });
 
   it("signale un livre déjà présent dans la bibliothèque pendant l'ajout", async () => {

@@ -51,6 +51,27 @@ test.describe("comptes et bibliothèques", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
   });
 
+  test("le formulaire reste ouvert après Échap et retrouve son brouillon après rechargement", async ({ page }) => {
+    await registerViaUi(page);
+    await page.getByRole("button", { name: "Ajouter un livre" }).click();
+    const dialog = page.getByRole("dialog", { name: "Ajouter un livre" });
+    await dialog.getByLabel("Titre", { exact: true }).fill("Le Hobbit");
+    await dialog.getByLabel("Auteur", { exact: true }).fill("J. R. R. Tolkien");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+
+    await page.reload();
+    const restored = page.getByRole("dialog", { name: "Ajouter un livre" });
+    await expect(restored).toBeVisible();
+    await expect(restored.getByLabel("Titre", { exact: true })).toHaveValue("Le Hobbit");
+    await expect(restored.getByLabel("Auteur", { exact: true })).toHaveValue("J. R. R. Tolkien");
+    await restored.getByRole("button", { name: "Annuler" }).click();
+    await expect(restored).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole("dialog", { name: "Ajouter un livre" })).toHaveCount(0);
+  });
+
   test("partage une bibliothèque avec un autre compte et garde un suivi de lecture par membre", async ({ browser }) => {
     const contextA = await browser.newContext({ baseURL: E2E_BASE_URL });
     const contextB = await browser.newContext({ baseURL: E2E_BASE_URL });

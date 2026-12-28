@@ -5,17 +5,28 @@ interface ModalProps {
   readonly className: string;
   readonly labelledBy: string;
   readonly onClose: () => void;
+  /** Une saisie en cours ne se ferme pas par Échap ou le retour arrière. */
+  readonly dismissible?: boolean;
   readonly children: ReactNode;
 }
 
 /** Enveloppe les dialogues natifs : ouverture modale, Échap et focus initial. */
-export function Modal({ open, className, labelledBy, onClose, children }: ModalProps) {
+export function Modal({
+  open,
+  className,
+  labelledBy,
+  onClose,
+  dismissible = true,
+  children,
+}: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    dismissibleRef.current = dismissible;
+  }, [dismissible, onClose]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -37,7 +48,7 @@ export function Modal({ open, className, labelledBy, onClose, children }: ModalP
     if (!dialog) return;
     const handleCancel = (event: Event) => {
       event.preventDefault();
-      onCloseRef.current();
+      if (dismissibleRef.current) onCloseRef.current();
     };
     dialog.addEventListener("cancel", handleCancel);
     return () => dialog.removeEventListener("cancel", handleCancel);

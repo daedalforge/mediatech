@@ -198,10 +198,22 @@ export function ShareLibraryDialog({
   };
 
   return (
-    <Modal open={open} className="dialog dialog--share" labelledBy="share-dialog-heading" onClose={onClose}>
+    <Modal
+      open={open}
+      className="dialog dialog--share"
+      labelledBy="share-dialog-heading"
+      onClose={onClose}
+      dismissible={false}
+    >
       <div className="dialog__head">
         <h2 className="dialog__title" id="share-dialog-heading">{title}</h2>
-        <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer">
+        <button
+          className="icon-btn dialog__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          disabled={busy !== null}
+        >
           <Icon name="i-x" />
         </button>
       </div>
