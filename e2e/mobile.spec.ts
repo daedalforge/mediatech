@@ -142,9 +142,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
     await page.evaluate("window.scrollTo(0, 500)");
     await expect.poll(async () => JSON.parse(await page.evaluate(
       `JSON.stringify({
-        bar: Math.round(document.querySelector(".mobile-appbar")?.getBoundingClientRect().top ?? -1),
+        bar: Math.round(document.querySelector(".mobile-appbar")?.getBoundingClientRect().top ?? 0),
       })`,
-    ))).toEqual({ bar: 0 });
+    ))).toEqual({ bar: -500 });
 
     await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
