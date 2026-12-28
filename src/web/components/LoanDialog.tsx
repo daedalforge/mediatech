@@ -109,12 +109,24 @@ export function LoanDialog({
   }
 
   return (
-    <Modal open={open} className="dialog dialog--loan" labelledBy={titleId} onClose={onClose}>
+    <Modal
+      open={open}
+      className="dialog dialog--loan"
+      labelledBy={titleId}
+      onClose={onClose}
+      dismissible={false}
+    >
       <div className="dialog__head">
         <h2 className="dialog__title" id={titleId}>
           {loan ? "Modifier le prêt" : "Enregistrer un prêt"}
         </h2>
-        <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer">
+        <button
+          className="icon-btn dialog__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          disabled={submitting}
+        >
           <Icon name="i-x" />
         </button>
       </div>

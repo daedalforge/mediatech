@@ -122,7 +122,13 @@ export function ScanIsbnDialog({
           : "";
 
   return (
-    <Modal open={open} className="dialog dialog--scan" labelledBy="scan-heading" onClose={onClose}>
+    <Modal
+      open={open}
+      className="dialog dialog--scan"
+      labelledBy="scan-heading"
+      onClose={onClose}
+      dismissible={false}
+    >
       <div className="dialog__head">
         <h2 className="dialog__title" id="scan-heading">Scanner l’ISBN</h2>
         <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer">

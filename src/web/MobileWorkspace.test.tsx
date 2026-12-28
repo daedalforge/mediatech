@@ -163,6 +163,7 @@ function createFakeApi(initialLibraries: LibrarySummary[] = makeLibraries()) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   window.localStorage.setItem(
     LIST_PREFERENCES_KEY,
     JSON.stringify({ sort: "added-desc", view: "grid" }),

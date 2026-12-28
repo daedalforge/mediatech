@@ -19,6 +19,7 @@ import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload 
 import { coverUrlForIsbn } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { formSuggestions } from "../form-suggestions.js";
+import type { BookFormDraft } from "../book-form-session.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
 import {
@@ -41,6 +42,10 @@ interface BookFormDialogProps {
   readonly book: Book | null;
   /** Métadonnées d'un livre externe à reprendre dans le formulaire d'ajout. */
   readonly initialMetadata?: BookMetadata | null;
+  /** Brouillon restauré après un rechargement accidentel du formulaire. */
+  readonly initialDraft?: BookFormDraft | null;
+  /** Enregistre le brouillon courant ; le parent le conserve dans le stockage de session. */
+  readonly onDraftChange?: ((draft: BookFormDraft) => void) | undefined;
   /** Livres déjà présents dans la bibliothèque active, pour signaler un doublon à l'ajout. */
   readonly existingBooks?: readonly Book[];
   readonly locations: readonly Location[];
@@ -66,6 +71,8 @@ export function BookFormDialog({
   mode,
   book,
   initialMetadata = null,
+  initialDraft = null,
+  onDraftChange,
   existingBooks = [],
   locations,
   onClose,
@@ -100,14 +107,27 @@ export function BookFormDialog({
   const [missingInfoBusy, setMissingInfoBusy] = useState(false);
   const [missingInfoNotice, setMissingInfoNotice] = useState<LookupMessage | null>(null);
   const [scanOpen, setScanOpen] = useState(false);
+  const [coverTouched, setCoverTouchedState] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const lookupInputRef = useRef<HTMLInputElement>(null);
   const lookupSeq = useRef(0);
   const coverSeq = useRef(0);
   const missingInfoSeq = useRef(0);
   const autoCoverAttempted = useRef<Set<string>>(new Set());
-  const coverTouched = useRef(false);
+  const coverTouchedRef = useRef(false);
   const pendingCover = useRef<Promise<string | null> | null>(null);
+  const onDraftChangeRef = useRef(onDraftChange);
+  const skipNextDraftSave = useRef(false);
+  const hydratedDraftRef = useRef<BookFormDraft | null>(null);
+
+  function setCoverTouched(value: boolean): void {
+    coverTouchedRef.current = value;
+    setCoverTouchedState(value);
+  }
+
+  useEffect(() => {
+    onDraftChangeRef.current = onDraftChange;
+  }, [onDraftChange]);
 
   useEffect(() => {
     setPreviewFailed(false);
@@ -116,25 +136,33 @@ export function BookFormDialog({
   useEffect(() => {
     if (!open) {
       setScanOpen(false);
+      hydratedDraftRef.current = null;
       return;
     }
+    // Un brouillon restauré garde la priorité quand le livre édité finit de charger.
+    if (initialDraft !== null && hydratedDraftRef.current === initialDraft) return;
     const editing = mode === "edit" ? book : null;
     const prefill = mode === "add" ? initialMetadata : null;
-    setTitle(editing?.title ?? prefill?.title ?? "");
-    setAuthor(editing?.author ?? prefill?.author ?? "");
-    setIsbn(editing?.isbn ?? prefill?.isbn ?? "");
-    setStatus(editing?.status ?? "to-read");
-    setTags(normalizeTags(editing?.tags ?? prefill?.tags ?? []));
-    setDescription(editing?.description ?? prefill?.description ?? "");
-    const initialCover = editing
-      ? editing.cover
-      : prefill?.cover
-        ? prefill.isbn
-          ? (coverUrlForIsbn(prefill.isbn) ?? prefill.cover)
-          : prefill.cover
-        : null;
+    const restored = initialDraft;
+    setTitle(restored?.title ?? editing?.title ?? prefill?.title ?? "");
+    setAuthor(restored?.author ?? editing?.author ?? prefill?.author ?? "");
+    setIsbn(restored?.isbn ?? editing?.isbn ?? prefill?.isbn ?? "");
+    setStatus(restored?.status ?? editing?.status ?? "to-read");
+    setTags(normalizeTags(restored?.tags ?? editing?.tags ?? prefill?.tags ?? []));
+    setDescription(
+      restored?.description ?? editing?.description ?? prefill?.description ?? "",
+    );
+    const initialCover = restored
+      ? restored.cover
+      : editing
+        ? editing.cover
+        : prefill?.cover
+          ? prefill.isbn
+            ? (coverUrlForIsbn(prefill.isbn) ?? prefill.cover)
+            : prefill.cover
+          : null;
     setCover(initialCover);
-    setLocationId(editing?.locationId ?? null);
+    setLocationId(restored?.locationId ?? editing?.locationId ?? null);
     setTitleError("");
     setServerError("");
     setSubmitting(false);
@@ -159,9 +187,32 @@ export function BookFormDialog({
     coverSeq.current += 1;
     missingInfoSeq.current += 1;
     autoCoverAttempted.current = new Set();
-    coverTouched.current = false;
+    setCoverTouched(restored?.coverTouched ?? false);
     pendingCover.current = null;
-  }, [open, mode, book?.id, initialMetadata]);
+    skipNextDraftSave.current = true;
+    hydratedDraftRef.current = initialDraft;
+  }, [open, mode, book?.id, initialMetadata, initialDraft]);
+
+  useEffect(() => {
+    if (!open) return;
+    const saveDraft = onDraftChangeRef.current;
+    if (!saveDraft) return;
+    if (skipNextDraftSave.current) {
+      skipNextDraftSave.current = false;
+      return;
+    }
+    saveDraft({
+      title,
+      author,
+      isbn,
+      status,
+      tags: normalizeTags(tags),
+      description,
+      cover,
+      locationId,
+      coverTouched,
+    });
+  }, [open, title, author, isbn, status, tags, description, cover, locationId, coverTouched]);
 
   async function handleLookup(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -189,7 +240,7 @@ export function BookFormDialog({
   }
 
   function maybeAutoRetrieveCover(value: string, currentCover: string | null): void {
-    if (!open || mode !== "add" || submitting || coverTouched.current) return;
+    if (!open || mode !== "add" || submitting || coverTouchedRef.current) return;
     const normalized = normalizeIsbn(value);
     if (normalized === null || currentCover !== null) return;
     if (autoCoverAttempted.current.has(normalized)) return;
@@ -280,10 +331,19 @@ export function BookFormDialog({
     setMissingInfoNotice(null);
     if (mode === "add") {
       cancelCoverRetrieval();
-      if (!coverTouched.current) {
-        setCover(null);
-        setPreviewFailed(false);
-      }
+      // Chaque nouveau scan ouvre une notice vierge : les métadonnées du livre précédent
+      // ne doivent jamais être associées au nouvel ISBN.
+      setTitle("");
+      setAuthor("");
+      setTags([]);
+      setDescription("");
+      setCover(null);
+      setPreviewFailed(false);
+      setCoverTouched(false);
+      setCoverNotice(null);
+      setTitleError("");
+      setServerError("");
+      autoCoverAttempted.current = new Set();
     }
     setScanOpen(false);
     setLookupQuery(scannedIsbn);
@@ -292,13 +352,13 @@ export function BookFormDialog({
     setServerError("");
     setCoverNotice(null);
     void runLookup(scannedIsbn, { scanned: true });
-    maybeAutoRetrieveCover(scannedIsbn, coverTouched.current ? cover : null);
+    maybeAutoRetrieveCover(scannedIsbn, coverTouchedRef.current ? cover : null);
   }
 
   function applyMetadata(candidate: BookMetadata): void {
     cancelCoverRetrieval();
     cancelMissingInfoRetrieval();
-    coverTouched.current = false;
+    setCoverTouched(false);
     setTitle(candidate.title);
     setAuthor(candidate.author);
     setIsbn(candidate.isbn ?? "");
@@ -420,7 +480,7 @@ export function BookFormDialog({
       setCoverNotice({ text: "Téléversement de la couverture…" });
       const result = await onUploadCover(prepared);
       setCover(result.cover);
-      coverTouched.current = true;
+      setCoverTouched(true);
       setPreviewFailed(false);
       setPreviewVersion((current) => current + 1);
       setCoverNotice({ text: "Couverture téléversée." });
@@ -439,7 +499,7 @@ export function BookFormDialog({
     cancelMissingInfoRetrieval();
     setMissingInfoNotice(null);
     setCover(null);
-    coverTouched.current = true;
+    setCoverTouched(true);
     setCoverNotice({ text: "Couverture retirée." });
   }
 
@@ -460,7 +520,7 @@ export function BookFormDialog({
     setSubmitting(true);
     setServerError("");
     let coverValue = cover;
-    if (mode === "add" && coverValue === null && !coverTouched.current) {
+    if (mode === "add" && coverValue === null && !coverTouchedRef.current) {
       const normalized = normalizeIsbn(isbn);
       if (normalized !== null) {
         if (!autoCoverAttempted.current.has(normalized)) {
@@ -526,10 +586,22 @@ export function BookFormDialog({
 
   return (
     <>
-    <Modal open={open} className="dialog" labelledBy="form-heading" onClose={onClose}>
+    <Modal
+      open={open}
+      className="dialog"
+      labelledBy="form-heading"
+      onClose={onClose}
+      dismissible={false}
+    >
       <div className="dialog__head">
         <h2 className="dialog__title" id="form-heading">{mode === "add" ? "Ajouter un livre" : "Modifier le livre"}</h2>
-        <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer">
+        <button
+          className="icon-btn dialog__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          disabled={submitting}
+        >
           <Icon name="i-x" />
         </button>
       </div>
@@ -687,15 +759,15 @@ export function BookFormDialog({
                 setMissingInfoNotice(null);
                 if (mode === "add") {
                   cancelCoverRetrieval();
-                  if (!coverTouched.current) {
+                  if (!coverTouchedRef.current) {
                     setCover(null);
                     setPreviewFailed(false);
                   }
                 }
                 if (coverNotice) setCoverNotice(null);
-                maybeAutoRetrieveCover(nextIsbn, coverTouched.current ? cover : null);
+                maybeAutoRetrieveCover(nextIsbn, coverTouchedRef.current ? cover : null);
               }}
-              onBlur={() => maybeAutoRetrieveCover(isbn, coverTouched.current ? cover : null)}
+              onBlur={() => maybeAutoRetrieveCover(isbn, coverTouchedRef.current ? cover : null)}
             />
           </div>
         </div>
@@ -920,7 +992,9 @@ export function BookFormDialog({
         </div>
 
         <div className="form-actions">
-          <button className="btn btn--quiet" type="button" onClick={onClose}>Annuler</button>
+          <button className="btn btn--quiet" type="button" onClick={onClose} disabled={submitting}>
+            Annuler
+          </button>
           <button className="btn btn--primary" type="submit" disabled={submitting}>
             {mode === "add" ? "Ajouter le livre" : "Enregistrer"}
           </button>

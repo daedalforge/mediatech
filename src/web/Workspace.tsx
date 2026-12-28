@@ -29,6 +29,13 @@ import type {
   UpdateBookPayload,
 } from "../shared/api.js";
 import { libraryApi, type LibraryApi } from "./api.js";
+import {
+  clearBookFormSession,
+  loadBookFormSession,
+  saveBookFormSession,
+  type BookFormDraft,
+  type StoredBookForm,
+} from "./book-form-session.js";
 import { ActiveFilters } from "./components/ActiveFilters.js";
 import { AssistantPanel } from "./components/AssistantPanel.js";
 import { BookCard } from "./components/BookCard.js";
@@ -166,7 +173,15 @@ export function Workspace({
     readonly libraryId: string;
     readonly bookId: string;
   } | null>(null);
-  const [formState, setFormState] = useState<BookFormState | null>(null);
+  const [restoredBookForm] = useState(() => loadBookFormSession(user.id));
+  const [formState, setFormState] = useState<BookFormState | null>(() => {
+    const form = restoredBookForm?.form;
+    if (!form) return null;
+    return form.mode === "edit" ? { mode: "edit", bookId: form.bookId } : { mode: "add" };
+  });
+  const [initialFormDraft, setInitialFormDraft] = useState<BookFormDraft | null>(
+    () => restoredBookForm?.draft ?? null,
+  );
   const [deleteBookId, setDeleteBookId] = useState<string | null>(null);
   const [libraryForm, setLibraryForm] = useState<LibraryFormState | null>(null);
   const [deleteLibraryId, setDeleteLibraryId] = useState<string | null>(null);
@@ -179,10 +194,51 @@ export function Workspace({
   const memberRequest = useRef(0);
   const panelTriggerRef = useRef<HTMLElement | null>(null);
   const assistantTriggerRef = useRef<HTMLElement | null>(null);
+  const bookFormDraftRef = useRef<BookFormDraft | null>(initialFormDraft);
+  const bookFormStateRef = useRef<BookFormState | null>(formState);
+  const previousActiveLibraryId = useRef<string | null>(null);
+  bookFormStateRef.current = formState;
 
   const notify = useCallback((message: string, error = false): void => {
     setToast({ id: Date.now(), message, error });
   }, []);
+
+  function storedBookForm(state: BookFormState): StoredBookForm {
+    return state.mode === "edit"
+      ? { mode: "edit", bookId: state.bookId }
+      : { mode: "add" };
+  }
+
+  function persistBookForm(state: BookFormState, draft: BookFormDraft | null): void {
+    saveBookFormSession(user.id, { form: storedBookForm(state), draft });
+  }
+
+  function openBookForm(state: BookFormState): void {
+    bookFormDraftRef.current = null;
+    setInitialFormDraft(null);
+    setFormState(state);
+  }
+
+  function closeBookForm(): void {
+    bookFormDraftRef.current = null;
+    setInitialFormDraft(null);
+    setFormState(null);
+    clearBookFormSession(user.id);
+  }
+
+  function handleBookFormDraftChange(draft: BookFormDraft): void {
+    bookFormDraftRef.current = draft;
+    const current = bookFormStateRef.current;
+    if (current !== null) persistBookForm(current, draft);
+  }
+
+  useEffect(() => {
+    if (formState === null) {
+      clearBookFormSession(user.id);
+      return;
+    }
+    persistBookForm(formState, bookFormDraftRef.current);
+  }, [formState, user.id]);
 
   const loadLibraries = useCallback(async (): Promise<void> => {
     setLibrariesState("loading");
@@ -274,7 +330,13 @@ export function Workspace({
     setPendingAssistantBook((current) =>
       current !== null && current.libraryId === activeLibraryId ? current : null,
     );
-    setFormState(null);
+    if (
+      previousActiveLibraryId.current !== null &&
+      previousActiveLibraryId.current !== activeLibraryId
+    ) {
+      closeBookForm();
+    }
+    previousActiveLibraryId.current = activeLibraryId;
     setDeleteBookId(null);
     setLoadError("");
     if (activeLibraryId) void loadBooks(activeLibraryId);
@@ -599,8 +661,8 @@ export function Workspace({
   }, [books.length, loadState]);
 
   useEffect(() => {
-    if (formState?.mode === "edit" && !editingBook) setFormState(null);
-  }, [editingBook, formState]);
+    if (formState?.mode === "edit" && loadState === "ready" && !editingBook) closeBookForm();
+  }, [editingBook, formState, loadState]);
 
   useEffect(() => {
     if (libraryForm?.mode === "edit" && !editingLibrary) setLibraryForm(null);
@@ -1003,7 +1065,7 @@ export function Workspace({
   }
 
   function handleAssistantAddExternalBook(book: AssistantExternalBookResult): void {
-    setFormState({
+    openBookForm({
       mode: "add",
       prefill: {
         title: book.title,
@@ -1255,7 +1317,7 @@ export function Workspace({
                       <button
                         className="btn btn--primary"
                         type="button"
-                        onClick={() => setFormState({ mode: "add" })}
+                        onClick={() => openBookForm({ mode: "add" })}
                         disabled={loadState !== "ready"}
                       >
                         <Icon name="i-plus" />
@@ -1348,7 +1410,7 @@ export function Workspace({
                       <button
                         className="btn btn--primary"
                         type="button"
-                        onClick={() => setFormState({ mode: "add" })}
+                        onClick={() => openBookForm({ mode: "add" })}
                       >
                         <Icon name="i-plus" />
                         <span>Ajouter un premier livre</span>
@@ -1579,7 +1641,7 @@ export function Workspace({
                                 <button
                                   className="btn btn--secondary"
                                   type="button"
-                                  onClick={() => setFormState({ mode: "add" })}
+                                  onClick={() => openBookForm({ mode: "add" })}
                                 >
                                   <Icon name="i-plus" />
                                   <span>Ajouter un livre</span>
@@ -1598,7 +1660,7 @@ export function Workspace({
                               <button
                                 className="btn btn--primary"
                                 type="button"
-                                onClick={() => setFormState({ mode: "add" })}
+                                onClick={() => openBookForm({ mode: "add" })}
                               >
                                 <Icon name="i-plus" />
                                 <span>Ajouter un livre</span>
@@ -1646,7 +1708,7 @@ export function Workspace({
         loans={selectedBookLoans}
         onClose={() => setPanelBookId(null)}
         returnFocusRef={panelTriggerRef}
-        onEdit={(book) => setFormState({ mode: "edit", bookId: book.id })}
+        onEdit={(book) => openBookForm({ mode: "edit", bookId: book.id })}
         onRemove={(book) => setDeleteBookId(book.id)}
         onMove={(book) => setMovingBookId(book.id)}
         onOpenLoanDialog={handleOpenLoanDialog}
@@ -1666,9 +1728,11 @@ export function Workspace({
         mode={formState?.mode ?? "add"}
         book={editingBook}
         initialMetadata={formState?.mode === "add" ? (formState.prefill ?? null) : null}
+        initialDraft={initialFormDraft}
+        onDraftChange={handleBookFormDraftChange}
         existingBooks={books}
         locations={locations}
-        onClose={() => setFormState(null)}
+        onClose={closeBookForm}
         onCreate={handleCreate}
         onUpdate={handleUpdateFromForm}
         onSearchMetadata={(searchQuery: string): Promise<BookMetadata[]> =>
@@ -1829,7 +1893,7 @@ export function Workspace({
         <button
           className="mobile-fab"
           type="button"
-          onClick={() => setFormState({ mode: "add" })}
+          onClick={() => openBookForm({ mode: "add" })}
           disabled={loadState !== "ready"}
           aria-label="Ajouter un livre"
         >

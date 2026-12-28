@@ -64,10 +64,22 @@ export function LibraryFormDialog({
   const hasError = nameError !== "" || serverError !== "";
 
   return (
-    <Modal open={open} className="dialog" labelledBy="library-form-heading" onClose={onClose}>
+    <Modal
+      open={open}
+      className="dialog"
+      labelledBy="library-form-heading"
+      onClose={onClose}
+      dismissible={false}
+    >
       <div className="dialog__head">
         <h2 className="dialog__title" id="library-form-heading">{title}</h2>
-        <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer">
+        <button
+          className="icon-btn dialog__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          disabled={submitting}
+        >
           <Icon name="i-x" />
         </button>
       </div>
