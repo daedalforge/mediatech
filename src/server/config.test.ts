@@ -94,6 +94,31 @@ describe("loadConfig", () => {
     );
   });
 
+  it("coupe toute l'IA du bibliothécaire quand ASSISTANT_AI_ENABLED vaut false", () => {
+    const provider = {
+      ASSISTANT_API_KEY: "cle",
+      ASSISTANT_MODEL: "modele",
+      ASSISTANT_API_BASE_URL: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      ASSISTANT_TRANSCRIPTION_MODEL: "whisper-large-v3",
+      ASSISTANT_VISION_MODEL: "qwen3-vl-30b-a3b",
+    };
+    expect(loadConfig({ ...provider, ASSISTANT_AI_ENABLED: "false" }).assistant).toBeUndefined();
+    expect(loadConfig({ ...provider, ASSISTANT_AI_ENABLED: "true" }).assistant?.visionModel).toBe(
+      "qwen3-vl-30b-a3b",
+    );
+    // Une configuration IA incomplète ne bloque pas le démarrage quand l'IA est coupée.
+    expect(
+      loadConfig({ ASSISTANT_AI_ENABLED: "false", ASSISTANT_API_KEY: "cle" }).assistant,
+    ).toBeUndefined();
+    expect(
+      loadConfig({ ASSISTANT_AI_ENABLED: "false", ASSISTANT_VISION_MODEL: "qwen3-vl-30b-a3b" })
+        .assistant,
+    ).toBeUndefined();
+    expect(() => loadConfig({ ASSISTANT_AI_ENABLED: "peut-être" })).toThrow(
+      /Configuration invalide/,
+    );
+  });
+
   it("lit le modèle de transcription optionnel de la dictée", () => {
     expect(
       loadConfig({

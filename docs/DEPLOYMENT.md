@@ -137,6 +137,15 @@ fly secrets set ASSISTANT_TRANSCRIPTION_MODEL='whisper-large-v3' --app mediatech
 fly secrets list --app mediatech-daedalforge
 ```
 
+- Pour couper toute l'IA payante (rédaction, transcription iOS et photo de description) sans retirer les secrets ni désactiver le bibliothécaire local, poser le secret `ASSISTANT_AI_ENABLED=false` ; Fly redémarre la Machine et l'assistant répond en mode local :
+
+  ```bash
+  fly secrets set ASSISTANT_AI_ENABLED=false --app mediatech-daedalforge
+  # Réactiver l'IA :
+  fly secrets set ASSISTANT_AI_ENABLED=true --app mediatech-daedalforge
+  ```
+
+  La variable est aussi présente dans `fly.toml` (`[env]`, `ASSISTANT_AI_ENABLED = "true"`). Un secret Fly homonyme l'emporte sur cette valeur ; après avoir modifié `fly.toml`, redéployer, ou retirer le secret (`fly secrets unset ASSISTANT_AI_ENABLED --app mediatech-daedalforge`) pour que la valeur du dépôt s'applique. Avec `false`, aucun fournisseur IA n'est instancié : les routes de transcription et de vision répondent indisponible, les actions « Parler » (transcription serveur) et « Photographier la description » disparaissent, et le bibliothécaire conserve la recherche, les catalogues externes et la réponse locale. Les clés et modèles IA peuvent rester en place.
 - `ASSISTANT_API_BASE_URL` est facultative et vaut `https://api.openai.com/v1` par défaut. `ASSISTANT_API_KEY` et `ASSISTANT_MODEL` doivent être définis ensemble ; une configuration incomplète empêche le démarrage. `ASSISTANT_TRANSCRIPTION_MODEL` est facultative, nécessite `ASSISTANT_API_KEY` et réutilise `ASSISTANT_API_BASE_URL` ; sur OVHcloud, `whisper-large-v3` et `whisper-large-v3-turbo` sont disponibles. `ASSISTANT_VISION_MODEL` suit la même règle pour la lecture d'une photo de description (voir ci-dessous).
 - Le fournisseur reçoit, pour les livres locaux, le titre, l'auteur, la bibliothèque, les tags, la description, le statut de lecture, l'emplacement et le prêt en cours sélectionnés ; pour les notices externes, le titre, l'auteur, l'ISBN, les tags, la description et la source. Il ne reçoit jamais les avis ni les notes personnelles (étoiles), ni le suivi d'un autre membre. La conversation n'est pas stockée côté serveur.
 - Si la question décrit un personnage, une intrigue ou un univers, ou si la recherche locale et la recherche directe dans les catalogues ne trouvent rien, le fournisseur IA reçoit une seconde fois la question seule pour proposer jusqu'à trois titres candidats, même si des livres locaux correspondent à un mot générique comme « shonen » ; chaque titre est ensuite vérifié dans les catalogues et seules les notices réellement trouvées sont affichées, les titres analysés passant avant les résultats directs. Cette analyse ajoute un appel (et un coût potentiel) uniquement dans ce cas ; elle ne s'applique pas aux questions d'ISBN ni aux pannes de catalogues.

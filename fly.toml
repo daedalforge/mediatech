@@ -11,6 +11,7 @@ primary_region = "fra"
   DATABASE_PATH = "/data/mediatech.db"
   WEB_DIST = "/app/dist/web"
   APP_TIMEZONE = "Europe/Paris"
+  ASSISTANT_AI_ENABLED = "true"
 
 [mounts]
   source = "mediatech_data"

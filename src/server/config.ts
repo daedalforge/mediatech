@@ -28,6 +28,7 @@ const envSchema = z.object({
   SESSION_COOKIE_SECURE: z.enum(["true", "false"]).optional(),
   GOOGLE_BOOKS_API_KEY: z.string().trim().min(1, "La clé Google Books est vide.").optional(),
   ASSISTANT_API_KEY: z.string().trim().min(1, "La clé du fournisseur IA est vide.").optional(),
+  ASSISTANT_AI_ENABLED: z.enum(["true", "false"]).default("true"),
   ASSISTANT_API_BASE_URL: z
     .string()
     .trim()
@@ -85,29 +86,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .join("; ");
     throw new Error(`Configuration invalide (${details})`);
   }
-  if (
-    (result.data.ASSISTANT_API_KEY === undefined) !==
-    (result.data.ASSISTANT_MODEL === undefined)
-  ) {
-    throw new Error(
-      "Configuration invalide (ASSISTANT_API_KEY et ASSISTANT_MODEL doivent être définis ensemble).",
-    );
-  }
-  if (
-    result.data.ASSISTANT_TRANSCRIPTION_MODEL !== undefined &&
-    result.data.ASSISTANT_API_KEY === undefined
-  ) {
-    throw new Error(
-      "Configuration invalide (ASSISTANT_TRANSCRIPTION_MODEL nécessite ASSISTANT_API_KEY).",
-    );
-  }
-  if (
-    result.data.ASSISTANT_VISION_MODEL !== undefined &&
-    result.data.ASSISTANT_API_KEY === undefined
-  ) {
-    throw new Error(
-      "Configuration invalide (ASSISTANT_VISION_MODEL nécessite ASSISTANT_API_KEY).",
-    );
+  const aiEnabled = result.data.ASSISTANT_AI_ENABLED === "true";
+  if (aiEnabled) {
+    if (
+      (result.data.ASSISTANT_API_KEY === undefined) !==
+      (result.data.ASSISTANT_MODEL === undefined)
+    ) {
+      throw new Error(
+        "Configuration invalide (ASSISTANT_API_KEY et ASSISTANT_MODEL doivent être définis ensemble).",
+      );
+    }
+    if (
+      result.data.ASSISTANT_TRANSCRIPTION_MODEL !== undefined &&
+      result.data.ASSISTANT_API_KEY === undefined
+    ) {
+      throw new Error(
+        "Configuration invalide (ASSISTANT_TRANSCRIPTION_MODEL nécessite ASSISTANT_API_KEY).",
+      );
+    }
+    if (
+      result.data.ASSISTANT_VISION_MODEL !== undefined &&
+      result.data.ASSISTANT_API_KEY === undefined
+    ) {
+      throw new Error(
+        "Configuration invalide (ASSISTANT_VISION_MODEL nécessite ASSISTANT_API_KEY).",
+      );
+    }
   }
   return {
     nodeEnv: result.data.NODE_ENV,
@@ -125,7 +129,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...(result.data.GOOGLE_BOOKS_API_KEY
       ? { googleBooksApiKey: result.data.GOOGLE_BOOKS_API_KEY }
       : {}),
-    ...(result.data.ASSISTANT_API_KEY !== undefined &&
+    ...(aiEnabled &&
+    result.data.ASSISTANT_API_KEY !== undefined &&
     result.data.ASSISTANT_MODEL !== undefined
       ? {
           assistant: {
