@@ -8,7 +8,6 @@ import {
   locationPathLabels,
   locationSubtreeIds,
   matchesLocationFilter,
-  countUnlocatedBooks,
   type LocationFilter,
 } from "../domain/locations.js";
 import type {
@@ -53,7 +52,6 @@ import { MobileSettingsDialog } from "./components/MobileSettingsDialog.js";
 import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
 import { LibraryToolbar } from "./components/LibraryToolbar.js";
 import { ListControls } from "./components/ListControls.js";
-import { LocationFilterDialog } from "./components/LocationFilterDialog.js";
 import { LocationManagerDialog } from "./components/LocationManagerDialog.js";
 import { LocationNameDialog } from "./components/LocationNameDialog.js";
 import { LoanDialog } from "./components/LoanDialog.js";
@@ -152,7 +150,6 @@ export function Workspace({
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
-  const [locationFilterOpen, setLocationFilterOpen] = useState(false);
   const [locationManagerOpen, setLocationManagerOpen] = useState(false);
   const [locationNameForm, setLocationNameForm] = useState<LocationNameFormState | null>(null);
   const [deleteLocationId, setDeleteLocationId] = useState<string | null>(null);
@@ -263,7 +260,6 @@ export function Workspace({
     setInfoFilter("all");
     setLoanFilter("all");
     setFilterDialogOpen(false);
-    setLocationFilterOpen(false);
     setLocationManagerOpen(false);
     setMobileLibrariesOpen(false);
     setMobileControlsOpen(false);
@@ -562,10 +558,6 @@ export function Workspace({
       searchedBooks,
     ],
   );
-  const unlocatedCount = useMemo(
-    () => countUnlocatedBooks(locationScopeBooks),
-    [locationScopeBooks],
-  );
   const locationFilterLabel = useMemo(() => {
     if (locationFilter.kind === "all") return "Tous les emplacements";
     if (locationFilter.kind === "unlocated") return "Non rangés";
@@ -580,6 +572,10 @@ export function Workspace({
     activeFacetCount(facets) +
     (infoFilter !== "all" ? 1 : 0) +
     (loanFilter !== "all" ? 1 : 0);
+  const activeListFilterCount =
+    activeFacetFilterCount +
+    (activeFilter !== "all" ? 1 : 0) +
+    (locationFilter.kind !== "all" ? 1 : 0);
   const resultsText =
     !searchActive && !hasActiveFilters
       ? plural(visibleBooks.length, "livre", "livres")
@@ -617,7 +613,6 @@ export function Workspace({
     deletingLibrary !== null ||
     sharingLibrary !== null ||
     filterDialogOpen ||
-    locationFilterOpen ||
     locationManagerOpen ||
     locationNameForm !== null ||
     deletingLocation !== null ||
@@ -1080,10 +1075,8 @@ export function Workspace({
   const canOpenMobileControls =
     activeLibrary !== null && loadState === "ready" && books.length > 0;
   const mobileFilterCount =
-    activeFacetFilterCount +
-    (searchActive ? 1 : 0) +
-    (locationFilter.kind !== "all" ? 1 : 0);
-  const mobileSummaryLocationLabel =
+    activeListFilterCount + (searchActive ? 1 : 0);
+  const locationChipLabel =
     locationFilter.kind === "all" ? null : locationFilterLabel;
 
   const locationFormParent =
@@ -1170,6 +1163,13 @@ export function Workspace({
           <div className={`workspace${showFilterRail ? " workspace--with-rail" : ""}`}>
             {showFilterRail ? (
               <FilterRail
+                status={activeFilter}
+                statusCounts={counts}
+                onStatusChange={setActiveFilter}
+                locations={locations}
+                locationScopeBooks={locationScopeBooks}
+                locationFilter={locationFilter}
+                onLocationChange={setLocationFilter}
                 facets={facets}
                 tagOptions={tagOptions}
                 tagCounts={tagCounts}
@@ -1359,35 +1359,28 @@ export function Workspace({
 
                 {activeLibrary !== null && loadState === "ready" && books.length > 0 ? (
                   <>
-                    <LibraryToolbar
-                      counts={counts}
-                      activeFilter={activeFilter}
-                      query={query}
-                      onFilterChange={setActiveFilter}
-                      onQueryChange={setQuery}
-                      showSearch={!isMobile}
-                    />
+                    {!isMobile ? (
+                      <LibraryToolbar query={query} onQueryChange={setQuery} />
+                    ) : null}
                     {!isMobile ? (
                       <>
                         <ListControls
-                          filterKind={locationFilter.kind}
-                          filterLabel={locationFilterLabel}
-                          unlocatedCount={unlocatedCount}
                           sort={sort}
                           view={view}
-                          activeFilterCount={activeFacetFilterCount}
-                          onOpenLocationFilter={() => setLocationFilterOpen(true)}
-                          onClearLocationFilter={() => setLocationFilter({ kind: "all" })}
-                          onShowUnlocated={() => setLocationFilter({ kind: "unlocated" })}
+                          activeFilterCount={activeListFilterCount}
                           onSortChange={setSort}
                           onViewChange={setView}
                           onOpenFilters={() => setFilterDialogOpen(true)}
                         />
                         <ActiveFilters
+                          status={activeFilter}
+                          locationLabel={locationChipLabel}
                           facets={facets}
                           tagOrder={tagOptions}
                           infoFilter={infoFilter}
                           loanFilter={loanFilter}
+                          onRemoveStatus={() => setActiveFilter("all")}
+                          onRemoveLocation={() => setLocationFilter({ kind: "all" })}
                           onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                           onRemoveRating={() => setRatingFilter("all")}
                           onRemoveInfo={() => setInfoFilter("all")}
@@ -1412,14 +1405,16 @@ export function Workspace({
                     ) : (
                       <MobileListSummary
                         query={query}
+                        status={activeFilter}
                         facets={facets}
                         tagOrder={tagOptions}
-                        locationLabel={mobileSummaryLocationLabel}
+                        locationLabel={locationChipLabel}
                         infoFilter={infoFilter}
                         loanFilter={loanFilter}
                         visibleCount={visibleBooks.length}
                         canClearFilters={hasActiveFilters}
                         onRemoveQuery={() => setQuery("")}
+                        onRemoveStatus={() => setActiveFilter("all")}
                         onRemoveTag={(tag) => handleTagFilterChange(tag, false)}
                         onRemoveRating={() => setRatingFilter("all")}
                         onRemoveLocation={() => setLocationFilter({ kind: "all" })}
@@ -1432,8 +1427,8 @@ export function Workspace({
                     <div
                       className="library-panel"
                       id="library-panel"
-                      role="tabpanel"
-                      aria-labelledby={`tab-${activeFilter}`}
+                      role="region"
+                      aria-label="Livres filtrés"
                     >
                       {visibleBooks.length > 0 ? (
                         isMobile ? (
@@ -1759,6 +1754,13 @@ export function Workspace({
 
       <FilterDialog
         open={filterDialogOpen}
+        status={activeFilter}
+        statusCounts={counts}
+        onStatusChange={setActiveFilter}
+        locations={locations}
+        locationScopeBooks={locationScopeBooks}
+        locationFilter={locationFilter}
+        onLocationChange={setLocationFilter}
         facets={facets}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
@@ -1775,22 +1777,6 @@ export function Workspace({
         onLoanChange={setLoanFilter}
         onClearFilters={clearFilters}
         onClose={() => setFilterDialogOpen(false)}
-      />
-
-      <LocationFilterDialog
-        open={locationFilterOpen}
-        locations={locations}
-        books={locationScopeBooks}
-        filter={locationFilter}
-        onApply={(filter) => {
-          setLocationFilter(filter);
-          setLocationFilterOpen(false);
-        }}
-        onClose={() => setLocationFilterOpen(false)}
-        onManage={() => {
-          setLocationFilterOpen(false);
-          setLocationManagerOpen(true);
-        }}
       />
 
       <LocationManagerDialog
@@ -1885,6 +1871,9 @@ export function Workspace({
             open={mobileControlsOpen}
             query={query}
             onQueryChange={setQuery}
+            status={activeFilter}
+            statusCounts={counts}
+            onStatusChange={setActiveFilter}
             facets={facets}
             tagOptions={tagOptions}
             tagCounts={tagCounts}

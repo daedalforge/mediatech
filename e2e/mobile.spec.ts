@@ -43,7 +43,7 @@ async function prepareMobilePage(page: Page, request: APIRequestContext) {
 test.describe("carnet mobile — cartes par défaut", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("les cartes sont dans le premier écran, les onglets collent et la feuille filtre", async ({ page, request }) => {
+  test("les cartes sont dans le premier écran et la feuille filtre tous les critères", async ({ page, request }) => {
     await prepareMobilePage(page, request);
     await page.emulateMedia({ reducedMotion: "reduce" });
 
@@ -64,6 +64,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
         filterRail: document.querySelector(".filter-rail") !== null,
         listControls: document.querySelector(".list-controls") !== null,
         resultsBar: document.querySelector(".results-bar") !== null,
+        toolbar: document.querySelector(".toolbar") !== null,
         grid: document.querySelector(".books") !== null,
         mobileList: document.querySelector(".mobile-book-list") !== null,
         columns: document.querySelector(".books")
@@ -90,6 +91,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
       filterRail: boolean;
       listControls: boolean;
       resultsBar: boolean;
+      toolbar: boolean;
       grid: boolean;
       mobileList: boolean;
       columns: number;
@@ -106,6 +108,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
     expect(geometry.filterRail).toBe(false);
     expect(geometry.listControls).toBe(false);
     expect(geometry.resultsBar).toBe(false);
+    expect(geometry.toolbar).toBe(false);
     expect(geometry.grid).toBe(true);
     expect(geometry.mobileList).toBe(false);
     expect(geometry.columns).toBe(1);
@@ -120,9 +123,8 @@ test.describe("carnet mobile — cartes par défaut", () => {
     await expect.poll(async () => JSON.parse(await page.evaluate(
       `JSON.stringify({
         bar: Math.round(document.querySelector(".mobile-appbar")?.getBoundingClientRect().top ?? -1),
-        toolbar: Math.round(document.querySelector(".toolbar")?.getBoundingClientRect().top ?? -1),
       })`,
-    ))).toEqual({ bar: 0, toolbar: 56 });
+    ))).toEqual({ bar: 0 });
 
     await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
@@ -130,6 +132,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
     expect(controlsAccessibility.violations).toEqual([]);
     await dialog.getByRole("searchbox").fill("Dune");
     await expect(dialog.getByRole("button", { name: "Voir 1 livre" })).toBeVisible();
+    await dialog.getByRole("radio", { name: /Lus/ }).check();
     await dialog.getByRole("checkbox", { name: /#classique/ }).check();
     await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
     await expect(dialog).toBeHidden();

@@ -11,10 +11,9 @@ import type { CoverMetadata } from "../../shared/api.js";
 import {
   compactIsbn,
   coverUrlForIsbn,
-  isAllowedCoverContentType,
-  MAX_COVER_BYTES,
 } from "../../shared/covers.js";
 import { formatFrDate, statusKey, toErrorMessage } from "../format.js";
+import { prepareCoverImage } from "../cover-image.js";
 import { Icon, statusIconName } from "../icons.js";
 import {
   missingInfoMessage,
@@ -44,6 +43,8 @@ interface BookPanelProps {
   readonly onRetrieveCover: (book: Book) => Promise<void>;
   readonly onRetrieveMissingInfo: (book: Book) => Promise<MissingInfoOutcome>;
   readonly onUploadCover: (book: Book, image: File) => Promise<void>;
+  /** Point d'injection pour les tests ; le redimensionnement navigateur est utilisé par défaut. */
+  readonly prepareCover?: ((image: File) => Promise<File>) | undefined;
   readonly onLoadCoverMetadata: (isbn: string) => Promise<CoverMetadata | null>;
   readonly onUpdateStatus: (id: string, status: ReadingStatus) => Promise<Book>;
   readonly onUpdateRating: (id: string, rating: Rating | null) => Promise<Book>;
@@ -70,6 +71,7 @@ export function BookPanel({
   onRetrieveCover,
   onRetrieveMissingInfo,
   onUploadCover,
+  prepareCover,
   onLoadCoverMetadata,
   onUpdateStatus,
   onUpdateRating,
@@ -186,18 +188,11 @@ export function BookPanel({
     const file = input.files?.[0] ?? null;
     input.value = "";
     if (!book || !file || uploadBusy) return;
-    if (file.type !== "" && !isAllowedCoverContentType(file.type)) {
-      setPanelError("Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.");
-      return;
-    }
-    if (file.size > MAX_COVER_BYTES) {
-      setPanelError("L'image ne doit pas dépasser 2 Mo.");
-      return;
-    }
     setPanelError("");
     setUploadBusy(true);
     try {
-      await onUploadCover(book, file);
+      const prepared = await (prepareCover ?? prepareCoverImage)(file);
+      await onUploadCover(book, prepared);
       setCoverFailed(false);
       setCoverVersion((current) => current + 1);
     } catch (error) {

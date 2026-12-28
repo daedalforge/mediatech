@@ -193,6 +193,7 @@ describe("MobileListSummary", () => {
   it("résume et retire chaque critère actif", async () => {
     const user = userEvent.setup();
     const onRemoveQuery = vi.fn();
+    const onRemoveStatus = vi.fn();
     const onRemoveTag = vi.fn();
     const onRemoveRating = vi.fn();
     const onRemoveLocation = vi.fn();
@@ -202,6 +203,7 @@ describe("MobileListSummary", () => {
     render(
       <MobileListSummary
         query="dune"
+        status="reading"
         facets={FACETS}
         tagOrder={["classique", "science-fiction"]}
         locationLabel="Maison › Salon › Étagère A"
@@ -210,6 +212,7 @@ describe("MobileListSummary", () => {
         visibleCount={1}
         canClearFilters
         onRemoveQuery={onRemoveQuery}
+        onRemoveStatus={onRemoveStatus}
         onRemoveTag={onRemoveTag}
         onRemoveRating={onRemoveRating}
         onRemoveLocation={onRemoveLocation}
@@ -220,6 +223,7 @@ describe("MobileListSummary", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent("1 résultat");
     await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre En cours" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre classique" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre 4 étoiles et plus" }));
     await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
@@ -229,6 +233,7 @@ describe("MobileListSummary", () => {
     await user.click(screen.getByRole("button", { name: "Retirer le filtre Prêtés" }));
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(onRemoveQuery).toHaveBeenCalledTimes(1);
+    expect(onRemoveStatus).toHaveBeenCalledTimes(1);
     expect(onRemoveTag).toHaveBeenCalledWith("classique");
     expect(onRemoveRating).toHaveBeenCalledTimes(1);
     expect(onRemoveLocation).toHaveBeenCalledTimes(1);
@@ -241,6 +246,7 @@ describe("MobileListSummary", () => {
     const { container } = render(
       <MobileListSummary
         query="  "
+        status="all"
         facets={{ tags: new Set(), rating: "all" }}
         tagOrder={[]}
         locationLabel={null}
@@ -249,6 +255,7 @@ describe("MobileListSummary", () => {
         visibleCount={13}
         canClearFilters={false}
         onRemoveQuery={() => undefined}
+        onRemoveStatus={() => undefined}
         onRemoveTag={() => undefined}
         onRemoveRating={() => undefined}
         onRemoveLocation={() => undefined}
@@ -320,6 +327,7 @@ describe("MobileControlsDialog", () => {
   function renderControls(overrides: Partial<Parameters<typeof MobileControlsDialog>[0]> = {}) {
     const callbacks = {
       onQueryChange: vi.fn(),
+      onStatusChange: vi.fn(),
       onTagChange: vi.fn(),
       onRatingChange: vi.fn(),
       onInfoChange: vi.fn(),
@@ -334,6 +342,9 @@ describe("MobileControlsDialog", () => {
       open: true,
       query: "dune",
       onQueryChange: callbacks.onQueryChange,
+      status: "all" as const,
+      statusCounts: { all: 2, "to-read": 1, reading: 1, read: 0 },
+      onStatusChange: callbacks.onStatusChange,
       facets: FACETS,
       tagOptions: ["classique", "science-fiction"],
       tagCounts: { classique: 1, "science-fiction": 1 },
@@ -370,6 +381,9 @@ describe("MobileControlsDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Rechercher et filtrer" });
     await user.type(within(dialog).getByRole("searchbox"), "x");
     expect(callbacks.onQueryChange).toHaveBeenCalledWith("x");
+
+    await user.click(within(dialog).getByRole("radio", { name: /À lire/ }));
+    expect(callbacks.onStatusChange).toHaveBeenCalledWith("to-read");
 
     await user.click(within(dialog).getByRole("checkbox", { name: /#classique/ }));
     expect(callbacks.onTagChange).toHaveBeenCalledWith("classique", false);

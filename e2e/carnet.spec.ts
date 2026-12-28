@@ -326,7 +326,10 @@ test.describe("carnet authentifié", () => {
     await expect(dialog.getByLabel("Titre", { exact: true })).toHaveValue("1984");
     await expect(dialog.getByLabel("Auteur", { exact: true })).toHaveValue("George Orwell");
     await expect(dialog.getByLabel("ISBN", { exact: true })).toHaveValue("9782070368228");
-    await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("science-fiction, dystopie");
+    await expect(dialog.locator(".tag-chip .tag__text")).toHaveText([
+      "science-fiction",
+      "dystopie",
+    ]);
     await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue("Un monde surveillé par Big Brother.");
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(page.getByRole("heading", { name: "1984" })).toBeVisible();
@@ -379,7 +382,7 @@ test.describe("carnet authentifié", () => {
     await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue(
       "Un monde surveillé par Big Brother.",
     );
-    await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("science-fiction");
+    await expect(dialog.locator(".tag-chip .tag__text")).toHaveText(["science-fiction"]);
     expect(queries).toEqual(["9782070368228"]);
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(dialog).toBeHidden();
@@ -643,7 +646,8 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    await page.getByRole("tab", { name: /En cours/ }).click();
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /En cours/ }).check();
     await expect(page.getByRole("heading", { name: "Aucune lecture en cours." })).toBeVisible();
     await page.getByRole("button", { name: "Voir tous les livres" }).click();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
@@ -795,16 +799,14 @@ test.describe("carnet authentifié", () => {
     await expect(page.locator(".mobile-book-link__title")).toHaveText(["Astérix"]);
   });
 
-  test("le clavier pilote les onglets et Échap ferme la fiche", async ({ page, request }) => {
+  test("filtre par statut et Échap ferme la fiche", async ({ page, request }) => {
     await seedBook(request, { title: "Dune", author: "Frank Herbert", status: "read" });
     await seedBook(request, { title: "La Peste", author: "Albert Camus", status: "to-read" });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    const allTab = page.getByRole("tab", { name: /Tous/ });
-    await allTab.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: /À lire/ })).toBeFocused();
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /À lire/ }).check();
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
 
@@ -880,15 +882,12 @@ test.describe("carnet authentifié", () => {
     await expect(panel).toBeHidden();
     await expect(page.getByText("Maison › Salon › Étagère A", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Tous les emplacements" }).click();
-    const filter = page.getByRole("dialog", { name: "Filtrer par emplacement" });
-    await filter.getByRole("radio", { name: /^Maison,/ }).check();
-    await filter.getByRole("button", { name: "Voir 1 livre" }).click();
-    await expect(filter).toBeHidden();
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /^Maison,/ }).check();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Effacer le filtre d’emplacement" }).click();
+    await page.getByRole("button", { name: "Retirer le filtre d’emplacement" }).click();
     await page.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ }).fill("salon");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
@@ -986,6 +985,59 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
     const reloaded = page.getByRole("dialog", { name: "La Peste" });
     await expect(reloaded.locator("img.cover__img")).toHaveAttribute("src", /\/api\/covers\/uploads\//);
+  });
+
+  test("redimensionne une couverture de plus de 2 Mo au téléversement", async ({ page, request }) => {
+    await seedBook(request, { title: "La Peste", author: "Albert Camus" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
+    await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
+    const panel = page.getByRole("dialog", { name: "La Peste" });
+    await expect(panel.getByText("Couverture manquante")).toBeVisible();
+
+    const base64 = (await page.evaluate(`(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 1200;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas indisponible.");
+      const imageData = context.createImageData(canvas.width, canvas.height);
+      for (let index = 0; index < imageData.data.length; index += 4) {
+        imageData.data[index] = Math.floor(Math.random() * 256);
+        imageData.data[index + 1] = Math.floor(Math.random() * 256);
+        imageData.data[index + 2] = Math.floor(Math.random() * 256);
+        imageData.data[index + 3] = 255;
+      }
+      context.putImageData(imageData, 0, 0);
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error("Encodage impossible."))),
+          "image/png",
+        );
+      });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let index = 0; index < bytes.length; index += 1) {
+        binary += String.fromCharCode(bytes[index]);
+      }
+      return btoa(binary);
+    })()`)) as string;
+    const image = Buffer.from(base64, "base64");
+    expect(image.byteLength).toBeGreaterThan(2_000_000);
+
+    await panel.getByLabel("Téléverser une couverture").setInputFiles({
+      name: "grande.png",
+      mimeType: "image/png",
+      buffer: image,
+    });
+    const coverImage = panel.locator("img.cover__img");
+    await expect(coverImage).toHaveAttribute("src", /\/api\/covers\/uploads\//);
+    const source = await coverImage.getAttribute("src");
+    expect(source).not.toBeNull();
+    const response = await request.get(source ?? "");
+    const stored = await response.body();
+    expect(response.headers()["content-type"]).toBe("image/jpeg");
+    expect(stored.byteLength).toBeLessThanOrEqual(2_000_000);
   });
 
   test("accessibilité automatisée de l'accueil et du formulaire d'ajout", async ({ page, request }) => {

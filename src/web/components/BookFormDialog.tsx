@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { findDuplicateBooks, normalizeTags } from "../../domain/library.js";
 import { normalizeIsbn } from "../../domain/isbn.js";
 import {
@@ -9,12 +17,9 @@ import {
   type ReadingStatus,
 } from "../../domain/types.js";
 import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
-import {
-  coverUrlForIsbn,
-  isAllowedCoverContentType,
-  MAX_COVER_BYTES,
-} from "../../shared/covers.js";
+import { coverUrlForIsbn } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
+import { formSuggestions } from "../form-suggestions.js";
 import { Icon, statusIconName } from "../icons.js";
 import type { StartIsbnScan } from "../isbn-scan.js";
 import {
@@ -22,10 +27,13 @@ import {
   planMissingInfo,
   selectMissingMetadata,
 } from "../missing-info.js";
+import { prepareCoverImage } from "../cover-image.js";
+import { AutocompleteInput } from "./AutocompleteInput.js";
 import { Cover } from "./Cover.js";
 import { LocationPicker } from "./LocationPicker.js";
 import { Modal } from "./Modal.js";
 import { ScanIsbnDialog } from "./ScanIsbnDialog.js";
+import { TagInput } from "./TagInput.js";
 
 interface BookFormDialogProps {
   readonly open: boolean;
@@ -42,6 +50,8 @@ interface BookFormDialogProps {
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
   readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
   readonly onUploadCover: (image: File) => Promise<CoverResponse>;
+  /** Point d'injection pour les tests ; le redimensionnement navigateur est utilisé par défaut. */
+  readonly prepareCover?: ((image: File) => Promise<File>) | undefined;
   /** Point d'injection pour les tests ; le scanner caméra réel est utilisé par défaut. */
   readonly startScan?: StartIsbnScan;
 }
@@ -64,13 +74,14 @@ export function BookFormDialog({
   onSearchMetadata,
   onRetrieveCover,
   onUploadCover,
+  prepareCover,
   startScan,
 }: BookFormDialogProps) {
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [isbn, setIsbn] = useState("");
   const [status, setStatus] = useState<ReadingStatus>("to-read");
-  const [tagsText, setTagsText] = useState("");
+  const [tags, setTags] = useState<readonly string[]>([]);
   const [description, setDescription] = useState("");
   const [cover, setCover] = useState<string | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
@@ -113,7 +124,7 @@ export function BookFormDialog({
     setAuthor(editing?.author ?? prefill?.author ?? "");
     setIsbn(editing?.isbn ?? prefill?.isbn ?? "");
     setStatus(editing?.status ?? "to-read");
-    setTagsText((editing?.tags ?? prefill?.tags ?? []).join(", "));
+    setTags(normalizeTags(editing?.tags ?? prefill?.tags ?? []));
     setDescription(editing?.description ?? prefill?.description ?? "");
     const initialCover = editing
       ? editing.cover
@@ -291,7 +302,7 @@ export function BookFormDialog({
     setTitle(candidate.title);
     setAuthor(candidate.author);
     setIsbn(candidate.isbn ?? "");
-    setTagsText(candidate.tags.join(", "));
+    setTags(normalizeTags(candidate.tags));
     setDescription(candidate.description ?? "");
     if (candidate.cover === null) {
       setCover(null);
@@ -318,7 +329,7 @@ export function BookFormDialog({
       isbn,
       title,
       author,
-      tags: normalizeTags(tagsText.split(",")),
+      tags: normalizeTags(tags),
       description,
       hasCover: cover !== null,
     };
@@ -366,8 +377,8 @@ export function BookFormDialog({
               filled.push("description");
             }
             if (patch.tags !== undefined) {
-              const tagsValue = patch.tags.join(", ");
-              setTagsText((current) => (current.trim() === "" ? tagsValue : current));
+              const tagsValue = patch.tags;
+              setTags((current) => (current.length === 0 ? normalizeTags(tagsValue) : current));
               filled.push("tags");
             }
             if (patch.filled.length === 0) {
@@ -402,24 +413,15 @@ export function BookFormDialog({
     const file = input.files?.[0] ?? null;
     input.value = "";
     if (!file || uploadBusy || submitting) return;
-    if (file.type !== "" && !isAllowedCoverContentType(file.type)) {
-      setCoverNotice({
-        text: "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
-        error: true,
-      });
-      return;
-    }
-    if (file.size > MAX_COVER_BYTES) {
-      setCoverNotice({ text: "L'image ne doit pas dépasser 2 Mo.", error: true });
-      return;
-    }
     cancelCoverRetrieval();
     cancelMissingInfoRetrieval();
     setMissingInfoNotice(null);
     setUploadBusy(true);
-    setCoverNotice({ text: "Téléversement de la couverture…" });
+    setCoverNotice({ text: "Préparation de la couverture…" });
     try {
-      const result = await onUploadCover(file);
+      const prepared = await (prepareCover ?? prepareCoverImage)(file);
+      setCoverNotice({ text: "Téléversement de la couverture…" });
+      const result = await onUploadCover(prepared);
       setCover(result.cover);
       coverTouched.current = true;
       setPreviewFailed(false);
@@ -476,7 +478,7 @@ export function BookFormDialog({
       title: trimmedTitle,
       author: author.trim(),
       isbn: isbn.trim() === "" ? null : isbn.trim(),
-      tags: normalizeTags(tagsText.split(",")),
+      tags: normalizeTags(tags),
       description: description.trim() === "" ? null : description.trim(),
       cover: coverValue,
       locationId,
@@ -499,10 +501,11 @@ export function BookFormDialog({
     isbn,
     title,
     author,
-    tags: normalizeTags(tagsText.split(",")),
+    tags: normalizeTags(tags),
     description,
     hasCover: cover !== null,
   });
+  const suggestions = useMemo(() => formSuggestions(existingBooks), [existingBooks]);
   const duplicateMatches =
     mode === "add" ? findDuplicateBooks({ title, isbn }, existingBooks) : [];
   const duplicateHeading =
@@ -515,14 +518,14 @@ export function BookFormDialog({
           : "Un livre avec le même titre existe déjà dans la bibliothèque.";
   let missingInfoHint =
     "Complète l’auteur, les tags, la description et la couverture à partir de l’ISBN, ou du titre et de l’auteur. Les champs déjà renseignés ne sont pas modifiés.";
-  if (!missingInfoPlan.hasMissing) {
-    missingInfoHint = "Toutes les informations sont déjà renseignées.";
-  } else if (!missingInfoPlan.canSearch) {
+  if (!missingInfoPlan.canSearch) {
     missingInfoHint =
       missingInfoPlan.needsCover && !missingInfoPlan.needsMetadata
         ? "Ajoutez un ISBN pour récupérer la couverture."
         : "Ajoutez un ISBN, un titre ou un auteur pour rechercher les informations manquantes.";
   }
+  const showMissingInfoRecovery =
+    missingInfoPlan.hasMissing || missingInfoNotice !== null;
 
   return (
     <>
@@ -629,22 +632,20 @@ export function BookFormDialog({
             <label className="field__label" htmlFor="book-title">Titre</label>
             <span className="field__tag">Obligatoire</span>
           </div>
-          <input
-            ref={titleRef}
-            className="input"
+          <AutocompleteInput
+            inputRef={titleRef}
             id="book-title"
             name="title"
-            type="text"
             maxLength={120}
-            autoComplete="off"
             required
-            aria-required="true"
-            aria-invalid={titleError ? true : undefined}
-            aria-describedby={titleError ? "book-title-error" : undefined}
-            data-autofocus
+            ariaRequired
+            ariaInvalid={titleError ? true : undefined}
+            ariaDescribedBy={titleError ? "book-title-error" : undefined}
+            dataAutofocus
             value={title}
-            onChange={(event) => {
-              setTitle(event.target.value);
+            suggestions={suggestions.titles}
+            onChange={(value) => {
+              setTitle(value);
               if (titleError) setTitleError("");
             }}
           />
@@ -662,15 +663,13 @@ export function BookFormDialog({
               <label className="field__label" htmlFor="book-author">Auteur</label>
               <span className="field__tag">Facultatif</span>
             </div>
-            <input
-              className="input"
+            <AutocompleteInput
               id="book-author"
               name="author"
-              type="text"
               maxLength={80}
-              autoComplete="off"
               value={author}
-              onChange={(event) => setAuthor(event.target.value)}
+              suggestions={suggestions.authors}
+              onChange={setAuthor}
             />
           </div>
           <div className="field">
@@ -678,18 +677,14 @@ export function BookFormDialog({
               <label className="field__label" htmlFor="book-isbn">ISBN</label>
               <span className="field__tag">Facultatif</span>
             </div>
-            <input
-              className="input"
+            <AutocompleteInput
               id="book-isbn"
               name="isbn"
-              type="text"
               maxLength={32}
-              autoComplete="off"
-              spellCheck={false}
               placeholder="978…"
               value={isbn}
-              onChange={(event) => {
-                const nextIsbn = event.target.value;
+              suggestions={suggestions.isbns}
+              onChange={(nextIsbn) => {
                 setIsbn(nextIsbn);
                 cancelMissingInfoRetrieval();
                 setMissingInfoNotice(null);
@@ -742,33 +737,39 @@ export function BookFormDialog({
           </div>
         ) : null}
 
-        <div className="field form-recovery">
-          <button
-            className="btn btn--secondary btn--small"
-            type="button"
-            onClick={() => void handleRetrieveMissingInfo()}
-            disabled={submitting || missingInfoBusy || !missingInfoPlan.canSearch}
-            aria-busy={missingInfoBusy}
-            aria-describedby="missing-info-hint"
-          >
-            {missingInfoBusy
-              ? "Recherche des informations manquantes…"
-              : "Rechercher les informations manquantes"}
-          </button>
-          <p className="field__hint" id="missing-info-hint">
-            {missingInfoHint}
-          </p>
-          {missingInfoNotice ? (
-            <p
-              className={
-                missingInfoNotice.error ? "field__message is-error" : "field__message"
-              }
-              role={missingInfoNotice.error ? "alert" : "status"}
-            >
-              {missingInfoNotice.text}
-            </p>
-          ) : null}
-        </div>
+        {showMissingInfoRecovery ? (
+          <div className="field form-recovery">
+            {missingInfoPlan.hasMissing ? (
+              <>
+                <button
+                  className="btn btn--secondary btn--small"
+                  type="button"
+                  onClick={() => void handleRetrieveMissingInfo()}
+                  disabled={submitting || missingInfoBusy || !missingInfoPlan.canSearch}
+                  aria-busy={missingInfoBusy}
+                  aria-describedby="missing-info-hint"
+                >
+                  {missingInfoBusy
+                    ? "Recherche des informations manquantes…"
+                    : "Rechercher les informations manquantes"}
+                </button>
+                <p className="field__hint" id="missing-info-hint">
+                  {missingInfoHint}
+                </p>
+              </>
+            ) : null}
+            {missingInfoNotice ? (
+              <p
+                className={
+                  missingInfoNotice.error ? "field__message is-error" : "field__message"
+                }
+                role={missingInfoNotice.error ? "alert" : "status"}
+              >
+                {missingInfoNotice.text}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {mode === "add" ? (
           <fieldset className="field">
@@ -882,21 +883,19 @@ export function BookFormDialog({
             <label className="field__label" htmlFor="book-tags">Tags</label>
             <span className="field__tag">Facultatif</span>
           </div>
-          <input
-            className="input"
+          <TagInput
             id="book-tags"
             name="tags"
-            type="text"
-            maxLength={300}
-            autoComplete="off"
-            placeholder="science-fiction, classique, à relire"
-            aria-describedby="book-tags-hint"
-            value={tagsText}
-            onChange={(event) => setTagsText(event.target.value)}
+            tags={tags}
+            onChange={setTags}
+            suggestions={suggestions.tags}
+            disabled={submitting}
+            ariaDescribedBy="book-tags-hint"
           />
           <p className="field__hint" id="book-tags-hint">
-            Séparez les tags par des virgules. Les types (roman, bd, manga, essai, autre) se
-            saisissent aussi comme tags.
+            Choisissez un tag existant ou ajoutez-en un nouveau avec Entrée. Séparez plusieurs
+            tags par des virgules. Les types (roman, bd, manga, essai, autre) se saisissent
+            aussi comme tags.
           </p>
         </div>
 

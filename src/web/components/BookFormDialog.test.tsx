@@ -4,11 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { BookMetadata, CoverResponse, CreateBookPayload } from "../../shared/api.js";
+import { MAX_COVER_BYTES } from "../../shared/covers.js";
 import type { Book, Location } from "../../domain/types.js";
 import type { IsbnScanOptions, IsbnScanSession } from "../isbn-scan.js";
 import { BookFormDialog } from "./BookFormDialog.js";
 
 afterEach(cleanup);
+
+function selectedTags(): string[] {
+  return Array.from(document.querySelectorAll(".tag-chip .tag__text")).map(
+    (element) => element.textContent ?? "",
+  );
+}
 
 const LA_PESTE: BookMetadata = {
   title: "La Peste",
@@ -24,6 +31,7 @@ interface Harness {
   readonly onSearchMetadata: Mock<(query: string) => Promise<BookMetadata[]>>;
   readonly onCreate: Mock<(payload: CreateBookPayload) => Promise<void>>;
   readonly onRetrieveCover: Mock<(isbn: string) => Promise<CoverResponse>>;
+  readonly onUploadCover: Mock<(image: File) => Promise<CoverResponse>>;
   readonly onClose: Mock<() => void>;
   options: IsbnScanOptions | null;
 }
@@ -37,6 +45,7 @@ function renderForm(
     readonly book?: Book | null;
     readonly existingBooks?: readonly Book[];
     readonly initialMetadata?: BookMetadata | null;
+    readonly prepareCover?: (image: File) => Promise<File>;
   } = {},
 ): Harness {
   const harness: Harness = {
@@ -53,6 +62,9 @@ function renderForm(
       options.onRetrieveCover ??
         (async (isbn) => ({ cover: `/api/covers/isbn/${isbn}` })),
     ),
+    onUploadCover: vi.fn<(image: File) => Promise<CoverResponse>>(async () => ({
+      cover: "/api/covers/uploads/x",
+    })),
     onClose: vi.fn<() => void>(),
   };
   render(
@@ -68,7 +80,8 @@ function renderForm(
       onUpdate={vi.fn(async () => undefined)}
       onSearchMetadata={harness.onSearchMetadata}
       onRetrieveCover={harness.onRetrieveCover}
-      onUploadCover={vi.fn(async () => ({ cover: "/api/covers/uploads/x" }))}
+      onUploadCover={harness.onUploadCover}
+      prepareCover={options.prepareCover}
       startScan={harness.startScan}
     />,
   );
@@ -134,7 +147,7 @@ describe("BookFormDialog — scan d'ISBN", () => {
     expect(harness.onSearchMetadata).toHaveBeenCalledWith("9782070368228");
     expect(screen.getByLabelText("Auteur")).toHaveValue("Albert Camus");
     expect(screen.getByLabelText("ISBN")).toHaveValue("9782070368228");
-    expect(screen.getByLabelText("Tags")).toHaveValue("roman");
+    expect(selectedTags()).toEqual(["roman"]);
     expect(screen.getByLabelText("Description")).toHaveValue("Un roman.");
     expect(screen.getByText(/Informations préremplies/)).toBeInTheDocument();
     expect(
@@ -415,7 +428,7 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
     await waitFor(() => expect(harness.onSearchMetadata).toHaveBeenCalledWith("9782070368228"));
     await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Un roman."));
     expect(screen.getByLabelText("Auteur")).toHaveValue("Albert Camus");
-    expect(screen.getByLabelText("Tags")).toHaveValue("roman");
+    expect(selectedTags()).toEqual(["roman"]);
     await waitFor(() => expect(harness.onRetrieveCover).toHaveBeenCalledWith("9782070368228"));
     expect(
       await screen.findByText(
@@ -444,7 +457,7 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
     expect(harness.onSearchMetadata).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Auteur")).toHaveValue("Auteur saisi");
     expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
-    expect(screen.getByLabelText("Tags")).toHaveValue("classique");
+    expect(selectedTags()).toEqual(["classique"]);
     expect(
       await screen.findByText("Information manquante récupérée : couverture."),
     ).toBeInTheDocument();
@@ -467,7 +480,7 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
       expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste Albert Camus"),
     );
     await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Un roman."));
-    expect(screen.getByLabelText("Tags")).toHaveValue("roman");
+    expect(selectedTags()).toEqual(["roman"]);
     expect(harness.onRetrieveCover).not.toHaveBeenCalled();
   });
 
@@ -487,7 +500,7 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
       await screen.findByText("Aucune information trouvée dans le catalogue."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue("Résumé saisi.");
-    expect(screen.getByLabelText("Tags")).toHaveValue("");
+    expect(selectedTags()).toEqual([]);
     expect(harness.onSearchMetadata).toHaveBeenCalledWith("La Peste");
   });
 
@@ -517,7 +530,7 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
     expect(button).toBeEnabled();
   });
 
-  it("désactive le bouton quand tous les champs sont renseignés", () => {
+  it("masque le bouton quand tous les champs sont renseignés", () => {
     renderForm([], {
       mode: "edit",
       book: {
@@ -530,9 +543,11 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: "Rechercher les informations manquantes" }),
-    ).toBeDisabled();
-    expect(screen.getByText("Toutes les informations sont déjà renseignées.")).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Rechercher les informations manquantes" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Toutes les informations sont déjà renseignées."),
+    ).not.toBeInTheDocument();
   });
 
   it("préremplit le formulaire avec la notice d’un livre hors bibliothèque", () => {
@@ -551,12 +566,124 @@ describe("BookFormDialog — recherche des informations manquantes", () => {
     expect(screen.getByLabelText("Titre")).toHaveValue("Les Fourmis");
     expect(screen.getByLabelText("Auteur")).toHaveValue("Bernard Werber");
     expect(screen.getByLabelText("ISBN")).toHaveValue("9782253067377");
-    expect(screen.getByLabelText("Tags")).toHaveValue("roman, science-fiction");
+    expect(selectedTags()).toEqual(["roman", "science-fiction"]);
     expect(screen.getByLabelText("Description")).toHaveValue(
       "Un roman où les fourmis ont une civilisation.",
     );
     expect(
       screen.getByText(/Informations préremplies depuis Open Library/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("BookFormDialog — suggestions et tags", () => {
+  const EXISTING: readonly Book[] = [
+    {
+      ...BOOK,
+      id: "existing-1",
+      title: "Dune",
+      author: "Frank Herbert",
+      isbn: "9782266307307",
+      tags: ["classique", "science-fiction"],
+    },
+    {
+      ...BOOK,
+      id: "existing-2",
+      title: "Les Fourmis",
+      author: "Bernard Werber",
+      isbn: "9782253067377",
+      tags: ["classique"],
+    },
+  ];
+
+  it("propose les titres, auteurs et ISBN existants pendant la saisie", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: EXISTING });
+
+    const title = screen.getByLabelText("Titre");
+    await user.type(title, "du");
+    await user.click(await screen.findByRole("option", { name: "Dune" }));
+    expect(title).toHaveValue("Dune");
+
+    const author = screen.getByLabelText("Auteur");
+    await user.type(author, "herb");
+    await user.click(await screen.findByRole("option", { name: "Frank Herbert" }));
+    expect(author).toHaveValue("Frank Herbert");
+
+    const isbn = screen.getByLabelText("ISBN");
+    await user.type(isbn, "978226");
+    await user.click(await screen.findByRole("option", { name: "9782266307307" }));
+    expect(isbn).toHaveValue("9782266307307");
+  });
+
+  it("choisit un tag existant, en crée un nouveau et permet de le retirer", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: EXISTING });
+    const input = screen.getByLabelText("Tags");
+
+    await user.click(input);
+    expect(await screen.findByRole("option", { name: "classique" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "science-fiction" })).toBeInTheDocument();
+
+    await user.type(input, "sci");
+    await user.click(await screen.findByRole("option", { name: "science-fiction" }));
+    expect(selectedTags()).toEqual(["science-fiction"]);
+
+    await user.type(input, "polar");
+    expect(
+      await screen.findByRole("option", { name: "Ajouter « polar »" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(selectedTags()).toEqual(["science-fiction", "polar"]);
+
+    await user.click(screen.getByRole("button", { name: "Retirer le tag science-fiction" }));
+    expect(selectedTags()).toEqual(["polar"]);
+  });
+
+  it("navigue dans les suggestions au clavier", async () => {
+    const user = userEvent.setup();
+    renderForm([], { existingBooks: EXISTING });
+    const title = screen.getByLabelText("Titre");
+    await user.type(title, "e");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+    expect(title).toHaveValue("Dune");
+  });
+});
+
+describe("BookFormDialog — couverture téléversée", () => {
+  it("transmet une image redimensionnée quand le fichier dépasse 2 Mo", async () => {
+    const user = userEvent.setup();
+    const prepared = new File([new Uint8Array([1, 2, 3])], "grande.jpg", {
+      type: "image/jpeg",
+    });
+    const prepareCover = vi.fn(async () => prepared);
+    const harness = renderForm([], { prepareCover });
+    const image = new File(
+      [new Uint8Array(MAX_COVER_BYTES + 1)],
+      "grande.png",
+      { type: "image/png" },
+    );
+
+    await user.upload(screen.getByLabelText("Téléverser une couverture"), image);
+    expect(await screen.findByText("Couverture téléversée.")).toBeInTheDocument();
+    expect(prepareCover).toHaveBeenCalledWith(image);
+    expect(harness.onUploadCover).toHaveBeenCalledWith(prepared);
+  });
+
+  it("signale un échec de préparation de l'image", async () => {
+    const user = userEvent.setup();
+    renderForm([], {
+      prepareCover: async () => {
+        throw new Error("Impossible de redimensionner l'image.");
+      },
+    });
+    const image = new File([new Uint8Array(MAX_COVER_BYTES + 1)], "grande.png", {
+      type: "image/png",
+    });
+    await user.upload(screen.getByLabelText("Téléverser une couverture"), image);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Impossible de redimensionner l'image.",
+    );
   });
 });

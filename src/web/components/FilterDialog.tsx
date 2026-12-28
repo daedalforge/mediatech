@@ -1,3 +1,6 @@
+import type { LocationFilter } from "../../domain/locations.js";
+import type { Book, Location } from "../../domain/types.js";
+import type { FilterKey } from "../filters.js";
 import type {
   FacetSelection,
   InfoFilter,
@@ -7,10 +10,18 @@ import type {
 import { plural } from "../format.js";
 import { Icon } from "../icons.js";
 import { FacetFilters } from "./FacetFilters.js";
+import { LocationFacet } from "./LocationFacet.js";
 import { Modal } from "./Modal.js";
 
 interface FilterDialogProps {
   readonly open: boolean;
+  readonly status: FilterKey;
+  readonly statusCounts: Readonly<Record<FilterKey, number>>;
+  readonly onStatusChange: (filter: FilterKey) => void;
+  readonly locations: readonly Location[];
+  readonly locationScopeBooks: readonly Book[];
+  readonly locationFilter: LocationFilter;
+  readonly onLocationChange: (filter: LocationFilter) => void;
   readonly facets: FacetSelection;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
@@ -31,6 +42,13 @@ interface FilterDialogProps {
 
 export function FilterDialog({
   open,
+  status,
+  statusCounts,
+  onStatusChange,
+  locations,
+  locationScopeBooks,
+  locationFilter,
+  onLocationChange,
   facets,
   tagOptions,
   tagCounts,
@@ -62,12 +80,23 @@ export function FilterDialog({
         </button>
       </div>
       <p className="dialog__text">
-        Affinez la liste par tag (types compris), par note, par information ou par prêt. Les
-        groupes se cumulent ; dans un même groupe, les choix s’additionnent. Le filtre de prêt
-        choisit un seul état à la fois ; le filtre d’informations rassemble les livres auxquels
-        il manque au moins une information.
+        Affinez la liste par statut, emplacement, tag (types compris), note, information ou prêt.
+        Les groupes se cumulent ; dans un même groupe, les choix s’additionnent. Le filtre de
+        prêt choisit un seul état à la fois ; le filtre d’informations rassemble les livres
+        auxquels il manque au moins une information.
       </p>
       <FacetFilters
+        status={status}
+        statusCounts={statusCounts}
+        onStatusChange={onStatusChange}
+        locationFilters={
+          <LocationFacet
+            locations={locations}
+            books={locationScopeBooks}
+            filter={locationFilter}
+            onChange={onLocationChange}
+          />
+        }
         facets={facets}
         tagOptions={tagOptions}
         tagCounts={tagCounts}

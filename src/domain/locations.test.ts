@@ -3,6 +3,7 @@ import {
   buildLocationTree,
   countBooksInLocation,
   countUnlocatedBooks,
+  locationFilterCounts,
   locationLevelForParent,
   locationOptions,
   locationPath,
@@ -131,6 +132,12 @@ describe("sous-arbre, comptages et filtre", () => {
     expect(countBooksInLocation(books, locations, "salon")).toBe(2);
     expect(countBooksInLocation(books, locations, "maison")).toBe(3);
     expect(countUnlocatedBooks(books)).toBe(1);
+    const counts = locationFilterCounts(books, locations);
+    expect(counts.all).toBe(4);
+    expect(counts.unlocated).toBe(1);
+    expect(counts.byLocation.get("salon")).toBe(2);
+    expect(counts.byLocation.get("maison")).toBe(3);
+    expect(counts.byLocation.get("bureau")).toBe(1);
   });
 
   it("filtre par emplacement, sous-arbre ou non rangés", () => {

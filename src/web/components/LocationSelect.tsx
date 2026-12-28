@@ -1,7 +1,6 @@
 import { useId } from "react";
 import {
-  countBooksInLocation,
-  countUnlocatedBooks,
+  locationFilterCounts,
   locationOptions,
   type LocationFilter,
 } from "../../domain/locations.js";
@@ -30,12 +29,7 @@ function valueFilter(value: string): LocationFilter {
 export function LocationSelect({ locations, books, filter, onChange }: LocationSelectProps) {
   const selectId = useId();
   const nodes = locationOptions(locations);
-  const counts = new Map<string, number>();
-  counts.set("all", books.length);
-  counts.set("unlocated", countUnlocatedBooks(books));
-  for (const node of nodes) {
-    counts.set(node.id, countBooksInLocation(books, locations, node.id));
-  }
+  const counts = locationFilterCounts(books, locations);
 
   return (
     <label className="sort-field mobile-location-filter" htmlFor={selectId}>
@@ -47,11 +41,11 @@ export function LocationSelect({ locations, books, filter, onChange }: LocationS
         value={filterValue(filter)}
         onChange={(event) => onChange(valueFilter(event.target.value))}
       >
-        <option value="all">Tous les emplacements ({counts.get("all") ?? 0})</option>
-        <option value="unlocated">Non rangés ({counts.get("unlocated") ?? 0})</option>
+        <option value="all">Tous les emplacements ({counts.all})</option>
+        <option value="unlocated">Non rangés ({counts.unlocated})</option>
         {nodes.map((node) => (
           <option key={node.id} value={node.id}>
-            {node.label} ({counts.get(node.id) ?? 0})
+            {node.label} ({counts.byLocation.get(node.id) ?? 0})
           </option>
         ))}
       </select>
