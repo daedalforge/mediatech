@@ -15,7 +15,13 @@ import {
   type Location,
   type ReadingStatus,
 } from "../../domain/types.js";
-import type { BookMetadata, CoverResponse, CreateBookPayload, UpdateBookPayload } from "../../shared/api.js";
+import type {
+  BookMetadata,
+  CoverResponse,
+  CreateBookPayload,
+  LibrarySummary,
+  UpdateBookPayload,
+} from "../../shared/api.js";
 import { coverUrlForIsbn } from "../../shared/covers.js";
 import { plural, quote, statusKey, toErrorMessage } from "../format.js";
 import { formSuggestions } from "../form-suggestions.js";
@@ -46,15 +52,18 @@ interface BookFormDialogProps {
   readonly initialDraft?: BookFormDraft | null;
   /** Enregistre le brouillon courant ; le parent le conserve dans le stockage de session. */
   readonly onDraftChange?: ((draft: BookFormDraft) => void) | undefined;
-  /** Livres déjà présents dans la bibliothèque active, pour signaler un doublon à l'ajout. */
+  /** Livres de toutes les bibliothèques ; seuls ceux de la bibliothèque de destination sont comparés. */
   readonly existingBooks?: readonly Book[];
+  readonly libraries?: readonly LibrarySummary[];
+  /** Bibliothèque présélectionnée à l'ajout. */
+  readonly defaultLibraryId?: string | null;
   readonly locations: readonly Location[];
   readonly onClose: () => void;
-  readonly onCreate: (payload: CreateBookPayload) => Promise<void>;
+  readonly onCreate: (libraryId: string, payload: CreateBookPayload) => Promise<void>;
   readonly onUpdate: (id: string, payload: UpdateBookPayload) => Promise<void>;
   readonly onSearchMetadata: (query: string) => Promise<BookMetadata[]>;
   readonly onRetrieveCover: (isbn: string) => Promise<CoverResponse>;
-  readonly onUploadCover: (image: File) => Promise<CoverResponse>;
+  readonly onUploadCover: (libraryId: string, image: File) => Promise<CoverResponse>;
   /** Point d'injection pour les tests ; le redimensionnement navigateur est utilisé par défaut. */
   readonly prepareCover?: ((image: File) => Promise<File>) | undefined;
   /** Point d'injection pour les tests ; le scanner caméra réel est utilisé par défaut. */
@@ -74,6 +83,8 @@ export function BookFormDialog({
   initialDraft = null,
   onDraftChange,
   existingBooks = [],
+  libraries = [],
+  defaultLibraryId = null,
   locations,
   onClose,
   onCreate,
@@ -91,6 +102,7 @@ export function BookFormDialog({
   const [tags, setTags] = useState<readonly string[]>([]);
   const [description, setDescription] = useState("");
   const [cover, setCover] = useState<string | null>(null);
+  const [libraryId, setLibraryId] = useState<string | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
@@ -160,8 +172,23 @@ export function BookFormDialog({
           ? prefill.isbn
             ? (coverUrlForIsbn(prefill.isbn) ?? prefill.cover)
             : prefill.cover
-          : null;
+        : null;
     setCover(initialCover);
+    const availableLibrary = (candidate: string | null | undefined): string | null =>
+      candidate !== null &&
+      candidate !== undefined &&
+      libraries.some((library) => library.id === candidate)
+        ? candidate
+        : null;
+    const restoredLibrary = restored?.libraryId ?? null;
+    const initialLibraryId =
+      mode === "edit"
+        ? (editing?.libraryId ?? restoredLibrary)
+        : (availableLibrary(restoredLibrary) ??
+          availableLibrary(defaultLibraryId) ??
+          libraries[0]?.id ??
+          null);
+    setLibraryId(initialLibraryId);
     setLocationId(restored?.locationId ?? editing?.locationId ?? null);
     setTitleError("");
     setServerError("");
@@ -195,6 +222,44 @@ export function BookFormDialog({
 
   useEffect(() => {
     if (!open) return;
+    if (
+      libraryId !== null &&
+      (libraries.length === 0 || libraries.some((library) => library.id === libraryId))
+    ) {
+      return;
+    }
+    const restoredLibrary = initialDraft?.libraryId ?? null;
+    const fallback =
+      mode === "edit"
+        ? (book?.libraryId ?? restoredLibrary)
+        : (libraries.some((library) => library.id === restoredLibrary)
+            ? restoredLibrary
+            : libraries.some((library) => library.id === defaultLibraryId)
+              ? defaultLibraryId
+              : (libraries[0]?.id ?? null));
+    if (fallback === null) return;
+    setLibraryId(fallback);
+    setLocationId((current) =>
+      current !== null &&
+      locations.some(
+        (location) => location.id === current && location.libraryId === fallback,
+      )
+        ? current
+        : null,
+    );
+  }, [
+    open,
+    libraries,
+    defaultLibraryId,
+    libraryId,
+    mode,
+    book?.libraryId,
+    initialDraft?.libraryId,
+    locations,
+  ]);
+
+  useEffect(() => {
+    if (!open) return;
     const saveDraft = onDraftChangeRef.current;
     if (!saveDraft) return;
     if (skipNextDraftSave.current) {
@@ -210,9 +275,22 @@ export function BookFormDialog({
       description,
       cover,
       locationId,
+      libraryId,
       coverTouched,
     });
-  }, [open, title, author, isbn, status, tags, description, cover, locationId, coverTouched]);
+  }, [
+    open,
+    title,
+    author,
+    isbn,
+    status,
+    tags,
+    description,
+    cover,
+    locationId,
+    libraryId,
+    coverTouched,
+  ]);
 
   async function handleLookup(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -478,7 +556,9 @@ export function BookFormDialog({
     try {
       const prepared = await (prepareCover ?? prepareCoverImage)(file);
       setCoverNotice({ text: "Téléversement de la couverture…" });
-      const result = await onUploadCover(prepared);
+      const coverLibraryId = libraryId ?? book?.libraryId ?? null;
+      if (coverLibraryId === null) throw new Error("Bibliothèque introuvable.");
+      const result = await onUploadCover(coverLibraryId, prepared);
       setCover(result.cover);
       setCoverTouched(true);
       setPreviewFailed(false);
@@ -517,6 +597,10 @@ export function BookFormDialog({
       setServerError("Livre introuvable.");
       return;
     }
+    if (mode === "add" && libraryId === null) {
+      setServerError("Choisissez une bibliothèque.");
+      return;
+    }
     setSubmitting(true);
     setServerError("");
     let coverValue = cover;
@@ -541,7 +625,9 @@ export function BookFormDialog({
       locationId,
     };
     try {
-      if (mode === "add") await onCreate({ ...payload, status });
+      if (mode === "add" && libraryId !== null) {
+        await onCreate(libraryId, { ...payload, status });
+      }
       else if (book) await onUpdate(book.id, payload);
       onClose();
     } catch (error) {
@@ -562,9 +648,20 @@ export function BookFormDialog({
     description,
     hasCover: cover !== null,
   });
-  const suggestions = useMemo(() => formSuggestions(existingBooks), [existingBooks]);
+  const libraryBooks = useMemo(
+    () =>
+      libraryId === null
+        ? existingBooks
+        : existingBooks.filter((book) => book.libraryId === libraryId),
+    [existingBooks, libraryId],
+  );
+  const suggestions = useMemo(() => formSuggestions(libraryBooks), [libraryBooks]);
   const duplicateMatches =
-    mode === "add" ? findDuplicateBooks({ title, isbn }, existingBooks) : [];
+    mode === "add" ? findDuplicateBooks({ title, isbn }, libraryBooks) : [];
+  const visibleLocations =
+    libraryId === null
+      ? locations
+      : locations.filter((location) => location.libraryId === libraryId);
   const duplicateHeading =
     duplicateMatches.length === 0
       ? ""
@@ -869,8 +966,52 @@ export function BookFormDialog({
           </fieldset>
         ) : null}
 
+        {libraries.length > 0 ? (
+          <div className="field">
+            <div className="field__row">
+              <label className="field__label" htmlFor="book-library">
+                Bibliothèque
+              </label>
+              <span className="field__tag">Obligatoire</span>
+            </div>
+            <select
+              className="input"
+              id="book-library"
+              name="library"
+              value={libraryId ?? ""}
+              disabled={mode === "edit" || submitting}
+              aria-describedby="book-library-hint"
+              onChange={(event) => {
+                const next = event.target.value;
+                setLibraryId(next === "" ? null : next);
+                setLocationId((current) =>
+                  current !== null &&
+                  locations.some(
+                    (location) => location.id === current && location.libraryId === next,
+                  )
+                    ? current
+                    : null,
+                );
+              }}
+            >
+              {libraryId === null ? <option value="">Choisir une bibliothèque</option> : null}
+              {libraries.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                  {library.role === "member" ? ` (${library.ownerName})` : ""}
+                </option>
+              ))}
+            </select>
+            <p className="field__hint" id="book-library-hint">
+              {mode === "edit"
+                ? "La bibliothèque d’un livre ne change pas."
+                : "Le livre sera ajouté à cette bibliothèque, qui est la racine de ses emplacements."}
+            </p>
+          </div>
+        ) : null}
+
         <LocationPicker
-          locations={locations}
+          locations={visibleLocations}
           value={locationId}
           onChange={setLocationId}
           disabled={submitting}

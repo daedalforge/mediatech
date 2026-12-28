@@ -14,6 +14,8 @@ interface MobileSettingsDialogProps {
   readonly invitationBusyId: string | null;
   readonly onAcceptInvitation: (invitation: InvitationForUser) => Promise<void>;
   readonly onDeclineInvitation: (invitation: InvitationForUser) => Promise<void>;
+  readonly canManageLibraries: boolean;
+  readonly onManageLibraries: () => void;
   readonly canManageLocations: boolean;
   readonly onManageLocations: () => void;
   readonly installPrompt: InstallPromptEvent | null;
@@ -32,6 +34,8 @@ export function MobileSettingsDialog({
   invitationBusyId,
   onAcceptInvitation,
   onDeclineInvitation,
+  canManageLibraries,
+  onManageLibraries,
   canManageLocations,
   onManageLocations,
   installPrompt,
@@ -68,6 +72,12 @@ export function MobileSettingsDialog({
       </section>
 
       <div className="mobile-settings__actions">
+        {canManageLibraries ? (
+          <button className="mobile-sheet-action" type="button" onClick={onManageLibraries}>
+            <Icon name="i-book" />
+            <span>Gérer les bibliothèques</span>
+          </button>
+        ) : null}
         {canManageLocations ? (
           <button className="mobile-sheet-action" type="button" onClick={onManageLocations}>
             <Icon name="i-pin" />

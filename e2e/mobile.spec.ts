@@ -159,22 +159,27 @@ test.describe("carnet mobile — cartes par défaut", () => {
     await page.goto("/");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Mon carnet" }).click();
-    const libraries = page.getByRole("dialog", { name: "Bibliothèques" });
-    await expect(libraries).toBeVisible();
-    const librariesAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
-    expect(librariesAccessibility.violations).toEqual([]);
-    await libraries.getByRole("button", { name: /Le salon/ }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Le salon" })).toBeVisible();
-    await expect(page.locator(".books")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Le Hobbit" })).toBeVisible();
 
     await page.getByRole("button", { name: /Réglages/ }).click();
-    const settings = page.getByRole("dialog", { name: "Réglages" });
+    let settings = page.getByRole("dialog", { name: "Réglages" });
     await expect(settings).toBeVisible();
     const settingsAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(settingsAccessibility.violations).toEqual([]);
     await expect(settings).toContainText("Alex mobile");
+    await settings.getByRole("button", { name: "Gérer les bibliothèques" }).click();
+    const libraries = page.getByRole("dialog", { name: "Bibliothèques" });
+    await expect(libraries).toBeVisible();
+    const librariesAccessibility = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+    expect(librariesAccessibility.violations).toEqual([]);
+    await expect(libraries.getByText("Le salon", { exact: true })).toBeVisible();
+    await expect(page.locator(".books")).toBeVisible();
+    await libraries.getByRole("button", { name: "Fermer" }).click();
+
+    await page.getByRole("button", { name: /Réglages/ }).click();
+    settings = page.getByRole("dialog", { name: "Réglages" });
+    await expect(settings).toBeVisible();
     await settings.getByRole("button", { name: "Installer l’application" }).click();
     const install = page.getByRole("dialog", { name: "Installer Mediatech" });
     await expect(install).toBeVisible();

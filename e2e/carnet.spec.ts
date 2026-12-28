@@ -26,20 +26,30 @@ async function openAddDialog(page: Page) {
 test.describe("comptes et bibliothèques", () => {
   test("inscription, création d'une bibliothèque, rechargement, déconnexion et reconnexion", async ({ page }) => {
     const account = await registerViaUi(page);
-    await expect(page.getByRole("heading", { name: "Commencez cette bibliothèque." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
 
-    await page.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
+    await page.getByRole("button", { name: "Bibliothèques" }).click();
+    const librariesDialog = page.getByRole("dialog", { name: "Bibliothèques" });
+    await librariesDialog.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
     const dialog = page.getByRole("dialog", { name: "Nouvelle bibliothèque" });
     await dialog.getByLabel("Nom de la bibliothèque").fill("Romans");
     await dialog.getByRole("button", { name: "Créer la bibliothèque" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Bibliothèques" }).click();
+    const libraries = page.getByRole("dialog", { name: "Bibliothèques" });
+    await expect(libraries.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(libraries.getByText("Romans", { exact: true })).toBeVisible();
+    await libraries.getByRole("button", { name: "Fermer" }).click();
 
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)", "Romans"]);
-    await page.getByRole("combobox", { name: "Bibliothèque" }).selectOption({ label: "Romans" });
-    await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
+    await page.getByRole("button", { name: "Bibliothèques" }).click();
+    const reloadedLibraries = page.getByRole("dialog", { name: "Bibliothèques" });
+    await expect(reloadedLibraries.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(reloadedLibraries.getByText("Romans", { exact: true })).toBeVisible();
+    await reloadedLibraries.getByRole("button", { name: "Fermer" }).click();
 
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Se connecter" })).toBeVisible();
@@ -47,8 +57,10 @@ test.describe("comptes et bibliothèques", () => {
     await page.getByLabel("Mot de passe", { exact: true }).fill(account.password);
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-    await page.getByRole("combobox", { name: "Bibliothèque" }).selectOption({ label: "Romans" });
-    await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
+    await page.getByRole("button", { name: "Bibliothèques" }).click();
+    const reconnectedLibraries = page.getByRole("dialog", { name: "Bibliothèques" });
+    await expect(reconnectedLibraries.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(reconnectedLibraries.getByText("Romans", { exact: true })).toBeVisible();
   });
 
   test("le formulaire reste ouvert après Échap et retrouve son brouillon après rechargement", async ({ page }) => {
@@ -95,7 +107,9 @@ test.describe("comptes et bibliothèques", () => {
       await panelA.getByRole("button", { name: "Fermer la fiche" }).click();
       await expect(pageA.getByText("1 livre · 1 en cours · 0 lu")).toBeVisible();
 
-      await pageA.getByRole("button", { name: "Partager" }).click();
+      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesA = pageA.getByRole("dialog", { name: "Bibliothèques" });
+      await librariesA.getByRole("button", { name: "Partager Mon carnet" }).click();
       const share = pageA.getByRole("dialog", { name: /Partager/ });
       await share.getByLabel("Adresse e-mail").fill(accountB.email);
       await share.getByRole("button", { name: "Inviter" }).click();
@@ -106,8 +120,6 @@ test.describe("comptes et bibliothèques", () => {
       await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toBeVisible();
       await pageB.getByRole("button", { name: /Accepter l’invitation/ }).click();
       await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toHaveCount(0);
-      await pageB.getByRole("combobox", { name: "Bibliothèque" }).selectOption({ label: "Mon carnet (Compte A)" });
-      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
       await expect(pageB.getByRole("heading", { name: "Dune" })).toBeVisible();
       await expect(pageB.getByText("1 livre · 0 en cours · 0 lu")).toBeVisible();
 
@@ -135,7 +147,9 @@ test.describe("comptes et bibliothèques", () => {
       await registerViaUi(pageA, "Compte A");
       const accountB = await registerViaUi(pageB, "Compte B");
 
-      await pageA.getByRole("button", { name: "Partager" }).click();
+      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesA = pageA.getByRole("dialog", { name: "Bibliothèques" });
+      await librariesA.getByRole("button", { name: "Partager Mon carnet" }).click();
       const share = pageA.getByRole("dialog", { name: /Partager/ });
       await share.getByLabel("Adresse e-mail").fill(accountB.email);
       await share.getByRole("button", { name: "Inviter" }).click();
@@ -153,30 +167,33 @@ test.describe("comptes et bibliothèques", () => {
       const shared = librariesB.find((library) => library.role === "member");
       if (!shared) throw new Error("Bibliothèque partagée introuvable.");
 
-      await pageB.getByRole("combobox", { name: "Bibliothèque" }).selectOption(shared.id);
-      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
-      await pageB.getByRole("button", { name: "Définir par défaut" }).click();
-      await expect(pageB.getByText("Par défaut", { exact: true })).toBeVisible();
-      await expect(
-        pageB.getByRole("combobox", { name: "Bibliothèque" }).locator("option"),
-      ).toHaveText(["Mon carnet", "Mon carnet (Compte A, par défaut)"]);
+      await pageB.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesDialogB = pageB.getByRole("dialog", { name: "Bibliothèques" });
+      await librariesDialogB
+        .getByRole("button", { name: "Définir par défaut : Mon carnet (Compte A)" })
+        .click();
+      await expect(librariesDialogB.getByText("Par défaut", { exact: true })).toBeVisible();
 
       await pageB.reload();
-      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
-      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" })).toHaveValue(shared.id);
-      await expect(pageB.getByText("Par défaut", { exact: true })).toBeVisible();
+      await expect(pageB.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+      await pageB.getByRole("button", { name: "Ajouter un livre" }).click();
+      const addDialog = pageB.getByRole("dialog", { name: "Ajouter un livre" });
+      await expect(addDialog.getByLabel("Bibliothèque")).toHaveValue(shared.id);
+      await addDialog.getByRole("button", { name: "Annuler" }).click();
 
-      const librariesA = (await (await pageA.context().request.get("/api/libraries")).json()) as Array<{
+      const librariesAFromApi = (await (await pageA.context().request.get("/api/libraries")).json()) as Array<{
         isDefault: boolean;
       }>;
-      expect(librariesA[0]?.isDefault).toBe(true);
+      expect(librariesAFromApi[0]?.isDefault).toBe(true);
 
       await pageB.getByRole("button", { name: "Se déconnecter" }).click();
       await pageB.getByLabel("Adresse e-mail", { exact: true }).fill(accountB.email);
       await pageB.getByLabel("Mot de passe", { exact: true }).fill(accountB.password);
       await pageB.getByRole("button", { name: "Se connecter" }).click();
-      await expect(pageB.getByText("Partagée par Compte A")).toBeVisible();
-      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" })).toHaveValue(shared.id);
+      await expect(pageB.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+      await pageB.getByRole("button", { name: "Ajouter un livre" }).click();
+      const reconnectedAddDialog = pageB.getByRole("dialog", { name: "Ajouter un livre" });
+      await expect(reconnectedAddDialog.getByLabel("Bibliothèque")).toHaveValue(shared.id);
     } finally {
       await contextA.close();
       await contextB.close();
@@ -192,19 +209,24 @@ test.describe("comptes et bibliothèques", () => {
       await registerViaUi(pageA, "Compte A");
       await registerViaUi(pageB, "Compte B");
 
-      await pageA.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
+      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesDialog = pageA.getByRole("dialog", { name: "Bibliothèques" });
+      await librariesDialog.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
       const dialog = pageA.getByRole("dialog", { name: "Nouvelle bibliothèque" });
       await dialog.getByLabel("Nom de la bibliothèque").fill("Privée A");
       await dialog.getByRole("button", { name: "Créer la bibliothèque" }).click();
-      await expect(pageA.getByRole("heading", { level: 1, name: "Privée A" })).toBeVisible();
+      await expect(pageA.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
 
       const librariesA = await (await pageA.context().request.get("/api/libraries")).json() as Array<{ id: string; name: string }>;
       const privateA = librariesA.find((library) => library.name === "Privée A");
       if (!privateA) throw new Error("Bibliothèque privée introuvable.");
       const librariesB = await (await pageB.context().request.get("/api/libraries")).json() as Array<{ name: string }>;
       expect(librariesB.map((library) => library.name)).toEqual(["Mon carnet"]);
-      await expect(pageB.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)"]);
       await expect(pageB.getByText("Privée A")).toHaveCount(0);
+      await pageB.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesDialogB = pageB.getByRole("dialog", { name: "Bibliothèques" });
+      await expect(librariesDialogB.getByText("Mon carnet", { exact: true })).toBeVisible();
+      await expect(librariesDialogB.getByText("Privée A")).toHaveCount(0);
 
       const foreignRead = await pageB.context().request.get(`/api/libraries/${privateA.id}`);
       expect(foreignRead.status()).toBe(404);
@@ -214,7 +236,9 @@ test.describe("comptes et bibliothèques", () => {
       expect(foreignWrite.status()).toBe(404);
       const foreignList = await pageB.context().request.get(`/api/libraries/${privateA.id}/books`);
       expect(foreignList.status()).toBe(404);
-      await expect(pageA.getByRole("combobox", { name: "Bibliothèque" }).locator("option")).toHaveText(["Mon carnet (par défaut)", "Privée A"]);
+      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
+      const librariesDialogA = pageA.getByRole("dialog", { name: "Bibliothèques" });
+      await expect(librariesDialogA.getByText("Privée A", { exact: true })).toBeVisible();
     } finally {
       await contextA.close();
       await contextB.close();
@@ -260,9 +284,50 @@ test.describe("carnet authentifié", () => {
     });
   });
 
+  test("affiche, filtre et ajoute un livre dans les bibliothèques accessibles", async ({
+    page,
+    request,
+  }) => {
+    const createdLibrary = await request.post("/api/libraries", {
+      data: { name: "BD" },
+    });
+    expect(createdLibrary.status()).toBe(201);
+    const bd = (await createdLibrary.json()) as { id: string; name: string };
+    const defaultBook = await request.post(`/api/libraries/${defaultLibraryId}/books`, {
+      data: { title: "Dune", author: "Frank Herbert" },
+    });
+    expect(defaultBook.status()).toBe(201);
+    const bdBook = await request.post(`/api/libraries/${bd.id}/books`, {
+      data: { title: "Le Hobbit", author: "J. R. R. Tolkien" },
+    });
+    expect(bdBook.status()).toBe(201);
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Le Hobbit" })).toBeVisible();
+
+    const rail = page.getByRole("complementary", { name: "Filtres" });
+    await rail.getByRole("radio", { name: /^BD,/ }).check();
+    await expect(page.getByRole("heading", { name: "Le Hobbit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
+
+    await rail.getByRole("radio", { name: /Tous les emplacements/ }).check();
+    await page.getByRole("button", { name: "Ajouter un livre" }).click();
+    const addDialog = page.getByRole("dialog", { name: "Ajouter un livre" });
+    await expect(addDialog.getByLabel("Bibliothèque")).toHaveValue(defaultLibraryId);
+    await addDialog.getByLabel("Bibliothèque").selectOption({ label: "BD" });
+    await addDialog.getByLabel("Titre", { exact: true }).fill("Watchmen");
+    await addDialog.getByRole("button", { name: "Ajouter le livre" }).click();
+    await expect(page.getByRole("heading", { name: "Watchmen" })).toBeVisible();
+    const bdBooks = (await (await request.get(`/api/libraries/${bd.id}/books`)).json()) as Array<{
+      title: string;
+    }>;
+    expect(bdBooks.map((book) => book.title)).toContain("Watchmen");
+  });
+
   test("parcours complet : ajout, recherche, fiche, statut, note, avis, modification, retrait", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Commencez cette bibliothèque." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
 
     const dialog = await openAddDialog(page);
     await dialog.getByRole("button", { name: "Ajouter le livre" }).click();
@@ -278,7 +343,7 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
     await expect(page.getByText("1 livre · 0 en cours · 0 lu")).toBeVisible();
 
-    const search = page.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
+    const search = page.getByRole("searchbox", { name: /Rechercher dans tous les livres/ });
     await search.fill("épidémie");
     await expect(page.getByText(/1 résultat pour/)).toBeVisible();
     await page.getByRole("button", { name: "Effacer la recherche" }).click();
@@ -317,7 +382,7 @@ test.describe("carnet authentifié", () => {
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Retirer le livre" }).click();
     await expect(confirm).toBeHidden();
-    await expect(page.getByRole("heading", { name: "Commencez cette bibliothèque." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
   });
 
   test("ajoute un livre par ISBN via la recherche de métadonnées", async ({ page }) => {
@@ -673,7 +738,7 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Voir tous les livres" }).click();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    await page.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ }).fill("introuvable");
+    await page.getByRole("searchbox", { name: /Rechercher dans tous les livres/ }).fill("introuvable");
     await expect(page.getByRole("heading", { name: "Aucun livre ne correspond à votre recherche." })).toBeVisible();
     await page.getByRole("button", { name: "Effacer la recherche" }).first().click();
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
@@ -871,19 +936,19 @@ test.describe("carnet authentifié", () => {
 
     await page.getByRole("button", { name: "Gérer les emplacements" }).click();
     const manager = page.getByRole("dialog", { name: "Gérer les emplacements" });
-    await manager.getByRole("button", { name: "Nouveau bâtiment" }).click();
-    let form = page.getByRole("dialog", { name: "Nouveau bâtiment" });
+    await manager.getByRole("button", { name: "Ajouter un bâtiment dans Mon carnet" }).click();
+    let form = page.getByRole("dialog", { name: /Nouveau bâtiment dans/ });
     await form.getByLabel("Nom").fill("Maison");
     await form.getByRole("button", { name: "Créer" }).click();
     await expect(form).toBeHidden();
-    await expect(manager.getByRole("button", { name: "Ajouter une salle dans Maison" })).toBeVisible();
+    await expect(manager.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" })).toBeVisible();
 
-    await manager.getByRole("button", { name: "Ajouter une salle dans Maison" }).click();
+    await manager.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" }).click();
     form = page.getByRole("dialog", { name: /Nouvelle salle dans/ });
     await form.getByLabel("Nom").fill("Salon");
     await form.getByRole("button", { name: "Créer" }).click();
     await expect(form).toBeHidden();
-    await manager.getByRole("button", { name: "Ajouter une étagère dans Maison › Salon" }).click();
+    await manager.getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Maison › Salon" }).click();
     form = page.getByRole("dialog", { name: /Nouvelle étagère dans/ });
     await form.getByLabel("Nom").fill("Étagère A");
     await form.getByRole("button", { name: "Créer" }).click();
@@ -898,18 +963,18 @@ test.describe("carnet authentifié", () => {
     await move.getByRole("radio", { name: /Maison › Salon › Étagère A/ }).check();
     await move.getByRole("button", { name: "Ranger le livre" }).click();
     await expect(move).toBeHidden();
-    await expect(panel.getByText("Maison › Salon › Étagère A")).toBeVisible();
+    await expect(panel.getByText("Mon carnet › Maison › Salon › Étagère A")).toBeVisible();
     await panel.getByRole("button", { name: "Fermer la fiche" }).click();
     await expect(panel).toBeHidden();
-    await expect(page.getByText("Maison › Salon › Étagère A", { exact: true })).toBeVisible();
+    await expect(page.getByText("Mon carnet › Maison › Salon › Étagère A", { exact: true })).toBeVisible();
 
     const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /^Maison,/ }).check();
+    await rail.getByRole("radio", { name: /^Mon carnet › Maison,/ }).check();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Retirer le filtre d’emplacement" }).click();
-    await page.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ }).fill("salon");
+    await page.getByRole("searchbox", { name: /Rechercher dans tous les livres/ }).fill("salon");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
     await page.getByRole("button", { name: "Effacer la recherche" }).first().click();

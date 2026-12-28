@@ -12,8 +12,8 @@ export function LibraryToolbar({ query, onQueryChange }: LibraryToolbarProps) {
       <SearchBox
         inputId="search-input"
         formLabel="Rechercher dans vos livres"
-        label="Rechercher dans toute la bibliothèque : titre, auteur, ISBN, tags, description, type, emplacement ou personne du prêt en cours"
-        placeholder="Rechercher dans toute la bibliothèque"
+        label="Rechercher dans tous les livres : titre, auteur, ISBN, tags, description, type, bibliothèque, emplacement ou personne du prêt en cours"
+        placeholder="Rechercher dans tous les livres"
         value={query}
         onChange={onQueryChange}
         ariaControls="library-panel"

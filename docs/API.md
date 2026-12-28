@@ -63,7 +63,7 @@ Une bibliothèque a un propriétaire et des membres invités. Chaque réponse co
 }
 ```
 
-`role` vaut `owner` ou `member`. `isDefault` indique la bibliothèque par défaut de l'utilisateur connecté. La liste renvoie d'abord les bibliothèques dont l'utilisateur est propriétaire, puis celles partagées avec lui, par date de création.
+`role` vaut `owner` ou `member`. `isDefault` indique la bibliothèque présélectionnée par défaut à l'ajout pour l'utilisateur connecté. La liste renvoie d'abord les bibliothèques dont l'utilisateur est propriétaire, puis celles partagées avec lui, par date de création.
 
 | Méthode | Chemin | Description |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Une bibliothèque a un propriétaire et des membres invités. Chaque réponse co
 | `POST` | `/api/libraries` | Crée une bibliothèque dont l'utilisateur est propriétaire. Corps : `{ "name": "..." }`. Réponse `201`. `409` si le nom existe déjà pour cet utilisateur (casse et espaces ignorés). |
 | `PATCH` | `/api/libraries/:libraryId` | Renomme une bibliothèque. Réservé au propriétaire. Corps : `{ "name": "..." }`. Réponse `200` ; `403` pour un membre. |
 | `DELETE` | `/api/libraries/:libraryId` | Supprime la bibliothèque, ses emplacements, ses livres, ses invitations et les suivis de ses membres. Réservé au propriétaire. Réponse `204`. |
-| `PUT` | `/api/libraries/:libraryId/default` | Désigne cette bibliothèque comme bibliothèque par défaut de l'utilisateur connecté. Accessible à tout membre, propriétaire ou invité. Réponse `204` ; `404` si la bibliothèque n'est pas accessible. |
+| `PUT` | `/api/libraries/:libraryId/default` | Désigne cette bibliothèque comme bibliothèque présélectionnée à l'ajout pour l'utilisateur connecté. Accessible à tout membre, propriétaire ou invité. Réponse `204` ; `404` si la bibliothèque n'est pas accessible. |
 | `GET` | `/api/libraries/:libraryId/members` | Liste les membres. Le propriétaire reçoit aussi les invitations en attente ; un membre reçoit une liste d'invitations vide. |
 | `DELETE` | `/api/libraries/:libraryId/members/:userId` | Retire un membre (jamais le propriétaire) et supprime son suivi de lecture dans cette bibliothèque. Réservé au propriétaire. Réponse `204`. |
 | `POST` | `/api/libraries/:libraryId/leave` | Permet à un membre de quitter la bibliothèque ; supprime son suivi. `403` pour le propriétaire, `404` hors de la bibliothèque. Réponse `204`. |
@@ -159,7 +159,7 @@ Les routes exigent une session. L'ISBN accepte les tirets et espaces, mais l'URL
 
 ## Liste, filtres et vues
 
-La liste des livres est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri ou de vue. Le filtre par prêt s'appuie sur la route `GET /api/libraries/:libraryId/loans` décrite ci-dessous. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres (dont le prêt et l'emplacement) et la recherche ne sont pas persistés et sont réinitialisés au changement de bibliothèque.
+La liste des livres réunit toutes les bibliothèques accessibles et est calculée côté client : l'API livres n'ajoute aucun paramètre de filtre, de tri, de vue ou de regroupement. Le filtre par prêt s'appuie sur la route `GET /api/libraries/:libraryId/loans` décrite ci-dessous. Les préférences de tri et de vue sont mémorisées localement dans le navigateur (`localStorage`, clé `mediatech-list-preferences`), sans synchronisation entre appareils. Les filtres (dont le prêt et l'emplacement) et la recherche ne sont pas persistés.
 
 ## Livres
 
@@ -203,7 +203,7 @@ Les informations bibliographiques (titre, auteur, ISBN, tags, description, couve
 - Les champs facultatifs (`author`, `isbn`, `review`, `description`, `tags`, `cover`, `locationId`) sont normalisés par le domaine ou le schéma. Une couverture locale passe par `/api/covers/isbn/<isbn>` ou `/api/covers/uploads/<id>` ; les couvertures déjà enregistrées sous forme d'URL externe restent affichables.
 - Les dates sont calculées côté serveur dans le fuseau `APP_TIMEZONE` (Europe/Paris par défaut).
 - Une bibliothèque ou un livre auquel l'utilisateur n'a pas accès répond `404` ; un livre demandé dans une autre bibliothèque répond également `404`.
-- La détection d'un livre déjà présent à l'ajout (même ISBN valide ou même titre normalisé) est calculée côté client à partir des livres de la bibliothèque active : l'API n'ajoute ni route ni paramètre.
+- La détection d'un livre déjà présent à l'ajout (même ISBN valide ou même titre normalisé) est calculée côté client à partir des livres de la bibliothèque de destination : l'API n'ajoute ni route ni paramètre. La liste unifiée, les filtres (dont l'emplacement avec les bibliothèques racines) et la répartition par bibliothèque sont également calculés côté client à partir des routes existantes ; l'API n'ajoute ni route ni paramètre.
 - Un membre peut créer, modifier et retirer des livres. Les actions de gestion de la bibliothèque restent réservées au propriétaire.
 - L'emplacement est une information partagée : la création, la modification et la suppression d'un emplacement, comme le déplacement d'un livre, sont accessibles à tous les membres.
 
@@ -314,7 +314,7 @@ Exemple de réponse :
 }
 ```
 
-- `books` ne contient que des livres réels de la portée accessible, avec leur raison de sélection ; l'interface les rattache à leur bibliothèque et peut changer de bibliothèque active pour ouvrir la fiche.
+- `books` ne contient que des livres réels de la portée accessible, avec leur raison de sélection ; l'interface les rattache à leur bibliothèque et ouvre leur fiche dans la liste unifiée, sans changer de sélection de bibliothèque.
 - `externalBooks` contient les notices hors bibliothèque, avec leur `source` ; il est vide quand aucune recherche externe n'a été demandée ou qu'elle n'a rien trouvé. L'interface les affiche à part, marquées « Hors bibliothèque », et propose de les ajouter via le formulaire d'ajout prérempli. Aucun ajout n'est automatique.
 - La recherche externe est déclenchée quand aucun livre local ne correspond et que la question contient un titre, un auteur, un ISBN ou un thème exploitable, ou quand la demande est explicite (« hors bibliothèque », « que je n'ai pas »). Elle envoie uniquement les mots utiles de la question aux catalogues ; quand la question ne cite qu'un auteur présent dans le carnet, son nom complet est utilisé. Les notices déjà possédées (ISBN canonique ou titre et auteur) sont écartées et les résultats sont limités à trois.
 - Analyse d'indice : quand la question décrit un personnage, une intrigue ou un univers, ou quand la recherche locale et la recherche externe directe ne trouvent rien (ou seulement des résultats proches), et qu'un fournisseur IA est configuré, la question seule est renvoyée au fournisseur pour proposer jusqu'à trois titres candidats, même si des livres locaux correspondent à un mot générique comme « shonen ». Chaque titre est recherché dans les catalogues ; seules les notices réellement trouvées sont renvoyées, dédupliquées et limitées à trois, les titres issus de l'analyse passant avant les résultats directs. Une proposition non vérifiée n'est jamais affichée. Les questions d'ISBN et les pannes de catalogues ne déclenchent pas cette analyse ; sans fournisseur IA, la recherche directe reste seule.

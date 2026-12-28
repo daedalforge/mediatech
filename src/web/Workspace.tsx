@@ -4,8 +4,8 @@ import { loanCounterparties } from "../domain/loans.js";
 import { matchesSearch, readingSummary } from "../domain/library.js";
 import {
   countBooksInLocation,
+  libraryLocationPathLabels,
   locationLevelForParent,
-  locationPathLabels,
   locationSubtreeIds,
   matchesLocationFilter,
   type LocationFilter,
@@ -48,12 +48,11 @@ import { FilterDialog } from "./components/FilterDialog.js";
 import { FilterRail } from "./components/FilterRail.js";
 import { InstallAppButton } from "./components/InstallAppButton.js";
 import { InvitationsPanel } from "./components/InvitationsPanel.js";
-import { LibraryBar } from "./components/LibraryBar.js";
+import { LibrariesDialog } from "./components/LibrariesDialog.js";
 import { LibraryFormDialog } from "./components/LibraryFormDialog.js";
 import { MobileAppBar } from "./components/MobileAppBar.js";
 import { MobileBookList } from "./components/MobileBookList.js";
 import { MobileControlsDialog } from "./components/MobileControlsDialog.js";
-import { MobileLibrariesDialog } from "./components/MobileLibrariesDialog.js";
 import { MobileListSummary } from "./components/MobileListSummary.js";
 import { MobileSettingsDialog } from "./components/MobileSettingsDialog.js";
 import { ShareLibraryDialog } from "./components/ShareLibraryDialog.js";
@@ -66,6 +65,7 @@ import { MoveBookDialog } from "./components/MoveBookDialog.js";
 import { FILTERS, type FilterKey } from "./filters.js";
 import { monogram, plural, quote, toErrorMessage } from "./format.js";
 import { Icon } from "./icons.js";
+import { libraryDisplayName } from "./library-labels.js";
 import {
   missingInfoStateForBook,
   planMissingInfo,
@@ -115,7 +115,12 @@ type LibraryFormState =
   | { readonly mode: "create" }
   | { readonly mode: "edit"; readonly libraryId: string };
 type LocationNameFormState =
-  | { readonly mode: "add"; readonly parentId: string | null; readonly level: LocationLevel }
+  | {
+      readonly mode: "add";
+      readonly libraryId: string;
+      readonly parentId: string | null;
+      readonly level: LocationLevel;
+    }
   | { readonly mode: "rename"; readonly locationId: string };
 
 interface ToastState {
@@ -136,8 +141,6 @@ export function Workspace({
   const [libraries, setLibraries] = useState<LibrarySummary[]>([]);
   const [librariesState, setLibrariesState] = useState<LoadState>("loading");
   const [librariesError, setLibrariesError] = useState("");
-  const [activeLibraryId, setActiveLibraryId] = useState<string | null>(null);
-  const [loadedLibraryId, setLoadedLibraryId] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [loans, setLoans] = useState<LoanView[]>([]);
@@ -153,7 +156,7 @@ export function Workspace({
   const [sort, setSort] = useState<BookSort>(() => loadListPreferences().sort);
   const [view, setView] = useState<BookView>(() => loadListPreferences().view);
   const [mobileView, setMobileView] = useState<BookView>(() => loadMobileView());
-  const [mobileLibrariesOpen, setMobileLibrariesOpen] = useState(false);
+  const [librariesDialogOpen, setLibrariesDialogOpen] = useState(false);
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
@@ -196,7 +199,6 @@ export function Workspace({
   const assistantTriggerRef = useRef<HTMLElement | null>(null);
   const bookFormDraftRef = useRef<BookFormDraft | null>(initialFormDraft);
   const bookFormStateRef = useRef<BookFormState | null>(formState);
-  const previousActiveLibraryId = useRef<string | null>(null);
   bookFormStateRef.current = formState;
 
   const notify = useCallback((message: string, error = false): void => {
@@ -246,11 +248,6 @@ export function Workspace({
     try {
       const loaded = await api.listLibraries();
       setLibraries(loaded);
-      setActiveLibraryId((current) =>
-        current !== null && loaded.some((library) => library.id === current)
-          ? current
-          : pickDefaultLibraryId(loaded),
-      );
       setLibrariesState("ready");
     } catch (error) {
       setLibrariesError(toErrorMessage(error, "Impossible de charger vos bibliothèques."));
@@ -274,27 +271,42 @@ export function Workspace({
     void loadInvitations();
   }, [loadInvitations]);
 
-  const loadBooks = useCallback(
-    async (libraryId: string): Promise<void> => {
+  const libraryDataKey = libraries.map((library) => library.id).join("|");
+
+  const loadLibraryData = useCallback(
+    async (libraryIds: readonly string[]): Promise<void> => {
       const request = ++booksRequest.current;
+      if (libraryIds.length === 0) {
+        setBooks([]);
+        setLocations([]);
+        setLoans([]);
+        setLoansToday("");
+        setLoadError("");
+        setLoadState("ready");
+        return;
+      }
       setLoadState("loading");
       setLoadError("");
       try {
-        const [loadedBooks, loadedLocations, loadedLoans] = await Promise.all([
-          api.listBooks(libraryId),
-          api.listLocations(libraryId),
-          api.listLoans(libraryId),
-        ]);
+        const groups = await Promise.all(
+          libraryIds.map(async (libraryId) => {
+            const [loadedBooks, loadedLocations, loadedLoans] = await Promise.all([
+              api.listBooks(libraryId),
+              api.listLocations(libraryId),
+              api.listLoans(libraryId),
+            ]);
+            return { books: loadedBooks, locations: loadedLocations, loans: loadedLoans };
+          }),
+        );
         if (request !== booksRequest.current) return;
-        setBooks(loadedBooks);
-        setLocations(loadedLocations);
-        setLoans([...loadedLoans.loans]);
-        setLoansToday(loadedLoans.today);
-        setLoadedLibraryId(libraryId);
+        setBooks(groups.flatMap((group) => group.books));
+        setLocations(groups.flatMap((group) => group.locations));
+        setLoans(groups.flatMap((group) => [...group.loans.loans]));
+        setLoansToday(groups.find((group) => group.loans.today !== "")?.loans.today ?? "");
         setLoadState("ready");
       } catch (error) {
         if (request !== booksRequest.current) return;
-        setLoadError(toErrorMessage(error, "Impossible de charger la bibliothèque."));
+        setLoadError(toErrorMessage(error, "Impossible de charger les livres."));
         setLoadState("error");
       }
     },
@@ -302,59 +314,24 @@ export function Workspace({
   );
 
   useEffect(() => {
-    booksRequest.current += 1;
-    memberRequest.current += 1;
-    setBooks([]);
-    setLocations([]);
-    setLoans([]);
-    setLoansToday("");
-    setLoadedLibraryId(null);
-    setActiveFilter("all");
-    setLocationFilter({ kind: "all" });
-    setTagFilters(new Set());
-    setRatingFilter("all");
-    setInfoFilter("all");
-    setLoanFilter("all");
-    setFilterDialogOpen(false);
-    setLocationManagerOpen(false);
-    setMobileLibrariesOpen(false);
-    setMobileControlsOpen(false);
-    setLocationNameForm(null);
-    setDeleteLocationId(null);
-    setMovingBookId(null);
-    setLoanForm(null);
-    setLoanMemberNames([]);
-    setDeletingLoan(null);
-    setQuery("");
-    setPanelBookId(null);
-    setPendingAssistantBook((current) =>
-      current !== null && current.libraryId === activeLibraryId ? current : null,
-    );
-    if (
-      previousActiveLibraryId.current !== null &&
-      previousActiveLibraryId.current !== activeLibraryId
-    ) {
-      closeBookForm();
-    }
-    previousActiveLibraryId.current = activeLibraryId;
-    setDeleteBookId(null);
-    setLoadError("");
-    if (activeLibraryId) void loadBooks(activeLibraryId);
-    else setLoadState("idle");
-  }, [activeLibraryId, loadBooks]);
+    if (librariesState !== "ready") return;
+    void loadLibraryData(libraries.map((library) => library.id));
+    // Le chargement dépend uniquement de la liste des identifiants ; un renommage
+    // ou un changement de bibliothèque par défaut ne recharge pas les livres.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [librariesState, libraryDataKey, loadLibraryData]);
 
   useEffect(() => {
     if (pendingAssistantBook === null) return;
-    if (pendingAssistantBook.libraryId !== activeLibraryId) return;
-    if (loadedLibraryId !== pendingAssistantBook.libraryId) return;
+    if (librariesState !== "ready" || loadState !== "ready") return;
     if (!books.some((book) => book.id === pendingAssistantBook.bookId)) {
       setPendingAssistantBook(null);
-      notify("Ce livre n’est plus dans la bibliothèque.", true);
+      notify("Ce livre n’est plus accessible.", true);
       return;
     }
     setPanelBookId(pendingAssistantBook.bookId);
     setPendingAssistantBook(null);
-  }, [activeLibraryId, books, loadedLibraryId, notify, pendingAssistantBook]);
+  }, [books, librariesState, loadState, notify, pendingAssistantBook]);
 
   useEffect(() => {
     if (!toast) return;
@@ -372,17 +349,23 @@ export function Workspace({
 
   useEffect(() => {
     if (isMobile) return;
-    setMobileLibrariesOpen(false);
+    setLibrariesDialogOpen(false);
     setMobileControlsOpen(false);
     setMobileSettingsOpen(false);
   }, [isMobile]);
 
-  const activeLibrary = useMemo(
+  const defaultLibraryId = useMemo(() => pickDefaultLibraryId(libraries), [libraries]);
+  const libraryDisplayNames = useMemo(
+    () => new Map(libraries.map((library) => [library.id, libraryDisplayName(library)])),
+    [libraries],
+  );
+  const locationLibraries = useMemo(
     () =>
-      activeLibraryId
-        ? (libraries.find((library) => library.id === activeLibraryId) ?? null)
-        : null,
-    [libraries, activeLibraryId],
+      libraries.map((library) => ({
+        ...library,
+        name: libraryDisplayName(library),
+      })),
+    [libraries],
   );
   const sharingLibrary = useMemo(
     () =>
@@ -420,7 +403,20 @@ export function Workspace({
     () => (deleteBookId ? (books.find((book) => book.id === deleteBookId) ?? null) : null),
     [books, deleteBookId],
   );
-  const locationLabels = useMemo(() => locationPathLabels(locations), [locations]);
+  const locationLabels = useMemo(
+    () => libraryLocationPathLabels(locationLibraries, locations),
+    [locationLibraries, locations],
+  );
+  const bookLocationLabel = useCallback(
+    (book: Book): string => {
+      const path =
+        book.locationId === null ? undefined : locationLabels.get(book.locationId);
+      if (path !== undefined) return path;
+      const libraryName = libraryDisplayNames.get(book.libraryId);
+      return libraryName === undefined ? "Non rangé" : `${libraryName} › Non rangé`;
+    },
+    [libraryDisplayNames, locationLabels],
+  );
   const deletingLocation = useMemo(
     () => (deleteLocationId ? (locations.find((location) => location.id === deleteLocationId) ?? null) : null),
     [deleteLocationId, locations],
@@ -429,10 +425,10 @@ export function Workspace({
     () => (movingBookId ? (books.find((book) => book.id === movingBookId) ?? null) : null),
     [books, movingBookId],
   );
-  const selectedLocationLabel = useMemo(() => {
-    if (!selectedBook || selectedBook.locationId === null) return null;
-    return locationLabels.get(selectedBook.locationId) ?? null;
-  }, [locationLabels, selectedBook]);
+  const selectedLocationLabel = useMemo(
+    () => (selectedBook ? bookLocationLabel(selectedBook) : null),
+    [bookLocationLabel, selectedBook],
+  );
   const activeLoans = useMemo(() => {
     const byBook = new Map<string, LoanView>();
     for (const loan of loans) {
@@ -485,11 +481,6 @@ export function Workspace({
     [activeLoans],
   );
   const searchActive = /[\p{L}\p{N}]/u.test(query);
-  const locationPath = useCallback(
-    (book: Book): string =>
-      book.locationId === null ? "" : (locationLabels.get(book.locationId) ?? ""),
-    [locationLabels],
-  );
   const facets = useMemo<FacetSelection>(
     () => ({ tags: tagFilters, rating: ratingFilter }),
     [tagFilters, ratingFilter],
@@ -498,9 +489,14 @@ export function Workspace({
   const searchedBooks = useMemo(
     () =>
       books.filter((book) =>
-        matchesSearch(book, query, locationPath(book), activeLoans.get(book.id)?.counterparty ?? ""),
+        matchesSearch(
+          book,
+          query,
+          bookLocationLabel(book),
+          activeLoans.get(book.id)?.counterparty ?? "",
+        ),
       ),
-    [activeLoans, books, query, locationPath],
+    [activeLoans, bookLocationLabel, books, query],
   );
   const statusSearchedBooks = useMemo(
     () =>
@@ -623,8 +619,11 @@ export function Workspace({
   const locationFilterLabel = useMemo(() => {
     if (locationFilter.kind === "all") return "Tous les emplacements";
     if (locationFilter.kind === "unlocated") return "Non rangés";
+    if (locationFilter.kind === "library") {
+      return libraryDisplayNames.get(locationFilter.libraryId) ?? "Bibliothèque introuvable";
+    }
     return locationLabels.get(locationFilter.locationId) ?? "Emplacement introuvable";
-  }, [locationFilter, locationLabels]);
+  }, [libraryDisplayNames, locationFilter, locationLabels]);
 
   const hasFacetFilters =
     hasActiveFacets(facets) || infoFilter !== "all" || loanFilter !== "all";
@@ -665,6 +664,12 @@ export function Workspace({
   }, [editingBook, formState, loadState]);
 
   useEffect(() => {
+    if (librariesState === "ready" && libraries.length === 0 && formState !== null) {
+      closeBookForm();
+    }
+  }, [formState, libraries.length, librariesState]);
+
+  useEffect(() => {
     if (libraryForm?.mode === "edit" && !editingLibrary) setLibraryForm(null);
   }, [editingLibrary, libraryForm]);
 
@@ -681,7 +686,7 @@ export function Workspace({
     movingBook !== null ||
     loanForm !== null ||
     deletingLoan !== null ||
-    mobileLibrariesOpen ||
+    librariesDialogOpen ||
     mobileControlsOpen ||
     mobileSettingsOpen;
   const panelOpen = selectedBook !== null;
@@ -734,15 +739,28 @@ export function Workspace({
     setLocationFilter({ kind: "all" });
   }
 
-  function requireActiveLibrary(): string {
-    if (!activeLibraryId) throw new Error("Bibliothèque introuvable.");
-    return activeLibraryId;
+  function clearLocationFilterForLibrary(libraryId: string): void {
+    setLocationFilter((current) => {
+      if (current.kind === "library" && current.libraryId === libraryId) {
+        return { kind: "all" };
+      }
+      if (current.kind === "location") {
+        const target = locations.find((location) => location.id === current.locationId);
+        if (target?.libraryId === libraryId) return { kind: "all" };
+      }
+      return current;
+    });
+  }
+
+  function libraryIdForBook(bookId: string): string {
+    const book = books.find((candidate) => candidate.id === bookId);
+    if (!book) throw new Error("Livre introuvable.");
+    return book.libraryId;
   }
 
   async function handleCreateLibrary(name: string): Promise<void> {
     const created = await api.createLibrary({ name });
     setLibraries((current) => [...current, created]);
-    setActiveLibraryId(created.id);
     notify(`La bibliothèque ${quote(created.name)} a été créée.`);
   }
 
@@ -762,9 +780,7 @@ export function Workspace({
       : remaining;
     setLibraries(next);
     setDeleteLibraryId(null);
-    setActiveLibraryId((current) =>
-      current === deleteLibraryId ? (next[0]?.id ?? null) : current,
-    );
+    clearLocationFilterForLibrary(deleteLibraryId);
     notify(`La bibliothèque ${quote(target?.name ?? "")} a été supprimée.`);
   }
 
@@ -774,7 +790,9 @@ export function Workspace({
       setLibraries((current) =>
         current.map((item) => ({ ...item, isDefault: item.id === library.id })),
       );
-      notify(`La bibliothèque ${quote(library.name)} s’ouvrira par défaut.`);
+      notify(
+        `La bibliothèque ${quote(libraryDisplayName(library))} sera proposée pour les prochains ajouts.`,
+      );
     } catch (error) {
       notify(toErrorMessage(error, "Impossible de définir la bibliothèque par défaut."), true);
     }
@@ -782,16 +800,18 @@ export function Workspace({
 
   async function handleLocationNameSubmit(name: string): Promise<void> {
     if (!locationNameForm) return;
-    const libraryId = requireActiveLibrary();
     if (locationNameForm.mode === "rename") {
-      const updated = await api.updateLocation(libraryId, locationNameForm.locationId, { name });
+      const target =
+        locations.find((location) => location.id === locationNameForm.locationId) ?? null;
+      if (!target) throw new Error("Emplacement introuvable.");
+      const updated = await api.updateLocation(target.libraryId, target.id, { name });
       setLocations((current) =>
         current.map((location) => (location.id === updated.id ? updated : location)),
       );
       notify(`L’emplacement ${quote(updated.name)} a été renommé.`);
       return;
     }
-    const created = await api.createLocation(libraryId, {
+    const created = await api.createLocation(locationNameForm.libraryId, {
       name,
       parentId: locationNameForm.parentId,
     });
@@ -802,9 +822,9 @@ export function Workspace({
   async function handleDeleteLocation(): Promise<void> {
     if (!deleteLocationId) return;
     const target = locations.find((location) => location.id === deleteLocationId) ?? null;
-    const libraryId = requireActiveLibrary();
+    if (!target) throw new Error("Emplacement introuvable.");
     const ids = locationSubtreeIds(locations, deleteLocationId);
-    await api.deleteLocation(libraryId, deleteLocationId);
+    await api.deleteLocation(target.libraryId, deleteLocationId);
     setLocations((current) => current.filter((location) => !ids.has(location.id)));
     setBooks((current) =>
       current.map((book) =>
@@ -821,23 +841,20 @@ export function Workspace({
   }
 
   async function handlePanelRetrieveCover(book: Book): Promise<void> {
-    const libraryId = requireActiveLibrary();
     const { cover } = await api.retrieveCover(book.isbn ?? "");
-    const updated = await api.updateBook(libraryId, book.id, { cover });
+    const updated = await api.updateBook(book.libraryId, book.id, { cover });
     setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     notify(`${quote(updated.title)} : couverture récupérée.`);
   }
 
   async function handlePanelUploadCover(book: Book, image: File): Promise<void> {
-    const libraryId = requireActiveLibrary();
-    const { cover } = await api.uploadCover(libraryId, image);
-    const updated = await api.updateBook(libraryId, book.id, { cover });
+    const { cover } = await api.uploadCover(book.libraryId, image);
+    const updated = await api.updateBook(book.libraryId, book.id, { cover });
     setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     notify(`${quote(updated.title)} : couverture téléversée.`);
   }
 
   async function handlePanelRetrieveMissingInfo(book: Book): Promise<MissingInfoOutcome> {
-    const libraryId = requireActiveLibrary();
     const state = missingInfoStateForBook(book);
     const plan = planMissingInfo(state);
     const filled: string[] = [];
@@ -879,14 +896,14 @@ export function Workspace({
     }
 
     if (Object.keys(payload).length > 0) {
-      const updated = await api.updateBook(libraryId, book.id, payload);
+      const updated = await api.updateBook(book.libraryId, book.id, payload);
       setBooks((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     }
     return { filled, failures };
   }
 
   async function handleMoveBook(bookId: string, locationId: string | null): Promise<void> {
-    const libraryId = requireActiveLibrary();
+    const libraryId = libraryIdForBook(bookId);
     const updated = await api.updateBook(libraryId, bookId, { locationId });
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
     setMovingBookId(null);
@@ -895,12 +912,11 @@ export function Workspace({
   }
 
   function handleOpenLoanDialog(book: Book, loan: LoanView | null): void {
-    const libraryId = requireActiveLibrary();
     const request = ++memberRequest.current;
     setLoanMemberNames([]);
     setLoanForm({ bookId: book.id, loanId: loan?.id ?? null });
     void api
-      .listLibraryMembers(libraryId)
+      .listLibraryMembers(book.libraryId)
       .then((response) => {
         if (request === memberRequest.current) {
           setLoanMemberNames(response.members.map((member) => member.displayName));
@@ -914,8 +930,10 @@ export function Workspace({
   async function handleLoanSubmit(payload: CreateLoanPayload): Promise<void> {
     const target = loanForm;
     if (!target) throw new Error("Prêt introuvable.");
-    const libraryId = requireActiveLibrary();
-    const title = books.find((book) => book.id === target.bookId)?.title ?? "Le livre";
+    const targetBook = books.find((book) => book.id === target.bookId) ?? null;
+    if (!targetBook) throw new Error("Livre introuvable.");
+    const libraryId = targetBook.libraryId;
+    const title = targetBook.title;
     if (target.loanId) {
       const updated = await api.updateLoan(libraryId, target.bookId, target.loanId, payload);
       setLoans((current) =>
@@ -930,8 +948,7 @@ export function Workspace({
   }
 
   async function handleReturnLoan(book: Book, loan: LoanView): Promise<void> {
-    const libraryId = requireActiveLibrary();
-    const updated = await api.returnLoan(libraryId, book.id, loan.id);
+    const updated = await api.returnLoan(book.libraryId, book.id, loan.id);
     setLoans((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     notify(`${quote(book.title)} : prêt marqué comme rendu.`);
   }
@@ -942,7 +959,7 @@ export function Workspace({
 
   async function handleConfirmDeleteLoan(): Promise<void> {
     if (!deletingLoan) return;
-    const libraryId = requireActiveLibrary();
+    const libraryId = libraryIdForBook(deletingLoan.bookId);
     const title = deletingLoanBook?.title ?? "ce livre";
     await api.deleteLoan(libraryId, deletingLoan.bookId, deletingLoan.loanId);
     setLoans((current) => current.filter((loan) => loan.id !== deletingLoan.loanId));
@@ -999,14 +1016,11 @@ export function Workspace({
       : remaining;
     setLibraries(next);
     setShareLibraryId(null);
-    setActiveLibraryId((current) =>
-      current === libraryId ? (next[0]?.id ?? null) : current,
-    );
+    clearLocationFilterForLibrary(libraryId);
     notify(`Vous avez quitté la bibliothèque ${quote(target?.name ?? "")}.`);
   }
 
-  async function handleCreate(payload: CreateBookPayload): Promise<void> {
-    const libraryId = requireActiveLibrary();
+  async function handleCreate(libraryId: string, payload: CreateBookPayload): Promise<void> {
     const created = await api.createBook(libraryId, payload);
     setBooks((current) => [created, ...current]);
     ensureBookVisible(created);
@@ -1014,7 +1028,7 @@ export function Workspace({
   }
 
   async function handleUpdateFromForm(id: string, payload: UpdateBookPayload): Promise<void> {
-    const libraryId = requireActiveLibrary();
+    const libraryId = libraryIdForBook(id);
     const updated = await api.updateBook(libraryId, id, payload);
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
   }
@@ -1023,7 +1037,7 @@ export function Workspace({
     id: string,
     patch: { status?: ReadingStatus; rating?: Rating | null; review?: string },
   ): Promise<Book> {
-    const libraryId = requireActiveLibrary();
+    const libraryId = libraryIdForBook(id);
     const updated = await api.updateBook(libraryId, id, patch);
     setBooks((current) => current.map((book) => (book.id === updated.id ? updated : book)));
     return updated;
@@ -1056,12 +1070,9 @@ export function Workspace({
     }
     setAssistantOpen(false);
     panelTriggerRef.current = assistantTriggerRef.current;
-    if (libraryId === activeLibraryId && loadState === "ready" && books.some((book) => book.id === bookId)) {
-      setPanelBookId(bookId);
-      return;
-    }
+    // La fiche s'ouvre après la fermeture du panneau : ouvrir un Drawer pendant le
+    // clic qui ferme le précédent ferait immédiatement passer ce clic pour extérieur.
     setPendingAssistantBook({ libraryId, bookId });
-    if (libraryId !== activeLibraryId) setActiveLibraryId(libraryId);
   }
 
   function handleAssistantAddExternalBook(book: AssistantExternalBookResult): void {
@@ -1081,8 +1092,9 @@ export function Workspace({
 
   async function handleDeleteBook(): Promise<void> {
     if (!deleteBookId) return;
-    const libraryId = requireActiveLibrary();
     const target = books.find((book) => book.id === deleteBookId) ?? null;
+    if (!target) throw new Error("Livre introuvable.");
+    const libraryId = target.libraryId;
     await api.deleteBook(libraryId, deleteBookId);
     setBooks((current) => current.filter((book) => book.id !== deleteBookId));
     setLoans((current) => current.filter((loan) => loan.bookId !== deleteBookId));
@@ -1130,12 +1142,12 @@ export function Workspace({
     }, 0);
   }
 
-  const showLibraryBar = librariesState === "ready" && activeLibrary !== null;
-  const bookLoading = activeLibrary !== null && (loadState === "idle" || loadState === "loading");
+  const hasLibraries = librariesState === "ready" && libraries.length > 0;
+  const bookLoading = hasLibraries && (loadState === "idle" || loadState === "loading");
   const showFilterRail =
-    !isMobile && activeLibrary !== null && loadState === "ready" && books.length > 0;
+    !isMobile && hasLibraries && loadState === "ready" && books.length > 0;
   const canOpenMobileControls =
-    activeLibrary !== null && loadState === "ready" && books.length > 0;
+    hasLibraries && loadState === "ready" && books.length > 0;
   const mobileFilterCount =
     activeListFilterCount + (searchActive ? 1 : 0);
   const locationChipLabel =
@@ -1149,7 +1161,18 @@ export function Workspace({
     locationNameForm?.mode === "rename"
       ? (locations.find((location) => location.id === locationNameForm.locationId) ?? null)
       : null;
-  let locationNameTitle = "Nouveau bâtiment";
+  const locationFormLibraryId =
+    locationNameForm?.mode === "add"
+      ? locationNameForm.libraryId
+      : (locationFormTarget?.libraryId ?? null);
+  const locationFormLibrary =
+    locationFormLibraryId === null
+      ? null
+      : (locationLibraries.find((library) => library.id === locationFormLibraryId) ?? null);
+  let locationNameTitle =
+    locationFormLibrary === null
+      ? "Nouveau bâtiment"
+      : `Nouveau bâtiment dans ${quote(locationFormLibrary.name)}`;
   let locationNameHint = "Exemple : Maison, Bureau, résidence secondaire.";
   let locationNameInitial = "";
   let locationNameSubmitLabel = "Créer";
@@ -1181,11 +1204,8 @@ export function Workspace({
           key={book.id}
           book={book}
           loan={activeLoans.get(book.id) ?? null}
-          locationLabel={
-            book.locationId === null
-              ? null
-              : (locationLabels.get(book.locationId) ?? null)
-          }
+          locationLabel={bookLocationLabel(book)}
+          locationEmpty={book.locationId === null}
           onOpen={handleOpenPanel}
           onStatusChange={handleStatusFromList}
         />
@@ -1228,6 +1248,7 @@ export function Workspace({
                 status={activeFilter}
                 statusCounts={counts}
                 onStatusChange={setActiveFilter}
+                libraries={locationLibraries}
                 locations={locations}
                 locationScopeBooks={locationScopeBooks}
                 locationFilter={locationFilter}
@@ -1251,45 +1272,37 @@ export function Workspace({
             <div className="workspace__main">
               {isMobile ? (
                 <MobileAppBar
-                  title={activeLibrary?.name ?? "Mes bibliothèques"}
-                  canOpenLibraries={librariesState === "ready"}
+                  title={hasLibraries ? "Mon carnet" : "Mes bibliothèques"}
                   canOpenControls={canOpenMobileControls}
                   activeFilterCount={mobileFilterCount}
                   invitationsCount={invitations.length}
                   canOpenAssistant={librariesState === "ready" && libraries.length > 0}
-                  onOpenLibraries={() => setMobileLibrariesOpen(true)}
                   onOpenControls={() => setMobileControlsOpen(true)}
                   onOpenSettings={() => setMobileSettingsOpen(true)}
                   onOpenAssistant={handleOpenAssistant}
                 />
               ) : (
-              <div className={`masthead${showLibraryBar ? " masthead--with-library" : ""}`}>
-                {showLibraryBar && activeLibrary ? (
-                  <LibraryBar
-                    libraries={libraries}
-                    activeLibrary={activeLibrary}
-                    onSelect={setActiveLibraryId}
-                    onCreate={() => setLibraryForm({ mode: "create" })}
-                    onRename={(library) => setLibraryForm({ mode: "edit", libraryId: library.id })}
-                    onDelete={(library) => setDeleteLibraryId(library.id)}
-                    onShare={(library) => setShareLibraryId(library.id)}
-                    onSetDefault={(library) => void handleSetDefaultLibrary(library)}
-                  />
-                ) : null}
+              <div className="masthead">
                 <div className="masthead__head">
                   <div className="masthead__text">
                     <h1 className="page-title" id="page-title">
-                      {activeLibrary?.name ?? "Mes bibliothèques"}
+                      {hasLibraries ? "Mon carnet" : "Mes bibliothèques"}
                     </h1>
-                    {activeLibrary && activeLibrary.role === "member" ? (
-                      <p className="library-shared-by">Partagée par {activeLibrary.ownerName}</p>
-                    ) : null}
-                    {activeLibrary && loadState === "ready" ? (
+                    {hasLibraries && loadState === "ready" ? (
                       <p className="summary">{displaySummary}</p>
                     ) : null}
                   </div>
-                  {activeLibrary ? (
+                  {hasLibraries ? (
                     <div className="masthead__actions">
+                      <button
+                        className="btn btn--secondary"
+                        type="button"
+                        onClick={() => setLibrariesDialogOpen(true)}
+                        aria-haspopup="dialog"
+                      >
+                        <Icon name="i-book" />
+                        <span>Bibliothèques</span>
+                      </button>
                       <button
                         className="btn btn--secondary"
                         type="button"
@@ -1358,7 +1371,7 @@ export function Workspace({
                   />
                 ) : null}
 
-                {librariesState === "ready" && activeLibrary === null ? (
+                {librariesState === "ready" && libraries.length === 0 ? (
                   <EmptyState
                     icon="i-book"
                     variant="library"
@@ -1377,22 +1390,24 @@ export function Workspace({
                   />
                 ) : null}
 
-                {activeLibrary !== null && bookLoading ? (
+                {hasLibraries && bookLoading ? (
                   <div className="empty app-state" role="status" aria-live="polite">
-                    <p className="empty__text">Chargement de la bibliothèque…</p>
+                    <p className="empty__text">Chargement des livres…</p>
                   </div>
                 ) : null}
 
-                {activeLibrary !== null && loadState === "error" ? (
+                {hasLibraries && loadState === "error" ? (
                   <EmptyState
                     icon="i-alert"
-                    title="Impossible de charger la bibliothèque."
+                    title="Impossible de charger les livres."
                     text={loadError}
                     actions={
                       <button
                         className="btn btn--primary"
                         type="button"
-                        onClick={() => void loadBooks(activeLibrary.id)}
+                        onClick={() =>
+                          void loadLibraryData(libraries.map((library) => library.id))
+                        }
                       >
                         Réessayer
                       </button>
@@ -1400,12 +1415,12 @@ export function Workspace({
                   />
                 ) : null}
 
-                {activeLibrary !== null && loadState === "ready" && books.length === 0 ? (
+                {hasLibraries && loadState === "ready" && books.length === 0 ? (
                   <EmptyState
                     icon="i-book"
                     variant="library"
-                    title="Commencez cette bibliothèque."
-                    text="Ajoutez un premier livre : il apparaîtra ici avec son statut, sa note et vos impressions."
+                    title="Commencez votre carnet."
+                    text="Ajoutez un premier livre à l’une de vos bibliothèques : il apparaîtra ici avec son statut, sa note et vos impressions."
                     actions={
                       <button
                         className="btn btn--primary"
@@ -1419,7 +1434,7 @@ export function Workspace({
                   />
                 ) : null}
 
-                {activeLibrary !== null && loadState === "ready" && books.length > 0 ? (
+                {hasLibraries && loadState === "ready" && books.length > 0 ? (
                   <>
                     {!isMobile ? (
                       <LibraryToolbar query={query} onQueryChange={setQuery} />
@@ -1508,7 +1523,7 @@ export function Workspace({
                           view === "list" ? (
                             <BookTable
                               books={visibleBooks}
-                              locationLabels={locationLabels}
+                              locationLabel={bookLocationLabel}
                               loans={activeLoans}
                               sort={sort}
                               onSort={setSort}
@@ -1566,7 +1581,7 @@ export function Workspace({
                                   ].filter(Boolean).join(" et ")
                                 }.`
                               : locationFilter.kind === "unlocated"
-                                ? "Tous les livres de cette bibliothèque ont un emplacement."
+                                ? "Tous les livres ont un emplacement."
                                 : "Aucun livre n’est rangé dans cet emplacement pour l’instant."
                           }
                           actions={
@@ -1604,7 +1619,7 @@ export function Workspace({
                           <EmptyState
                             icon="i-search"
                             title={`Aucun résultat dans ${quote(FILTERS[activeFilter].tabLabel)}.`}
-                            text={`${plural(searchElsewhereCount, "livre", "livres")} ${searchElsewhereCount > 1 ? "correspondent" : "correspond"} à votre recherche dans d’autres filtres de la bibliothèque.`}
+                            text={`${plural(searchElsewhereCount, "livre", "livres")} ${searchElsewhereCount > 1 ? "correspondent" : "correspond"} à votre recherche dans d’autres filtres de votre carnet.`}
                             actions={
                               <>
                                 <button
@@ -1628,7 +1643,7 @@ export function Workspace({
                           <EmptyState
                             icon="i-search"
                             title="Aucun livre ne correspond à votre recherche."
-                            text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag, description, emplacement ou personne du prêt en cours de cette bibliothèque. Vérifiez l’orthographe ou essayez un autre mot.`}
+                            text={`Votre recherche ${quote(query.trim())} ne correspond à aucun titre, auteur, ISBN, tag, description, bibliothèque, emplacement ou personne du prêt en cours de votre carnet. Vérifiez l’orthographe ou essayez un autre mot.`}
                             actions={
                               <>
                                 <button
@@ -1730,6 +1745,8 @@ export function Workspace({
         initialMetadata={formState?.mode === "add" ? (formState.prefill ?? null) : null}
         initialDraft={initialFormDraft}
         onDraftChange={handleBookFormDraftChange}
+        libraries={libraries}
+        defaultLibraryId={defaultLibraryId}
         existingBooks={books}
         locations={locations}
         onClose={closeBookForm}
@@ -1739,7 +1756,7 @@ export function Workspace({
           api.searchMetadata(searchQuery)
         }
         onRetrieveCover={(isbn) => api.retrieveCover(isbn)}
-        onUploadCover={(image) => api.uploadCover(requireActiveLibrary(), image)}
+        onUploadCover={(libraryId, image) => api.uploadCover(libraryId, image)}
       />
 
       <AssistantPanel
@@ -1821,6 +1838,7 @@ export function Workspace({
         status={activeFilter}
         statusCounts={counts}
         onStatusChange={setActiveFilter}
+        libraries={locationLibraries}
         locations={locations}
         locationScopeBooks={locationScopeBooks}
         locationFilter={locationFilter}
@@ -1845,15 +1863,28 @@ export function Workspace({
 
       <LocationManagerDialog
         open={locationManagerOpen}
+        libraries={locationLibraries}
         locations={locations}
         books={books}
         onClose={() => setLocationManagerOpen(false)}
-        onNewBuilding={() =>
-          setLocationNameForm({ mode: "add", parentId: null, level: "building" })
+        onNewBuilding={(libraryId) =>
+          setLocationNameForm({
+            mode: "add",
+            libraryId,
+            parentId: null,
+            level: "building",
+          })
         }
         onAddChild={(parent) => {
           const level = locationLevelForParent(parent);
-          if (level) setLocationNameForm({ mode: "add", parentId: parent.id, level });
+          if (level) {
+            setLocationNameForm({
+              mode: "add",
+              libraryId: parent.libraryId,
+              parentId: parent.id,
+              level,
+            });
+          }
         }}
         onRename={(location) => setLocationNameForm({ mode: "rename", locationId: location.id })}
         onDelete={(location) => setDeleteLocationId(location.id)}
@@ -1883,13 +1914,24 @@ export function Workspace({
       <MoveBookDialog
         open={movingBook !== null}
         book={movingBook}
-        locations={locations}
-        books={books}
+        libraryName={
+          movingBook === null ? "" : (libraryDisplayNames.get(movingBook.libraryId) ?? "")
+        }
+        locations={
+          movingBook === null
+            ? []
+            : locations.filter((location) => location.libraryId === movingBook.libraryId)
+        }
+        books={
+          movingBook === null
+            ? []
+            : books.filter((book) => book.libraryId === movingBook.libraryId)
+        }
         onClose={() => setMovingBookId(null)}
         onMove={handleMoveBook}
       />
 
-      {isMobile && activeLibrary ? (
+      {isMobile && hasLibraries ? (
         <button
           className="mobile-fab"
           type="button"
@@ -1902,35 +1944,32 @@ export function Workspace({
         </button>
       ) : null}
 
+      <LibrariesDialog
+        open={librariesDialogOpen}
+        libraries={libraries}
+        sheet={isMobile}
+        onCreate={() => {
+          setLibrariesDialogOpen(false);
+          setLibraryForm({ mode: "create" });
+        }}
+        onRename={(library) => {
+          setLibrariesDialogOpen(false);
+          setLibraryForm({ mode: "edit", libraryId: library.id });
+        }}
+        onDelete={(library) => {
+          setLibrariesDialogOpen(false);
+          setDeleteLibraryId(library.id);
+        }}
+        onShare={(library) => {
+          setLibrariesDialogOpen(false);
+          setShareLibraryId(library.id);
+        }}
+        onSetDefault={(library) => void handleSetDefaultLibrary(library)}
+        onClose={() => setLibrariesDialogOpen(false)}
+      />
+
       {isMobile ? (
         <>
-          <MobileLibrariesDialog
-            open={mobileLibrariesOpen}
-            libraries={libraries}
-            activeLibrary={activeLibrary}
-            onSelect={(libraryId) => {
-              setActiveLibraryId(libraryId);
-              setMobileLibrariesOpen(false);
-            }}
-            onCreate={() => {
-              setMobileLibrariesOpen(false);
-              setLibraryForm({ mode: "create" });
-            }}
-            onRename={(library) => {
-              setMobileLibrariesOpen(false);
-              setLibraryForm({ mode: "edit", libraryId: library.id });
-            }}
-            onDelete={(library) => {
-              setMobileLibrariesOpen(false);
-              setDeleteLibraryId(library.id);
-            }}
-            onShare={(library) => {
-              setMobileLibrariesOpen(false);
-              setShareLibraryId(library.id);
-            }}
-            onSetDefault={(library) => void handleSetDefaultLibrary(library)}
-            onClose={() => setMobileLibrariesOpen(false)}
-          />
           <MobileControlsDialog
             open={mobileControlsOpen}
             query={query}
@@ -1946,6 +1985,7 @@ export function Workspace({
             infoCounts={infoCounts}
             loanFilter={loanFilter}
             loanCounts={loanCounts}
+            libraries={locationLibraries}
             locations={locations}
             locationScopeBooks={locationScopeBooks}
             locationFilter={locationFilter}
@@ -1970,7 +2010,12 @@ export function Workspace({
             invitationBusyId={invitationBusyId}
             onAcceptInvitation={handleAcceptInvitation}
             onDeclineInvitation={handleDeclineInvitation}
-            canManageLocations={activeLibrary !== null && loadState === "ready"}
+            canManageLibraries={librariesState === "ready"}
+            onManageLibraries={() => {
+              setMobileSettingsOpen(false);
+              setLibrariesDialogOpen(true);
+            }}
+            canManageLocations={hasLibraries && loadState === "ready"}
             onManageLocations={() => {
               setMobileSettingsOpen(false);
               setLocationManagerOpen(true);

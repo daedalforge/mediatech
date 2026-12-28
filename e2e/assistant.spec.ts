@@ -91,7 +91,7 @@ test.describe("bibliothécaire — desktop", () => {
     await card.click();
 
     await expect(assistant).toBeHidden();
-    await expect(page.getByRole("heading", { level: 1, name: "Romans" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Le Dahlia noir" })).toBeVisible();
   });
 

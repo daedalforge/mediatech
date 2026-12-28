@@ -13,6 +13,7 @@ import { Modal } from "./Modal.js";
 interface MoveBookDialogProps {
   readonly open: boolean;
   readonly book: Book | null;
+  readonly libraryName: string;
   readonly locations: readonly Location[];
   readonly books: readonly Book[];
   readonly onClose: () => void;
@@ -22,6 +23,7 @@ interface MoveBookDialogProps {
 export function MoveBookDialog({
   open,
   book,
+  libraryName,
   locations,
   books,
   onClose,
@@ -43,6 +45,7 @@ export function MoveBookDialog({
   const currentLabel = book.locationId
     ? (locationPath(locations, book.locationId) ?? "Non rangé")
     : "Non rangé";
+  const fullCurrentLabel = libraryName === "" ? currentLabel : `${libraryName} › ${currentLabel}`;
   const counts = new Map<string, number>();
   counts.set("unlocated", countUnlocatedBooks(books));
   for (const location of locations) {
@@ -89,7 +92,7 @@ export function MoveBookDialog({
         </button>
       </div>
       <p className="dialog__text">
-        Emplacement actuel : <strong>{currentLabel}</strong>. Choisissez un bâtiment, une salle ou une étagère.
+        Emplacement actuel : <strong>{fullCurrentLabel}</strong>. Choisissez un bâtiment, une salle ou une étagère.
         Plus le choix est précis, plus le livre sera facile à retrouver.
       </p>
       <LocationRadioTree

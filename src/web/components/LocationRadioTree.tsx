@@ -1,10 +1,12 @@
-import type { Location } from "../../domain/types.js";
+import type { Library, Location } from "../../domain/types.js";
 import { buildLocationTree, type LocationNode } from "../../domain/locations.js";
 import { plural } from "../format.js";
 
 interface LocationRadioTreeProps {
   readonly name: string;
   readonly legend: string;
+  /** Bibliothèques racines de l'arborescence ; sans elles, les bâtiments sont à la racine. */
+  readonly libraries?: readonly Library[];
   readonly locations: readonly Location[];
   readonly value: string;
   readonly onValueChange: (value: string) => void;
@@ -61,6 +63,7 @@ function NodeList({
   nodes,
   name,
   prefix,
+  labelPrefix,
   selected,
   counts,
   onValueChange,
@@ -68,6 +71,7 @@ function NodeList({
   readonly nodes: readonly LocationNode[];
   readonly name: string;
   readonly prefix: string;
+  readonly labelPrefix?: string | undefined;
   readonly selected: string;
   readonly counts: ReadonlyMap<string, number> | undefined;
   readonly onValueChange: (value: string) => void;
@@ -83,7 +87,10 @@ function NodeList({
               name={name}
               value={node.id}
               label={node.name}
-              ariaLabel={countLabel(node.pathLabel, count)}
+              ariaLabel={countLabel(
+                labelPrefix === undefined ? node.pathLabel : `${labelPrefix} › ${node.pathLabel}`,
+                count,
+              )}
               count={count}
               selected={selected === node.id}
               onValueChange={onValueChange}
@@ -93,6 +100,7 @@ function NodeList({
                 nodes={node.children}
                 name={name}
                 prefix={prefix}
+                labelPrefix={labelPrefix}
                 selected={selected}
                 counts={counts}
                 onValueChange={onValueChange}
@@ -108,6 +116,7 @@ function NodeList({
 export function LocationRadioTree({
   name,
   legend,
+  libraries,
   locations,
   value,
   onValueChange,
@@ -142,7 +151,46 @@ export function LocationRadioTree({
         selected={value === "unlocated"}
         onValueChange={onValueChange}
       />
-      {tree.length > 0 ? (
+      {libraries !== undefined && libraries.length > 0 ? (
+        <ul className="location-radio-tree">
+          {libraries.map((library) => {
+            const libraryLocations = locations.filter(
+              (location) => location.libraryId === library.id,
+            );
+            const nodes = buildLocationTree(libraryLocations);
+            const libraryValue = `library:${library.id}`;
+            const count = counts?.get(libraryValue);
+            return (
+              <li
+                className="location-radio-node location-radio-node--library"
+                key={library.id}
+              >
+                <Choice
+                  id={`${name}-library-${library.id}`}
+                  name={name}
+                  value={libraryValue}
+                  label={library.name}
+                  ariaLabel={countLabel(library.name, count)}
+                  count={count}
+                  selected={value === libraryValue}
+                  onValueChange={onValueChange}
+                />
+                {nodes.length > 0 ? (
+                  <NodeList
+                    nodes={nodes}
+                    name={name}
+                    prefix={`${name}-${library.id}`}
+                    labelPrefix={library.name}
+                    selected={value}
+                    counts={counts}
+                    onValueChange={onValueChange}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : tree.length > 0 ? (
         <NodeList
           nodes={tree}
           name={name}
