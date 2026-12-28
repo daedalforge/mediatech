@@ -69,6 +69,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
       return {
         listTop: list?.top ?? -1,
         headerHeight: document.querySelector(".mobile-appbar")?.getBoundingClientRect().height ?? -1,
+        headerWidth: document.querySelector(".mobile-appbar")?.getBoundingClientRect().width ?? -1,
         firstBottom: first?.bottom ?? -1,
         viewportHeight: window.innerHeight,
         scrollWidth: document.documentElement.scrollWidth,
@@ -97,6 +98,7 @@ test.describe("carnet mobile — cartes par défaut", () => {
     })()`)) as {
       listTop: number;
       headerHeight: number;
+      headerWidth: number;
       firstBottom: number;
       viewportHeight: number;
       scrollWidth: number;
@@ -114,8 +116,9 @@ test.describe("carnet mobile — cartes par défaut", () => {
       cardContentHeight: number;
       statusHeight: number;
     };
-    expect(geometry.headerHeight).toBeGreaterThanOrEqual(140);
-    expect(geometry.listTop).toBeLessThanOrEqual(170);
+    const illustrationHeight = (geometry.headerWidth * 104) / 168;
+    expect(Math.abs(geometry.headerHeight - illustrationHeight)).toBeLessThan(2);
+    expect(geometry.listTop).toBeLessThanOrEqual(geometry.headerHeight + 20);
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
     expect(geometry.firstBottom).toBeGreaterThan(0);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
