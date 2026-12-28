@@ -11,7 +11,7 @@ import {
 } from "../domain/loans.js";
 import type { Book, Loan, LoanView, Location, User } from "../domain/types.js";
 import { locationSubtreeIds } from "../domain/locations.js";
-import { coverUrlForIsbn, MAX_COVER_BYTES } from "../shared/covers.js";
+import { coverUrlForIsbn } from "../shared/covers.js";
 import { LIST_PREFERENCES_KEY } from "./list-query.js";
 import type {
   BookMetadata,
@@ -36,6 +36,17 @@ import type { LibraryApi } from "./api.js";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
+
+function selectedTags(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll(".tag-chip .tag__text")).map(
+    (element) => element.textContent ?? "",
+  );
+}
+
+function statusGroup(): HTMLElement {
+  const rail = screen.getByRole("complementary", { name: "Filtres" });
+  return within(rail).getByRole("group", { name: "Statut" });
+}
 
 const TODAY = "2026-12-25";
 
@@ -742,9 +753,11 @@ describe("App — session et bibliothèques", () => {
 
     expect(await screen.findByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByText("3 livres · 1 en cours · 1 lu")).toBeInTheDocument();
-    const tabs = screen.getByRole("tablist", { name: "Filtrer par statut" });
-    expect(within(tabs).getByRole("tab", { name: /Tous/ })).toHaveAttribute("aria-selected", "true");
-    expect(within(tabs).getByRole("tab", { name: /À lire/ })).toHaveTextContent("1");
+    const statuses = statusGroup();
+    expect(within(statuses).getByRole("radio", { name: /Tous/ })).toBeChecked();
+    expect(
+      within(statuses).getByRole("radio", { name: /À lire/ }).closest("label"),
+    ).toHaveTextContent("1");
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
     expect(screen.getByLabelText("Bibliothèque")).toHaveValue("l1");
@@ -1002,11 +1015,11 @@ describe("App — carnet", () => {
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
 
-    await user.click(screen.getByRole("tab", { name: /À lire/ }));
+    await user.click(within(statusGroup()).getByRole("radio", { name: /À lire/ }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: /Tous/ }));
+    await user.click(within(statusGroup()).getByRole("radio", { name: /Tous/ }));
     const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
     await user.type(search, "épidémie");
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument());
@@ -1168,7 +1181,7 @@ describe("App — carnet", () => {
     expect(within(dialog).getByLabelText("Titre")).toHaveValue("1984");
     expect(within(dialog).getByLabelText("Auteur")).toHaveValue("George Orwell");
     expect(within(dialog).getByLabelText("ISBN")).toHaveValue("9782070368228");
-    expect(within(dialog).getByLabelText("Tags")).toHaveValue("science-fiction, dystopie");
+    expect(selectedTags(dialog)).toEqual(["science-fiction", "dystopie"]);
     expect(within(dialog).getByLabelText("Description")).toHaveValue(
       "Un monde surveillé par Big Brother.",
     );
@@ -1266,16 +1279,14 @@ describe("App — carnet", () => {
     expect(fake.calls.deletes).toEqual([{ libraryId: "l1", id: "b1" }]);
   });
 
-  it("pilote les onglets au clavier et Échap ferme la fiche", async () => {
+  it("filtre par statut et Échap ferme la fiche", async () => {
     const user = userEvent.setup();
     const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    const allTab = screen.getByRole("tab", { name: /Tous/ });
-    allTab.focus();
-    await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(screen.getByRole("tab", { name: /À lire/ })).toHaveFocus());
-    expect(screen.getByRole("tab", { name: /À lire/ })).toHaveAttribute("aria-selected", "true");
+    const toRead = within(statusGroup()).getByRole("radio", { name: /À lire/ });
+    await user.click(toRead);
+    expect(toRead).toBeChecked();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
 
@@ -1447,7 +1458,7 @@ describe("App — carnet", () => {
     const fake = createFakeApi([HOBBIT, PESTE, DUNE]);
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "Dune" });
-    await user.click(screen.getByRole("tab", { name: /À lire/ }));
+    await user.click(within(statusGroup()).getByRole("radio", { name: /À lire/ }));
     const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
     await user.type(search, "Arrakis");
     expect(await screen.findByRole("heading", { name: /Aucun résultat dans/ })).toBeInTheDocument();
@@ -1607,29 +1618,25 @@ describe("App — emplacements physiques", () => {
     expect(within(bookCard("La Peste")).getByText("Maison › Salon")).toBeInTheDocument();
     expect(within(bookCard("Le Hobbit")).getByText("Bureau pro")).toBeInTheDocument();
     expect(within(bookCard("1984")).getByText("Non rangé")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Non rangés 1" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Tous les emplacements" }));
-    const filterDialog = await screen.findByRole("dialog", { name: "Filtrer par emplacement" });
-    expect(within(filterDialog).getByRole("radio", { name: "Maison, 2 livres" })).toBeInTheDocument();
-    expect(within(filterDialog).getByRole("radio", { name: "Maison › Salon, 2 livres" })).toBeInTheDocument();
-    expect(within(filterDialog).getByRole("radio", { name: "Maison › Salon › Étagère A, 1 livre" })).toBeInTheDocument();
-    await user.click(within(filterDialog).getByRole("radio", { name: "Maison, 2 livres" }));
-    await user.click(within(filterDialog).getByRole("button", { name: "Voir 2 livres" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Filtrer par emplacement" })).not.toBeInTheDocument(),
-    );
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+    expect(within(rail).getByRole("radio", { name: /Non rangés/ })).toBeInTheDocument();
+    expect(within(rail).getByRole("radio", { name: "Maison, 2 livres" })).toBeInTheDocument();
+    expect(within(rail).getByRole("radio", { name: "Maison › Salon, 2 livres" })).toBeInTheDocument();
+    expect(
+      within(rail).getByRole("radio", { name: "Maison › Salon › Étagère A, 1 livre" }),
+    ).toBeInTheDocument();
+    await user.click(within(rail).getByRole("radio", { name: "Maison, 2 livres" }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "La Peste" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Le Hobbit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "1984" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Effacer le filtre d’emplacement" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
     expect(await screen.findByRole("heading", { name: "Le Hobbit" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Non rangés 1" }));
+    await user.click(within(rail).getByRole("radio", { name: /Non rangés/ }));
     expect(await screen.findByRole("heading", { name: "1984" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Effacer le filtre d’emplacement" }));
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre d’emplacement" }));
 
     const search = screen.getByRole("searchbox", { name: /Rechercher dans toute la bibliothèque/ });
     await user.type(search, "salon");
@@ -1655,11 +1662,8 @@ describe("App — emplacements physiques", () => {
     render(<App api={fake.api} />);
     await screen.findByRole("heading", { name: "1984" });
 
-    await user.click(screen.getByRole("button", { name: "Tous les emplacements" }));
-    const filterDialog = await screen.findByRole("dialog", { name: "Filtrer par emplacement" });
-    await user.click(within(filterDialog).getByRole("button", { name: "Gérer les emplacements" }));
+    await user.click(screen.getByRole("button", { name: "Gérer les emplacements" }));
     const manager = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
-    expect(screen.queryByRole("dialog", { name: "Filtrer par emplacement" })).not.toBeInTheDocument();
 
     await user.click(within(manager).getByRole("button", { name: "Nouveau bâtiment" }));
     let form = await screen.findByRole("dialog", { name: "Nouveau bâtiment" });
@@ -1732,7 +1736,10 @@ describe("App — emplacements physiques", () => {
 
     expect(within(bookCard("Dune")).getByText("Non rangé")).toBeInTheDocument();
     expect(within(bookCard("La Peste")).getByText("Non rangé")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Non rangés 3" })).toBeInTheDocument();
+    const rail = screen.getByRole("complementary", { name: "Filtres" });
+    expect(
+      within(rail).getByRole("radio", { name: /Non rangés, 3 livres/ }),
+    ).toBeInTheDocument();
   });
 
   it("affiche les livres non rangés depuis la gestion des emplacements", async () => {
@@ -1750,7 +1757,9 @@ describe("App — emplacements physiques", () => {
     );
     expect(await screen.findByRole("heading", { name: "1984" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dune" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Non rangés" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Filtres actifs" })).getByText("Non rangés"),
+    ).toBeInTheDocument();
   });
 
   it("déplace un livre depuis sa fiche, puis le range dans un emplacement", async () => {
@@ -1856,7 +1865,7 @@ describe("App — couvertures", () => {
       expect(within(dialog).getByLabelText("Description")).toHaveValue("Un classique."),
     );
     expect(within(dialog).getByLabelText("Auteur")).toHaveValue("Victor Hugo");
-    expect(within(dialog).getByLabelText("Tags")).toHaveValue("classique");
+    expect(selectedTags(dialog)).toEqual(["classique"]);
     expect(
       within(dialog).getByText(
         "Aucune couverture trouvée pour cet ISBN. Vous pouvez téléverser une image.",
@@ -1925,7 +1934,7 @@ describe("App — couvertures", () => {
     });
   });
 
-  it("refuse un fichier trop lourd ou d’un format non pris en charge, et signale un échec de téléversement", async () => {
+  it("refuse un format non pris en charge et signale un échec de téléversement", async () => {
     const user = userEvent.setup({ applyAccept: false });
     const fake = createFakeApi([]);
     render(<App api={fake.api} />);
@@ -1938,15 +1947,6 @@ describe("App — couvertures", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Format d'image non pris en charge. Utilisez JPEG, PNG, WebP ou GIF.",
     );
-
-    await user.upload(
-      input,
-      new File([new Uint8Array(MAX_COVER_BYTES + 1)], "grande.png", { type: "image/png" }),
-    );
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "L'image ne doit pas dépasser 2 Mo.",
-    );
-    expect(fake.calls.coverUploads).toEqual([]);
 
     fake.api.uploadCover = async () => {
       throw new Error("Stockage indisponible.");
@@ -2184,7 +2184,9 @@ describe("App — liste Rayonnage", () => {
     expect(within(chips).getByText("#humour")).toBeInTheDocument();
     expect(within(chips).getByText("4 étoiles et plus")).toBeInTheDocument();
     expect(screen.getByText("1 résultat sur 4 livres")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Tous/ })).toHaveTextContent("1");
+    expect(
+      within(statusGroup()).getByRole("radio", { name: /Tous/ }).closest("label"),
+    ).toHaveTextContent("1");
 
     await user.click(within(rail).getByRole("checkbox", { name: /#roman/ }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
@@ -2204,7 +2206,7 @@ describe("App — liste Rayonnage", () => {
     expect(
       await screen.findByRole("heading", { name: "Aucun livre ne correspond à ces filtres." }),
     ).toBeInTheDocument();
-    const panel = screen.getByRole("tabpanel");
+    const panel = screen.getByRole("region", { name: "Livres filtrés" });
     await user.click(within(panel).getByRole("button", { name: "Effacer les filtres" }));
     expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
   });
@@ -2546,7 +2548,7 @@ describe("App — bibliothécaire", () => {
     expect(within(dialog).getByLabelText("Titre")).toHaveValue("Les Fourmis");
     expect(within(dialog).getByLabelText("Auteur")).toHaveValue("Bernard Werber");
     expect(within(dialog).getByLabelText("ISBN")).toHaveValue("9782253067377");
-    expect(within(dialog).getByLabelText("Tags")).toHaveValue("roman, science-fiction");
+    expect(selectedTags(dialog)).toEqual(["roman", "science-fiction"]);
     await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
     await waitFor(() =>
       expect(

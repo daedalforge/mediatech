@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import { FILTERS, FILTER_ORDER, type FilterKey } from "../filters.js";
 import {
   INFO_FILTERS,
   LOAN_FILTERS,
@@ -10,6 +11,11 @@ import {
 } from "../list-query.js";
 
 interface FacetFiltersProps {
+  readonly status: FilterKey;
+  readonly statusCounts: Readonly<Record<FilterKey, number>>;
+  readonly onStatusChange: (filter: FilterKey) => void;
+  /** Contrôle d'emplacement partagé (arborescence desktop ou sélecteur mobile). */
+  readonly locationFilters: ReactNode;
   readonly facets: FacetSelection;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
@@ -25,6 +31,10 @@ interface FacetFiltersProps {
 }
 
 export function FacetFilters({
+  status,
+  statusCounts,
+  onStatusChange,
+  locationFilters,
   facets,
   tagOptions,
   tagCounts,
@@ -39,12 +49,33 @@ export function FacetFilters({
   onLoanChange,
 }: FacetFiltersProps) {
   const uid = useId();
+  const statusName = `status-${uid}`;
   const ratingName = `rating-${uid}`;
   const infoName = `info-${uid}`;
   const loanName = `loan-${uid}`;
 
   return (
     <div className="facets">
+      <fieldset className="facet">
+        <legend className="facet__legend">Statut</legend>
+        <div className="facet__options">
+          {FILTER_ORDER.map((option) => (
+            <label className="check-row" key={option}>
+              <input
+                type="radio"
+                name={statusName}
+                checked={status === option}
+                onChange={() => onStatusChange(option)}
+              />
+              <span className="check-row__label">{FILTERS[option].tabLabel}</span>
+              <span className="check-row__count">{statusCounts[option]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {locationFilters}
+
       <fieldset className="facet">
         <legend className="facet__legend">
           <span>Tags</span>

@@ -7,13 +7,18 @@ import {
   type LoanFilter,
   type RatingFilter,
 } from "../list-query.js";
+import { FILTERS, type FilterKey } from "../filters.js";
 import { FilterChip } from "./FilterChip.js";
 
 interface ActiveFiltersProps {
+  readonly status: FilterKey;
+  readonly locationLabel: string | null;
   readonly facets: FacetSelection;
   readonly tagOrder: readonly string[];
   readonly infoFilter: InfoFilter;
   readonly loanFilter: LoanFilter;
+  readonly onRemoveStatus: () => void;
+  readonly onRemoveLocation: () => void;
   readonly onRemoveTag: (tag: string) => void;
   readonly onRemoveRating: () => void;
   readonly onRemoveInfo: () => void;
@@ -25,10 +30,14 @@ function ratingLabel(rating: RatingFilter): string {
 }
 
 export function ActiveFilters({
+  status,
+  locationLabel,
   facets,
   tagOrder,
   infoFilter,
   loanFilter,
+  onRemoveStatus,
+  onRemoveLocation,
   onRemoveTag,
   onRemoveRating,
   onRemoveInfo,
@@ -36,6 +45,8 @@ export function ActiveFilters({
 }: ActiveFiltersProps) {
   const selectedTags = tagOrder.filter((tag) => facets.tags.has(tag));
   const hasChips =
+    status !== "all" ||
+    locationLabel !== null ||
     selectedTags.length > 0 ||
     facets.rating !== "all" ||
     infoFilter !== "all" ||
@@ -44,6 +55,20 @@ export function ActiveFilters({
 
   return (
     <div className="active-filters" role="group" aria-label="Filtres actifs">
+      {status !== "all" ? (
+        <FilterChip
+          label={FILTERS[status].tabLabel}
+          removeLabel={`Retirer le filtre ${FILTERS[status].tabLabel}`}
+          onRemove={onRemoveStatus}
+        />
+      ) : null}
+      {locationLabel !== null ? (
+        <FilterChip
+          label={locationLabel}
+          removeLabel="Retirer le filtre d’emplacement"
+          onRemove={onRemoveLocation}
+        />
+      ) : null}
       {selectedTags.map((tag) => (
         <FilterChip
           key={tag}

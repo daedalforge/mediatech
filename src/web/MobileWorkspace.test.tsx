@@ -193,7 +193,7 @@ describe("carnet mobile — cartes par défaut", () => {
     expect(screen.getByRole("button", { name: /Réglages/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter un livre" })).toBeInTheDocument();
 
-    const panel = screen.getByRole("tabpanel", { name: /Tous/ });
+    const panel = screen.getByRole("region", { name: "Livres filtrés" });
     expect(panel.querySelectorAll(".book-item")).toHaveLength(2);
     expect(container.querySelector(".books")).not.toBeNull();
     expect(container.querySelector(".mobile-book-list")).toBeNull();

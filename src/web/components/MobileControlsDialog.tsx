@@ -1,5 +1,6 @@
 import type { LocationFilter } from "../../domain/locations.js";
 import type { Book, Location } from "../../domain/types.js";
+import type { FilterKey } from "../filters.js";
 import { plural } from "../format.js";
 import type {
   BookSort,
@@ -21,6 +22,9 @@ interface MobileControlsDialogProps {
   readonly open: boolean;
   readonly query: string;
   readonly onQueryChange: (query: string) => void;
+  readonly status: FilterKey;
+  readonly statusCounts: Readonly<Record<FilterKey, number>>;
+  readonly onStatusChange: (filter: FilterKey) => void;
   readonly facets: FacetSelection;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
@@ -52,6 +56,9 @@ export function MobileControlsDialog({
   open,
   query,
   onQueryChange,
+  status,
+  statusCounts,
+  onStatusChange,
   facets,
   tagOptions,
   tagCounts,
@@ -104,6 +111,19 @@ export function MobileControlsDialog({
       />
       <div className="mobile-controls__section">
         <FacetFilters
+          status={status}
+          statusCounts={statusCounts}
+          onStatusChange={onStatusChange}
+          locationFilters={
+            <div className="facet mobile-controls__location-filter">
+              <LocationSelect
+                locations={locations}
+                books={locationScopeBooks}
+                filter={locationFilter}
+                onChange={onLocationChange}
+              />
+            </div>
+          }
           facets={facets}
           tagOptions={tagOptions}
           tagCounts={tagCounts}
@@ -116,14 +136,6 @@ export function MobileControlsDialog({
           onRatingChange={onRatingChange}
           onInfoChange={onInfoChange}
           onLoanChange={onLoanChange}
-        />
-      </div>
-      <div className="mobile-controls__section mobile-controls__location">
-        <LocationSelect
-          locations={locations}
-          books={locationScopeBooks}
-          filter={locationFilter}
-          onChange={onLocationChange}
         />
       </div>
       <div className="mobile-controls__section mobile-controls__display">

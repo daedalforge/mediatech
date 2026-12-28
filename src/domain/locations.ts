@@ -132,6 +132,28 @@ export function countUnlocatedBooks(books: readonly Book[]): number {
   return books.filter((book) => book.locationId === null).length;
 }
 
+/** Compteurs du filtre d'emplacement : total, non rangés et chaque emplacement (sous-niveaux compris). */
+export interface LocationFilterCounts {
+  readonly all: number;
+  readonly unlocated: number;
+  readonly byLocation: ReadonlyMap<string, number>;
+}
+
+export function locationFilterCounts(
+  books: readonly Book[],
+  locations: readonly Location[],
+): LocationFilterCounts {
+  const byLocation = new Map<string, number>();
+  for (const location of locations) {
+    byLocation.set(location.id, countBooksInLocation(books, locations, location.id));
+  }
+  return {
+    all: books.length,
+    unlocated: countUnlocatedBooks(books),
+    byLocation,
+  };
+}
+
 /** Combinaison d'un filtre de liste par emplacement. */
 export type LocationFilter =
   | { readonly kind: "all" }

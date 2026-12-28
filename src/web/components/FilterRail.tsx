@@ -1,3 +1,6 @@
+import type { LocationFilter } from "../../domain/locations.js";
+import type { Book, Location } from "../../domain/types.js";
+import type { FilterKey } from "../filters.js";
 import type {
   FacetSelection,
   InfoFilter,
@@ -5,8 +8,16 @@ import type {
   RatingFilter,
 } from "../list-query.js";
 import { FacetFilters } from "./FacetFilters.js";
+import { LocationFacet } from "./LocationFacet.js";
 
 interface FilterRailProps {
+  readonly status: FilterKey;
+  readonly statusCounts: Readonly<Record<FilterKey, number>>;
+  readonly onStatusChange: (filter: FilterKey) => void;
+  readonly locations: readonly Location[];
+  readonly locationScopeBooks: readonly Book[];
+  readonly locationFilter: LocationFilter;
+  readonly onLocationChange: (filter: LocationFilter) => void;
   readonly facets: FacetSelection;
   readonly tagOptions: readonly string[];
   readonly tagCounts: Readonly<Record<string, number>>;
@@ -24,6 +35,13 @@ interface FilterRailProps {
 }
 
 export function FilterRail({
+  status,
+  statusCounts,
+  onStatusChange,
+  locations,
+  locationScopeBooks,
+  locationFilter,
+  onLocationChange,
   facets,
   tagOptions,
   tagCounts,
@@ -58,6 +76,17 @@ export function FilterRail({
         auxquels il manque au moins une information.
       </p>
       <FacetFilters
+        status={status}
+        statusCounts={statusCounts}
+        onStatusChange={onStatusChange}
+        locationFilters={
+          <LocationFacet
+            locations={locations}
+            books={locationScopeBooks}
+            filter={locationFilter}
+            onChange={onLocationChange}
+          />
+        }
         facets={facets}
         tagOptions={tagOptions}
         tagCounts={tagCounts}
