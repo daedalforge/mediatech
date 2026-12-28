@@ -662,6 +662,7 @@ fieldset.field > legend.field__label{margin-bottom:8px}
 .cover-upload{position:relative;cursor:pointer}
 .cover-upload:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .cover-upload.is-disabled{opacity:.55;cursor:not-allowed}
+@media (pointer:fine){.cover-upload--camera{display:none}}
 .panel__cover{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;width:100%}
 .panel__cover-missing{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%}
 .panel__cover-missing p{margin:0;font-size:11.5px;line-height:1.4;color:var(--ink-3)}

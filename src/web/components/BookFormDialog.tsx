@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
 import { findDuplicateBooks, normalizeTags } from "../../domain/library.js";
@@ -30,6 +29,7 @@ import {
 import { prepareCoverImage } from "../cover-image.js";
 import { AutocompleteInput } from "./AutocompleteInput.js";
 import { Cover } from "./Cover.js";
+import { CoverUploadButton } from "./CoverUploadButton.js";
 import { LocationPicker } from "./LocationPicker.js";
 import { Modal } from "./Modal.js";
 import { ScanIsbnDialog } from "./ScanIsbnDialog.js";
@@ -408,11 +408,8 @@ export function BookFormDialog({
     }
   }
 
-  async function handleCoverFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const input = event.currentTarget;
-    const file = input.files?.[0] ?? null;
-    input.value = "";
-    if (!file || uploadBusy || submitting) return;
+  async function handleCoverFile(file: File): Promise<void> {
+    if (uploadBusy || submitting) return;
     cancelCoverRetrieval();
     cancelMissingInfoRetrieval();
     setMissingInfoNotice(null);
@@ -840,21 +837,22 @@ export function BookFormDialog({
                     : "Utilisez « Rechercher les informations manquantes » pour récupérer la couverture par ISBN, ou téléversez une image (JPEG, PNG, WebP, GIF, 2 Mo maximum)."}
               </p>
               <div className="cover-field__actions">
-                <label
-                  className={`btn btn--secondary btn--small cover-upload${uploadBusy || coverBusy || submitting ? " is-disabled" : ""}`}
-                  aria-disabled={uploadBusy || coverBusy || submitting ? true : undefined}
-                >
-                  {uploadBusy ? "Téléversement…" : "Téléverser une couverture"}
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    aria-label="Téléverser une couverture"
-                    disabled={uploadBusy || coverBusy || submitting}
-                    aria-describedby="cover-hint"
-                    onChange={(event) => void handleCoverFileChange(event)}
-                  />
-                </label>
+                <CoverUploadButton
+                  label="Téléverser une couverture"
+                  busy={uploadBusy}
+                  disabled={coverBusy || submitting}
+                  describedBy="cover-hint"
+                  onFile={handleCoverFile}
+                />
+                <CoverUploadButton
+                  label="Prendre une photo"
+                  variant="secondary"
+                  icon="i-camera"
+                  capture="environment"
+                  disabled={uploadBusy || coverBusy || submitting}
+                  describedBy="cover-hint"
+                  onFile={handleCoverFile}
+                />
                 {cover !== null ? (
                   <button
                     className="btn btn--quiet btn--small"

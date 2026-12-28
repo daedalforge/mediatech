@@ -652,6 +652,22 @@ describe("BookFormDialog — suggestions et tags", () => {
 });
 
 describe("BookFormDialog — couverture téléversée", () => {
+  it("propose de prendre une photo avec la caméra arrière", async () => {
+    const user = userEvent.setup();
+    const harness = renderForm([]);
+    const camera = screen.getByLabelText("Prendre une photo");
+    expect(camera).toHaveAttribute("capture", "environment");
+    const image = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      "photo.png",
+      { type: "image/png" },
+    );
+
+    await user.upload(camera, image);
+    expect(await screen.findByText("Couverture téléversée.")).toBeInTheDocument();
+    expect(harness.onUploadCover).toHaveBeenCalledWith(image);
+  });
+
   it("transmet une image redimensionnée quand le fichier dépasse 2 Mo", async () => {
     const user = userEvent.setup();
     const prepared = new File([new Uint8Array([1, 2, 3])], "grande.jpg", {
