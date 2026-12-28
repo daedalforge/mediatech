@@ -36,23 +36,29 @@ function sortedUnique(values: readonly string[]): string[] {
   return [...seen.values()].sort((first, second) => COLLATOR.compare(first, second));
 }
 
+/**
+ * Tags déjà présents dans les livres fournis, dédupliqués et triés.
+ * Appelé avec tous les livres accessibles, il réunit les tags de toutes les bibliothèques.
+ */
+export function tagSuggestions(books: readonly Book[]): readonly string[] {
+  return sortedUnique(books.flatMap((book) => book.tags));
+}
+
 /** Construit les suggestions partagées de tous les champs texte à partir des livres existants. */
 export function formSuggestions(books: readonly Book[]): FormSuggestions {
   const titles: string[] = [];
   const authors: string[] = [];
   const isbns: string[] = [];
-  const tags: string[] = [];
   for (const book of books) {
     titles.push(book.title);
     if (book.author.trim() !== "") authors.push(book.author);
     if (book.isbn !== null && book.isbn.trim() !== "") isbns.push(book.isbn);
-    tags.push(...book.tags);
   }
   return {
     titles: sortedUnique(titles),
     authors: sortedUnique(authors),
     isbns: sortedUnique(isbns),
-    tags: sortedUnique(tags),
+    tags: [...tagSuggestions(books)],
   };
 }
 

@@ -5,6 +5,7 @@ import {
   foldSuggestionText,
   formSuggestions,
   hasExactSuggestion,
+  tagSuggestions,
 } from "./form-suggestions.js";
 
 function book(overrides: Partial<Book> & { readonly id: string; readonly title: string }): Book {
@@ -50,6 +51,23 @@ describe("formSuggestions", () => {
       isbns: [],
       tags: [],
     });
+  });
+});
+
+describe("tagSuggestions", () => {
+  it("réunit les tags de toutes les bibliothèques sans doublon", () => {
+    const tags = tagSuggestions([
+      book({ id: "a", title: "Dune", libraryId: "l1", tags: ["classique", "science-fiction"] }),
+      book({ id: "b", title: "Le Hobbit", libraryId: "l2", tags: ["fantasy", "Classique"] }),
+    ]);
+
+    expect(tags).toEqual(["classique", "fantasy", "science-fiction"]);
+  });
+
+  it("ignore les livres sans tags", () => {
+    expect(
+      tagSuggestions([book({ id: "a", title: "Dune", libraryId: "l1", tags: [] })]),
+    ).toEqual([]);
   });
 });
 

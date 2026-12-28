@@ -294,11 +294,11 @@ test.describe("carnet authentifié", () => {
     expect(createdLibrary.status()).toBe(201);
     const bd = (await createdLibrary.json()) as { id: string; name: string };
     const defaultBook = await request.post(`/api/libraries/${defaultLibraryId}/books`, {
-      data: { title: "Dune", author: "Frank Herbert" },
+      data: { title: "Dune", author: "Frank Herbert", tags: ["classique"] },
     });
     expect(defaultBook.status()).toBe(201);
     const bdBook = await request.post(`/api/libraries/${bd.id}/books`, {
-      data: { title: "Le Hobbit", author: "J. R. R. Tolkien" },
+      data: { title: "Le Hobbit", author: "J. R. R. Tolkien", tags: ["fantasy"] },
     });
     expect(bdBook.status()).toBe(201);
 
@@ -315,6 +315,12 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Ajouter un livre" }).click();
     const addDialog = page.getByRole("dialog", { name: "Ajouter un livre" });
     await expect(addDialog.getByLabel("Bibliothèque")).toHaveValue(defaultLibraryId);
+    await addDialog.getByLabel("Tags", { exact: true }).click();
+    await expect(addDialog.getByRole("option", { name: "fantasy" })).toBeVisible();
+    await expect(addDialog.getByRole("option", { name: "classique" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await addDialog.getByLabel("Titre", { exact: true }).fill("Le Hobbit");
+    await expect(addDialog.getByRole("option", { name: "Le Hobbit" })).toHaveCount(0);
     await addDialog.getByLabel("Bibliothèque").selectOption({ label: "BD" });
     await addDialog.getByLabel("Titre", { exact: true }).fill("Watchmen");
     await addDialog.getByRole("button", { name: "Ajouter le livre" }).click();
