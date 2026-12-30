@@ -5,23 +5,23 @@ import { ThemeHeaderArt } from "./ThemeHeaderArt.js";
 interface MobileAppBarProps {
   readonly title: string;
   readonly summary?: string | undefined;
-  readonly canOpenControls: boolean;
+  readonly canOpenControls?: boolean | undefined;
   readonly canAdd: boolean;
-  readonly activeFilterCount: number;
-  readonly onOpenControls: () => void;
+  readonly activeFilterCount?: number | undefined;
+  readonly onOpenControls?: (() => void) | undefined;
   readonly onAdd: () => void;
 }
 
 /**
- * Couche fixe du carnet mobile : titre, compteurs, recherche et ajout.
+ * Couche fixe du carnet mobile : titre, compteurs et ajout.
  * Le bandeau illustré reste dans le flux et défile avec la liste.
  */
 export function MobileAppBar({
   title,
   summary,
-  canOpenControls,
+  canOpenControls = false,
   canAdd,
-  activeFilterCount,
+  activeFilterCount = 0,
   onOpenControls,
   onAdd,
 }: MobileAppBarProps) {
@@ -50,7 +50,7 @@ export function MobileAppBar({
             {summary ? <p className="mobile-appbar__summary">{summary}</p> : null}
           </div>
           <div className="mobile-appbar__actions">
-            {canOpenControls ? (
+            {canOpenControls && onOpenControls ? (
               <button
                 className="icon-btn mobile-appbar__action"
                 type="button"

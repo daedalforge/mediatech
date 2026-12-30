@@ -19,26 +19,25 @@ async function prepareThemePage(page: Page, request: APIRequestContext): Promise
 }
 
 test.describe("thème et navigation desktop", () => {
-  test("choisit un thème dans Réglages, met à jour l'illustration et le retrouve après rechargement", async ({
+  test("choisit un thème dans Réglages › Apparence, met à jour l'illustration et le retrouve après rechargement", async ({
     page,
     request,
   }) => {
     await prepareThemePage(page, request);
     const art = page.locator(".masthead .theme-header-art");
     await expect(art).toHaveAttribute("src", "/theme-art/carnet.svg");
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "Réglages" });
-    await expect(settings).toBeVisible();
+    await page.getByRole("button", { name: /^Réglages/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+    await page.getByRole("tab", { name: "Apparence" }).click();
     const save = page.waitForResponse(
       (response) =>
         response.url().endsWith("/api/preferences/theme") &&
         response.request().method() === "PUT" &&
         response.ok(),
     );
-    await settings.getByRole("button", { name: "Clair Base claire", exact: true }).click();
+    await page.getByRole("button", { name: "Clair Base claire", exact: true }).click();
     await save;
-    await settings.getByRole("button", { name: "Fermer", exact: true }).click();
-    await expect(settings).toBeHidden();
+    await page.getByRole("button", { name: "Carnet", exact: true }).click();
     await expect(art).toHaveAttribute("src", "/theme-art/clair.svg");
 
     await page.evaluate("localStorage.clear()");
@@ -71,26 +70,24 @@ test.describe("thème et navigation mobile", () => {
       "page",
     );
 
-    await page.getByRole("button", { name: /^Réglages/ }).click();
-    let settings = page.getByRole("dialog", { name: "Réglages" });
-    await expect(settings).toBeVisible();
-    const settingsNav = settings.getByRole("navigation", { name: "Navigation principale" });
+    await navigation.getByRole("button", { name: /^Réglages/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
     await expect(
-      settingsNav.getByRole("button", { name: /^Réglages/ }),
+      navigation.getByRole("button", { name: /^Réglages/ }),
     ).toHaveAttribute("aria-current", "page");
+    await page.getByRole("tab", { name: "Apparence" }).click();
     const save = page.waitForResponse(
       (response) =>
         response.url().endsWith("/api/preferences/theme") &&
         response.request().method() === "PUT" &&
         response.ok(),
     );
-    await settings.getByRole("button", { name: "Sombre Base sombre", exact: true }).click();
+    await page.getByRole("button", { name: "Sombre Base sombre", exact: true }).click();
     await save;
-    await settingsNav.getByRole("button", { name: "Carnet", exact: true }).click();
-    await expect(settings).toBeHidden();
+    await navigation.getByRole("button", { name: "Carnet", exact: true }).click();
     await expect(art).toHaveAttribute("src", "/theme-art/sombre.svg");
 
-    await page.getByRole("button", { name: "Ouvrir le bibliothécaire" }).click();
+    await navigation.getByRole("button", { name: "Ouvrir le bibliothécaire" }).click();
     const assistant = page.getByRole("dialog", { name: "Le bibliothécaire" });
     await expect(assistant).toBeVisible();
     const assistantNav = assistant.getByRole("navigation", { name: "Navigation principale" });
@@ -98,10 +95,9 @@ test.describe("thème et navigation mobile", () => {
       assistantNav.getByRole("button", { name: "Ouvrir le bibliothécaire" }),
     ).toHaveAttribute("aria-current", "page");
     await assistantNav.getByRole("button", { name: /^Réglages/ }).click();
-    settings = page.getByRole("dialog", { name: "Réglages" });
-    await expect(settings).toBeVisible();
-    await settings.getByRole("button", { name: "Fermer", exact: true }).click();
-    await expect(settings).toBeHidden();
+    await expect(assistant).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+    await navigation.getByRole("button", { name: "Carnet", exact: true }).click();
 
     await page.evaluate("localStorage.clear()");
     await page.reload();

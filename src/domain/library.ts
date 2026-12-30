@@ -1,6 +1,6 @@
 import { isbn13FromIsbn10, normalizeIsbn } from "./isbn.js";
 import { READING_STATUSES } from "./types.js";
-import type { Book, BookPatch, NewBook, Rating, ReadingStatus } from "./types.js";
+import type { Book, BookPatch, LoanView, Location, NewBook, Rating, ReadingStatus } from "./types.js";
 
 export function isReadingStatus(value: unknown): value is ReadingStatus {
   return typeof value === "string" && (READING_STATUSES as readonly string[]).includes(value);
@@ -228,5 +228,84 @@ export function readingSummary(books: readonly Book[]): ReadingSummary {
     toRead: counts["to-read"],
     reading: counts.reading,
     read: counts.read,
+  };
+}
+
+export interface LibraryTagStat {
+  readonly name: string;
+  readonly count: number;
+}
+
+export interface LibraryStats {
+  readonly total: number;
+  readonly read: number;
+  readonly reading: number;
+  readonly toRead: number;
+  readonly readPercent: number;
+  readonly readingPercent: number;
+  readonly averageRating: number | null;
+  readonly ratedCount: number;
+  readonly activeLoanCount: number;
+  readonly locationCount: number;
+  readonly unlocatedCount: number;
+  readonly topTags: readonly LibraryTagStat[];
+}
+
+/**
+ * Calcule les statistiques pures d'une bibliothèque (répartition des statuts,
+ * note moyenne, prêts actifs, emplacements, non rangés et principaux tags).
+ */
+export function libraryStats(
+  libraryId: string,
+  books: readonly Book[],
+  locations: readonly Location[],
+  loans: readonly LoanView[],
+  topTagsLimit = 6,
+): LibraryStats {
+  const libraryBooks = books.filter((book) => book.libraryId === libraryId);
+  const summary = readingSummary(libraryBooks);
+  const bookIds = new Set(libraryBooks.map((book) => book.id));
+  let ratingSum = 0;
+  let ratedCount = 0;
+  let unlocatedCount = 0;
+  const tagCounts = new Map<string, number>();
+
+  for (const book of libraryBooks) {
+    if (book.rating !== null) {
+      ratingSum += book.rating;
+      ratedCount += 1;
+    }
+    if (book.locationId === null) unlocatedCount += 1;
+    for (const tag of book.tags) {
+      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+    }
+  }
+
+  let activeLoanCount = 0;
+  for (const loan of loans) {
+    if (loan.returnedOn === null && bookIds.has(loan.bookId)) {
+      activeLoanCount += 1;
+    }
+  }
+
+  const locationCount = locations.filter((location) => location.libraryId === libraryId).length;
+  const topTags = [...tagCounts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "fr"))
+    .slice(0, Math.max(0, topTagsLimit));
+
+  return {
+    total: summary.total,
+    read: summary.read,
+    reading: summary.reading,
+    toRead: summary.toRead,
+    readPercent: summary.total === 0 ? 0 : Math.round((summary.read / summary.total) * 100),
+    readingPercent: summary.total === 0 ? 0 : Math.round((summary.reading / summary.total) * 100),
+    averageRating: ratedCount === 0 ? null : Math.round((ratingSum / ratedCount) * 10) / 10,
+    ratedCount,
+    activeLoanCount,
+    locationCount,
+    unlocatedCount,
+    topTags,
   };
 }

@@ -776,8 +776,24 @@ export function BookFormDialog({
 
       {mode === "add" ? (
         <form className="lookup" role="search" aria-labelledby="lookup-title" onSubmit={(event) => void handleLookup(event)}>
-          <h3 className="lookup__title" id="lookup-title">Rechercher un livre</h3>
-          <p className="lookup__hint" id="lookup-hint">Par titre, auteur ou ISBN. La BnF est interrogée en priorité pour les ISBN.</p>
+          <button
+            className="lookup__scan-banner"
+            type="button"
+            onClick={() => setScanOpen(true)}
+            disabled={submitting}
+            aria-haspopup="dialog"
+          >
+            <Icon name="i-camera" />
+            <span>
+              <strong>Scanner l’ISBN avec la caméra</strong>
+              <small aria-hidden="true">Préremplissage et couverture automatiques BnF / Open Library</small>
+            </span>
+          </button>
+          <div className="lookup__head">
+            <h3 className="lookup__title" id="lookup-title">Catalogues publics (livres hors bibliothèque)</h3>
+            <span className="lookup__badge">Open Library · BnF</span>
+          </div>
+          <p className="lookup__hint" id="lookup-hint">Cherchez par titre, auteur ou ISBN sans avoir besoin de l’ISBN. La BnF est interrogée en priorité pour les ISBN.</p>
           <div className="lookup__row">
             <label className="sr-only" htmlFor="lookup-input">Titre, auteur ou ISBN</label>
             <input
@@ -797,17 +813,7 @@ export function BookFormDialog({
               {lookupBusy ? "Recherche…" : "Rechercher"}
             </button>
           </div>
-          <p className="lookup__examples" id="lookup-examples">Exemples&nbsp;: 9782070368228, «&nbsp;La Peste&nbsp;», «&nbsp;Tolkien&nbsp;».</p>
-          <button
-            className="btn btn--secondary btn--small lookup__scan"
-            type="button"
-            onClick={() => setScanOpen(true)}
-            disabled={submitting}
-            aria-haspopup="dialog"
-          >
-            <Icon name="i-camera" />
-            <span>Scanner l’ISBN avec la caméra</span>
-          </button>
+          <p className="lookup__examples" id="lookup-examples">Exemples&nbsp;: «&nbsp;Fondation&nbsp;», «&nbsp;Tolkien&nbsp;», 9782070368228.</p>
           <p
             className={`lookup__status${lookupMessage?.error ? " is-error" : ""}`}
             role="status"
@@ -819,7 +825,7 @@ export function BookFormDialog({
             <ul className="lookup__results">
               {lookupResults.map((candidate, index) => {
                 const label = `Préremplir le formulaire avec ${candidate.title}${candidate.author ? `, de ${candidate.author}` : ""}`;
-                const meta = [candidate.author, candidate.isbn ? `ISBN ${candidate.isbn}` : ""].filter(Boolean).join(" · ");
+                const meta = [candidate.author, candidate.isbn ? `ISBN ${candidate.isbn}` : "", candidate.source ?? ""].filter(Boolean).join(" · ");
                 return (
                   <li key={`${candidate.title}-${candidate.isbn ?? index}`}>
                     <button

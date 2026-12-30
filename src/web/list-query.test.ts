@@ -323,6 +323,9 @@ describe("filtre par prêt", () => {
   it("distingue les prêtés, les empruntés, les retards et l'absence de prêt", () => {
     expect(matchesLoanFilter(null, "all")).toBe(true);
     expect(matchesLoanFilter(loans.dune ?? null, "all")).toBe(true);
+    expect(matchesLoanFilter(loans.dune ?? null, "active")).toBe(true);
+    expect(matchesLoanFilter(loans.etranger ?? null, "active")).toBe(true);
+    expect(matchesLoanFilter(null, "active")).toBe(false);
     expect(matchesLoanFilter(null, "none")).toBe(true);
     expect(matchesLoanFilter(loans.dune ?? null, "none")).toBe(false);
     expect(matchesLoanFilter(loans.dune ?? null, "lent")).toBe(true);
@@ -334,11 +337,13 @@ describe("filtre par prêt", () => {
     expect(matchesLoanFilter(null, "overdue")).toBe(false);
     expect(LOAN_FILTERS.map((option) => option.label)).toEqual([
       "Tous les prêts",
+      "Prêts en cours",
       "Prêtés",
       "Empruntés",
       "En retard",
       "Sans prêt",
     ]);
+    expect(loanFilterLabel("active")).toBe("Prêts en cours");
     expect(loanFilterLabel("overdue")).toBe("En retard");
   });
 
@@ -346,6 +351,7 @@ describe("filtre par prêt", () => {
     const activeLoan = (bookId: string): LoanView | null => loans[bookId] ?? null;
     expect(loanFacetCounts(BOOKS, activeLoan)).toEqual({
       all: 5,
+      active: 2,
       lent: 1,
       borrowed: 1,
       overdue: 1,

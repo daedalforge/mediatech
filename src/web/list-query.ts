@@ -3,6 +3,7 @@ import type { Book, LoanView } from "../domain/types.js";
 export type RatingFilter = "all" | "four-plus" | "unrated";
 export const LOAN_FILTERS = [
   { key: "all", label: "Tous les prêts" },
+  { key: "active", label: "Prêts en cours" },
   { key: "lent", label: "Prêtés" },
   { key: "borrowed", label: "Empruntés" },
   { key: "overdue", label: "En retard" },
@@ -97,6 +98,8 @@ export function matchesLoanFilter(loan: LoanView | null, filter: LoanFilter): bo
   switch (filter) {
     case "all":
       return true;
+    case "active":
+      return loan !== null;
     case "none":
       return loan === null;
     case "lent":
@@ -155,6 +158,7 @@ export function loanFacetCounts(
 ): Record<LoanFilter, number> {
   const counts: Record<LoanFilter, number> = {
     all: books.length,
+    active: 0,
     lent: 0,
     borrowed: 0,
     overdue: 0,
@@ -166,6 +170,7 @@ export function loanFacetCounts(
       counts.none += 1;
       continue;
     }
+    counts.active += 1;
     if (loan.direction === "lent") counts.lent += 1;
     else counts.borrowed += 1;
     if (loan.state === "overdue") counts.overdue += 1;
