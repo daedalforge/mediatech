@@ -782,6 +782,7 @@ export function BookFormDialog({
             onClick={() => setScanOpen(true)}
             disabled={submitting}
             aria-haspopup="dialog"
+            data-autofocus
           >
             <Icon name="i-camera" />
             <span>
@@ -884,7 +885,7 @@ export function BookFormDialog({
             ariaRequired
             ariaInvalid={titleError ? true : undefined}
             ariaDescribedBy={titleError ? "book-title-error" : undefined}
-            dataAutofocus
+            dataAutofocus={mode === "edit"}
             value={title}
             suggestions={suggestions.titles}
             onChange={(value) => {

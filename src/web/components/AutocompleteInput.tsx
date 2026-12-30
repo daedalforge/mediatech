@@ -109,7 +109,7 @@ export function AutocompleteInput({
         aria-required={ariaRequired}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}
-        data-autofocus={dataAutofocus}
+        data-autofocus={dataAutofocus ? true : undefined}
         value={value}
         onFocus={() => setOpen(true)}
         onChange={(event) => {

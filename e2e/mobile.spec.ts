@@ -225,6 +225,9 @@ test.describe("carnet mobile — Épure + En ce moment", () => {
     await page.getByRole("button", { name: "Ajouter un livre" }).click();
     const add = page.getByRole("dialog", { name: "Ajouter un livre" });
     await expect(add).toBeVisible();
+    await expect(
+      add.getByRole("button", { name: /Scanner l’ISBN avec la caméra/ }),
+    ).toBeFocused();
     const cameraUpload = add.getByLabel("Prendre une photo");
     await expect(cameraUpload).toBeVisible();
     await expect(cameraUpload).toHaveAttribute("capture", "environment");

@@ -10,10 +10,12 @@ afterEach(cleanup);
 function Harness({
   suggestions,
   showAllOnFocus = false,
+  dataAutofocus,
   onBlur,
 }: {
   readonly suggestions: readonly string[];
   readonly showAllOnFocus?: boolean;
+  readonly dataAutofocus?: boolean;
   readonly onBlur?: () => void;
 }) {
   const [value, setValue] = useState("");
@@ -27,6 +29,7 @@ function Harness({
         onChange={setValue}
         suggestions={suggestions}
         showAllOnFocus={showAllOnFocus}
+        dataAutofocus={dataAutofocus}
         onBlur={onBlur}
       />
       <button type="button">Après</button>
@@ -84,5 +87,14 @@ describe("AutocompleteInput", () => {
     await user.type(input, "x");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("n'expose data-autofocus que lorsqu'il est activé", () => {
+    const { rerender } = render(<Harness suggestions={[]} dataAutofocus={false} />);
+    const input = screen.getByRole("combobox", { name: "Champ" });
+    expect(input).not.toHaveAttribute("data-autofocus");
+
+    rerender(<Harness suggestions={[]} dataAutofocus />);
+    expect(input).toHaveAttribute("data-autofocus", "true");
   });
 });
