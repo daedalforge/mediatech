@@ -120,7 +120,8 @@ test.describe("carnet mobile — Épure + En ce moment", () => {
     expect(geometry.firstBottom).toBeLessThan(geometry.viewportHeight);
     expect(geometry.firstBottom).toBeGreaterThan(0);
     // Zéro débordement horizontal et bouton Filtres entièrement visible dans la largeur de l'écran
-    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
+    expect(geometry.viewportWidth).toBe(390);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(390);
     expect(geometry.controlsOverflow).toBe(false);
     expect(geometry.filterBtnWidth).toBeGreaterThan(50);
     expect(geometry.filterBtnRight).toBeLessThanOrEqual(geometry.viewportWidth);
@@ -281,7 +282,92 @@ test.describe("carnet mobile — Épure + En ce moment", () => {
       viewportWidth: number;
       tagOverflow: boolean;
     };
-    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth);
+    expect(geometry.viewportWidth).toBe(390);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(390);
     expect(geometry.tagOverflow).toBe(false);
+  });
+
+  test("plusieurs lectures En ce moment n'élargissent pas le viewport Android : bouton +, illustration et menus restent à l'écran", async ({
+    page,
+    request,
+  }) => {
+    const account = await createAccount(request, "Alex Android");
+    await attachSession(page, account);
+    const libraryId = await firstLibraryId(request);
+    for (const book of [
+      { title: "Dune — édition intégrale", author: "Frank Herbert", status: "reading" },
+      { title: "Sapiens", author: "Yuval Noah Harari", status: "reading" },
+      { title: "Le Problème à trois corps", author: "Liu Cixin", status: "reading" },
+      { title: "Hypérion", author: "Dan Simmons", status: "reading" },
+      { title: "La Peste", author: "Albert Camus", status: "to-read" },
+    ]) {
+      const response = await request.post(`/api/libraries/${libraryId}/books`, { data: book });
+      expect(response.status()).toBe(201);
+    }
+
+    for (const screenWidth of [390, 320]) {
+      await page.setViewportSize({ width: screenWidth, height: 800 });
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+      await expect(page.locator(".now-card")).toHaveCount(4);
+
+      const layout = (await page.evaluate(`(() => {
+        const addBtn = document.querySelector(".mobile-appbar__action--add")?.getBoundingClientRect();
+        const band = document.querySelector(".mobile-theme-band")?.getBoundingClientRect();
+        const nav = document.querySelector(".mobile-bottom-nav")?.getBoundingClientRect();
+        const strip = document.querySelector(".now-strip");
+        return {
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          docScrollWidth: document.documentElement.scrollWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+          scale: window.visualViewport?.scale ?? 1,
+          addLeft: addBtn?.left ?? -1,
+          addRight: addBtn?.right ?? -1,
+          addBottom: addBtn?.bottom ?? -1,
+          bandLeft: band?.left ?? -1,
+          bandWidth: band?.width ?? -1,
+          navLeft: nav?.left ?? -1,
+          navRight: nav?.right ?? -1,
+          navTop: nav?.top ?? -1,
+          navBottom: nav?.bottom ?? -1,
+          stripClientWidth: strip?.clientWidth ?? 0,
+          stripScrollWidth: strip?.scrollWidth ?? 0,
+        };
+      })()`)) as {
+        innerWidth: number;
+        innerHeight: number;
+        docScrollWidth: number;
+        bodyScrollWidth: number;
+        scale: number;
+        addLeft: number;
+        addRight: number;
+        addBottom: number;
+        bandLeft: number;
+        bandWidth: number;
+        navLeft: number;
+        navRight: number;
+        navTop: number;
+        navBottom: number;
+        stripClientWidth: number;
+        stripScrollWidth: number;
+      };
+
+      expect(layout.innerWidth).toBe(screenWidth);
+      expect(layout.docScrollWidth).toBeLessThanOrEqual(screenWidth);
+      expect(layout.bodyScrollWidth).toBeLessThanOrEqual(screenWidth);
+      expect(layout.scale).toBe(1);
+      expect(layout.addLeft).toBeGreaterThan(0);
+      expect(layout.addRight).toBeLessThanOrEqual(screenWidth);
+      expect(layout.addBottom).toBeLessThan(layout.innerHeight);
+      expect(Math.round(layout.bandLeft)).toBe(0);
+      expect(Math.round(layout.bandWidth)).toBe(screenWidth);
+      expect(Math.round(layout.navLeft)).toBe(0);
+      expect(Math.round(layout.navRight)).toBe(screenWidth);
+      expect(layout.navTop).toBeGreaterThan(0);
+      expect(layout.navBottom).toBeLessThanOrEqual(layout.innerHeight + 1);
+      expect(layout.stripClientWidth).toBeLessThanOrEqual(screenWidth);
+      expect(layout.stripScrollWidth).toBeGreaterThan(layout.stripClientWidth);
+    }
   });
 });
