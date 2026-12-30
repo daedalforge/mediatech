@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="fr" data-theme="carnet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediatech — Proposition C : Studio</title>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("../public/fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
+
+:root{
+  --bg:#F2EFE8; --bg-deep:#E6E0D3; --surface:#FCFBF7; --surface-2:#F4F0E7; --surface-3:#E9E3D7;
+  --sidebar:#EAE5DA; --ink:#1A221D; --ink-2:#465047; --ink-3:#687067; --line:#DDD6C7; --line-strong:#C5BCAA;
+  --accent:#1F4A3D; --accent-hover:#17382F; --accent-ink:#FBF6EA; --accent-soft:#E0ECE6;
+  --brass:#B18543; --danger:#913E31; --danger-soft:#F5E6E2;
+  --st-toread-fg:#605D56; --st-toread-bg:#ECE9E2;
+  --st-reading-fg:#8B5A12; --st-reading-bg:#F8EED8;
+  --st-read-fg:#2E5B45; --st-read-bg:#E3EFE7;
+  --serif:"Instrument Serif", Georgia, serif;
+  --sans:"Instrument Sans", system-ui, -apple-system, sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+[data-theme="clair"]{
+  --bg:#F5F7F6; --bg-deep:#E7ECEA; --surface:#FFFFFF; --surface-2:#F6F8F7; --surface-3:#EAEFED;
+  --sidebar:#EFF3F1; --ink:#15201C; --ink-2:#3F4E46; --ink-3:#607068; --line:#DDE5E1; --line-strong:#C2CDC7;
+  --accent:#285A77; --accent-hover:#1F475F; --accent-ink:#FFFFFF; --accent-soft:#E2ECF2;
+}
+[data-theme="sombre"]{
+  --bg:#0E1316; --bg-deep:#080C0E; --surface:#151C20; --surface-2:#1C252B; --surface-3:#243038;
+  --sidebar:#11171B; --ink:#EDF2F4; --ink-2:#BDC9CF; --ink-3:#8A99A1; --line:#263239; --line-strong:#3C4C55;
+  --accent:#8CBEDD; --accent-hover:#A4CEE7; --accent-ink:#0C171D; --accent-soft:#20333F;
+  --brass:#D4AC6D; --danger:#F0A69B; --danger-soft:#3A2320;
+  --st-toread-fg:#C4CDD1; --st-toread-bg:#2A3338;
+  --st-reading-fg:#F2C77A; --st-reading-bg:#3A2F1D;
+  --st-read-fg:#9BD2B5; --st-read-bg:#22382D;
+}
+[data-theme="hiver"]{
+  --bg:#E9F1F4; --bg-deep:#D8E7EC; --surface:#FBFDFE; --surface-2:#F0F7F9; --surface-3:#DDECEF;
+  --sidebar:#E2EDF1; --ink:#0F2A34; --ink-2:#34525E; --ink-3:#54707B; --line:#CFE1E6; --line-strong:#B0CCD3;
+  --accent:#28606E; --accent-hover:#1F4D58; --accent-ink:#F7FCFD; --accent-soft:#D9EBEF;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Demo Bar */
+.demo-bar{
+  position:sticky;top:0;z-index:100;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;
+  padding:8px 18px;border-bottom:1px solid rgba(255,255,255,.12);
+  background:#15201C;color:#F0ECE2;font-size:12.5px;
+}
+.demo-bar__left,.demo-bar__right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.demo-bar__back{color:#D7A65A;text-decoration:none;font-weight:500}
+.demo-bar__badge{padding:2px 9px;border-radius:999px;background:rgba(215,166,90,.18);color:#F3D499;font-weight:600;font-size:11.5px}
+.demo-bar__seg{display:inline-flex;padding:2px;border-radius:999px;background:rgba(255,255,255,.08);gap:2px}
+.demo-bar__btn{border:0;background:transparent;color:#C8D1CA;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:500}
+.demo-bar__btn.is-on{background:#F0ECE2;color:#15201C}
+.demo-bar__nav a{color:#B9C4BD;text-decoration:none;padding:3px 8px;border-radius:6px;font-size:12px}
+.demo-bar__nav a.is-current{color:#fff;background:rgba(255,255,255,.15);font-weight:600}
+
+/* Stage */
+.stage{height:calc(100vh - 45px);display:flex}
+.stage.is-mobile{justify-content:center;align-items:flex-start;padding:28px 16px 48px;height:auto;min-height:calc(100vh - 45px);background:var(--bg-deep)}
+
+.studio-shell{
+  width:100%;height:100%;display:grid;grid-template-columns:232px minmax(0,1fr) 390px;
+  background:var(--bg);overflow:hidden;position:relative;
+}
+.studio-shell.no-inspector{grid-template-columns:232px minmax(0,1fr)}
+.stage.is-mobile .studio-shell{
+  width:390px;max-width:100%;height:812px;
+  border-radius:42px;border:9px solid #1C211E;
+  box-shadow:0 30px 70px rgba(15,20,18,.30);
+  display:flex;flex-direction:column;grid-template-columns:none;
+}
+
+/* LEFT SIDEBAR (Clean navigation, NOT a filter wall) */
+.sidebar{
+  background:var(--sidebar);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow-y:auto;padding:16px 12px;
+}
+.stage.is-mobile .sidebar{display:none}
+.sb-brand{
+  display:flex;align-items:center;justify-content:space-between;padding:4px 8px 14px;
+}
+.sb-brand strong{font-family:var(--serif);font-size:24px;font-weight:400;line-height:1}
+.sb-brand img{width:34px;height:22px;object-fit:cover;border-radius:5px;border:1px solid var(--line)}
+
+.sb-group{margin-bottom:18px}
+.sb-label{
+  font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+  color:var(--ink-3);padding:0 9px 6px;
+}
+.sb-item{
+  width:100%;border:0;background:transparent;border-radius:9px;
+  padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:13.5px;font-weight:500;color:var(--ink-2);text-align:left;transition:background .12s;
+}
+.sb-item:hover{background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink)}
+.sb-item.is-on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.sb-item__left{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-count{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.sb-item.is-on .sb-count{color:var(--accent);font-weight:700}
+.sb-sub{padding-left:22px;font-size:12.5px}
+
+/* CENTER PANE */
+.center-pane{display:flex;flex-direction:column;min-width:0;height:100%;overflow:hidden;background:var(--bg)}
+.stage.is-mobile .center-pane{flex:1}
+
+/* Universal Command Bar */
+.cmd-bar{
+  padding:12px 18px;border-bottom:1px solid var(--line);background:var(--surface);
+  display:flex;align-items:center;gap:10px;flex:none;position:relative;
+}
+.stage.is-mobile .cmd-bar{padding:12px 14px}
+.cmd-input-wrap{
+  flex:1;display:flex;align-items:center;gap:8px;
+  height:38px;padding:0 12px;border-radius:10px;
+  background:var(--surface-2);border:1px solid var(--line);transition:all .15s;
+}
+.cmd-input-wrap:focus-within{background:var(--surface);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cmd-input-wrap input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:14px}
+.cmd-kbd{
+  font-size:11px;padding:2px 6px;border-radius:5px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink-3);font-family:monospace;
+}
+.stage.is-mobile .cmd-kbd{display:none}
+.btn-new{
+  height:38px;padding:0 13px;border-radius:10px;border:0;
+  background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:600;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.btn-new:hover{background:var(--accent-hover)}
+.stage.is-mobile .btn-new span{display:none}
+
+/* Live Smart Command Suggestions dropdown */
+.cmd-suggest{
+  position:absolute;top:calc(100% - 2px);left:18px;right:18px;z-index:35;
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;
+  box-shadow:0 16px 40px rgba(0,0,0,.15);padding:6px;display:flex;flex-direction:column;gap:3px;
+}
+.cmd-opt{
+  border:0;background:transparent;padding:9px 11px;border-radius:8px;text-align:left;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;
+}
+.cmd-opt:hover{background:var(--accent-soft);color:var(--accent)}
+
+/* Mobile quick pills */
+.m-views{
+  display:none;gap:6px;padding:9px 14px;overflow-x:auto;scrollbar-width:none;
+  border-bottom:1px solid var(--line);background:var(--surface);flex:none;
+}
+.stage.is-mobile .m-views{display:flex}
+.m-pill{
+  flex:none;height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:500;
+}
+.m-pill.is-on{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+
+/* Center scroll list */
+.center-scroll{flex:1;overflow-y:auto;padding:16px 18px 28px}
+.stage.is-mobile .center-scroll{padding:12px 14px 80px}
+.view-header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:14px}
+.view-header h1{font-family:var(--serif);font-size:32px;font-weight:400;line-height:1}
+.view-meta{font-size:12.5px;color:var(--ink-3)}
+
+/* Ultra-fluid compact rows */
+.rows-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+}
+.st-row{
+  display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;
+  padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .12s;
+}
+.st-row:last-child{border-bottom:0}
+.st-row:hover{background:var(--surface-2)}
+.st-row.is-selected{background:var(--accent-soft)}
+.st-cover{
+  width:36px;height:52px;border-radius:5px;color:#fff;padding:5px 4px 4px 7px;
+  display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;flex:none;
+}
+.st-cover::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:rgba(0,0,0,.22)}
+.st-cover span{font-family:var(--serif);font-size:10px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st-main{min-width:0}
+.st-title{font-family:var(--serif);font-size:19px;line-height:1.12;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-sub{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.st-right{display:flex;align-items:center;gap:8px;flex:none}
+.st-pill{
+  border:0;height:25px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;
+}
+.st-pill--to-read{background:var(--st-toread-bg);color:var(--st-toread-fg)}
+.st-pill--reading{background:var(--st-reading-bg);color:var(--st-reading-fg)}
+.st-pill--read{background:var(--st-read-bg);color:var(--st-read-fg)}
+.st-loan-tag{
+  font-size:11px;padding:2px 7px;border-radius:999px;background:var(--surface-3);color:var(--ink-2);font-weight:500;
+}
+.st-loan-tag.is-over{background:var(--danger-soft);color:var(--danger);font-weight:600}
+.stage.is-mobile .st-loan-tag{display:none}
+
+/* RIGHT INSPECTOR (Split-view — zero modal!) */
+.inspector{
+  background:var(--surface);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;height:100%;overflow-y:auto;padding:18px 20px 28px;
+}
+.stage.is-mobile .inspector{
+  position:absolute;inset:0;z-index:45;border-left:0;
+  transform:translateX(100%);transition:transform .22s var(--ease);
+}
+.stage.is-mobile .inspector.is-mobile-open{transform:translateX(0)}
+.insp-back{display:none;margin-bottom:14px;border:0;background:var(--surface-2);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;align-self:flex-start}
+.stage.is-mobile .insp-back{display:inline-flex;align-items:center;gap:6px}
+
+.insp-head{display:flex;gap:15px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.insp-head .st-cover{width:72px;height:106px;border-radius:7px;padding:9px 7px 7px 11px}
+.insp-head .st-cover span{font-size:14px;-webkit-line-clamp:3}
+.insp-head h2{font-family:var(--serif);font-size:26px;font-weight:400;line-height:1.06}
+.insp-head p{font-size:13.5px;color:var(--ink-2);margin-top:3px}
+
+.insp-sec{margin-bottom:16px}
+.insp-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);margin-bottom:6px;display:flex;justify-content:space-between}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.seg3 button{
+  height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);
+  font-size:12.5px;font-weight:600;color:var(--ink-2);
+}
+.seg3 button.is-on[data-st="to-read"]{background:var(--st-toread-bg);border-color:var(--st-toread-fg);color:var(--st-toread-fg)}
+.seg3 button.is-on[data-st="reading"]{background:var(--st-reading-bg);border-color:var(--st-reading-fg);color:var(--st-reading-fg)}
+.seg3 button.is-on[data-st="read"]{background:var(--st-read-bg);border-color:var(--st-read-fg);color:var(--st-read-fg)}
+
+.stars{display:flex;gap:3px}
+.stars button{border:0;background:transparent;font-size:22px;color:var(--line-strong);padding:0 3px}
+.stars button.is-on{color:var(--brass)}
+
+.ctrl{width:100%;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);font-size:13.5px}
+.ctrl:focus{background:var(--surface);border-color:var(--accent);outline:none}
+textarea.ctrl{height:auto;min-height:76px;padding:9px 10px;resize:vertical}
+.btn-xs{
+  height:32px;padding:0 11px;border-radius:8px;border:1px solid var(--line);
+  background:var(--surface-2);font-size:12.5px;font-weight:600;
+}
+.btn-xs--pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* Mobile Bottom Nav */
+.m-nav{
+  display:none;flex:none;grid-template-columns:repeat(3,1fr);
+  border-top:1px solid var(--line);background:var(--surface);padding:6px 8px 10px;
+}
+.stage.is-mobile .m-nav{display:grid}
+.m-nav button{
+  border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;
+  font-size:11px;color:var(--ink-3);padding:4px;
+}
+.m-nav button.is-on{color:var(--accent);font-weight:600}
+
+.toast{
+  position:fixed;bottom:18px;right:20px;z-index:90;padding:9px 15px;border-radius:10px;
+  background:var(--ink);color:var(--surface);font-size:13px;font-weight:500;
+  opacity:0;transform:translateY(10px);pointer-events:none;transition:all .18s;
+}
+.stage.is-mobile .toast{position:absolute;bottom:68px;left:50%;right:auto;transform:translate(-50%,10px)}
+.toast.is-show{opacity:1;transform:translateY(0)}
+.stage.is-mobile .toast.is-show{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <div class="demo-bar__left">
+    <a class="demo-bar__back" href="refonte-ux.html">← Comparateur</a>
+    <span class="demo-bar__badge">Proposition C — Studio</span>
+    <span class="demo-bar__nav">
+      <a href="refonte-a-epure.html">A · Épure</a>
+      <a href="refonte-b-salon.html">B · Salon</a>
+      <a class="is-current" href="refonte-c-studio.html">C · Studio</a>
+    </span>
+  </div>
+  <div class="demo-bar__right">
+    <div class="demo-bar__seg">
+      <button class="demo-bar__btn is-on" data-vp="desktop">Desktop</button>
+      <button class="demo-bar__btn" data-vp="mobile">Mobile 390px</button>
+    </div>
+    <div class="demo-bar__seg">
+      <button class="demo-bar__btn is-on" data-th="carnet">Carnet</button>
+      <button class="demo-bar__btn" data-th="clair">Clair</button>
+      <button class="demo-bar__btn" data-th="sombre">Sombre</button>
+      <button class="demo-bar__btn" data-th="hiver">Hiver</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="studio-shell" id="studioShell">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar" aria-label="Navigation directe">
+      <div class="sb-brand">
+        <strong>Mediatech</strong>
+        <img id="sbArt" src="../public/theme-art/carnet.svg" alt="">
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Vues</div>
+        <div id="sbViews"></div>
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Bibliothèques & lieux</div>
+        <div id="sbLocs"></div>
+      </div>
+
+      <div class="sb-group" style="margin-top:auto;margin-bottom:0;padding-top:12px;border-top:1px solid var(--line)">
+        <button class="sb-item" data-main="librarian"><span class="sb-item__left">✨ Bibliothécaire</span></button>
+        <button class="sb-item" data-main="settings"><span class="sb-item__left">⚙️ Réglages</span><span class="sb-count">1</span></button>
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE -->
+    <section class="center-pane">
+      <div class="cmd-bar">
+        <div class="cmd-input-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="cmdInput" placeholder="Rechercher, filtrer (#tag), ajouter ou questionner…" autocomplete="off">
+          <kbd class="cmd-kbd">/</kbd>
+        </div>
+        <button class="btn-new" id="openNewPanel" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Nouveau</span>
+        </button>
+        <div class="cmd-suggest" id="cmdSuggest" hidden></div>
+      </div>
+
+      <div class="m-views" id="mobileViews"></div>
+      <div class="center-scroll" id="centerScroll"></div>
+
+      <nav class="m-nav">
+        <button class="is-on" data-main="books">📚 Livres</button>
+        <button data-main="librarian">✨ Bibliothécaire</button>
+        <button data-main="settings">⚙️ Réglages</button>
+      </nav>
+    </section>
+
+    <!-- RIGHT SPLIT-VIEW INSPECTOR (Never a blocking modal!) -->
+    <aside class="inspector" id="inspector" aria-label="Détail et édition directe"></aside>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+const LOCS = [
+  "Mon carnet › Maison › Salon › Étagère A",
+  "Mon carnet › Maison › Salon › Étagère B",
+  "Mon carnet › Maison › Bureau",
+  "Mon carnet › Non rangé",
+  "Partagée (Camille) › Appartement › Salon"
+];
+const BOOKS = [
+  { id:"1", title:"Dune", author:"Frank Herbert", isbn:"9782266320542", status:"reading", rating:5, location:LOCS[0], tags:["roman","science-fiction"], desc:"Sur Arrakis, Paul Atréides affronte le désert et les complots de l'Empire.", review:"Chef-d'œuvre absolu.", loan:null, bg:"linear-gradient(155deg,#8C5327,#3B2314)" },
+  { id:"2", title:"La Horde du Contrevent", author:"Alain Damasio", isbn:"9782070464234", status:"reading", rating:4, location:LOCS[2], tags:["roman","sf"], desc:"Une expédition remonte un vent furieux jusqu'à sa source.", review:"", loan:null, bg:"linear-gradient(155deg,#254E5A,#132A33)" },
+  { id:"3", title:"L'Étranger", author:"Albert Camus", isbn:"9782070360024", status:"read", rating:5, location:LOCS[0], tags:["roman","classique"], desc:"Le récit nu et solaire de Meursault face à l'absurde.", review:"Sec et lumineux.", loan:{ dir:"lent", person:"Thomas", overdue:false }, bg:"linear-gradient(155deg,#2F5B48,#193328)" },
+  { id:"4", title:"Maus", author:"Art Spiegelman", isbn:"9782081284890", status:"read", rating:5, location:LOCS[4], tags:["bd","histoire"], desc:"La survie de Vladek Spiegelman à Auschwitz.", review:"", loan:null, bg:"linear-gradient(155deg,#5A3E36,#291D1A)" },
+  { id:"5", title:"Le Problème à trois corps", author:"Liu Cixin", isbn:"9782330113551", status:"to-read", rating:null, location:LOCS[1], tags:["roman","science-fiction"], desc:"Un premier contact venu d'un système à trois soleils.", review:"", loan:null, bg:"linear-gradient(155deg,#2B3B5E,#141D33)" },
+  { id:"6", title:"Sapiens", author:"Yuval Noah Harari", isbn:"9782226257017", status:"read", rating:4, location:LOCS[2], tags:["essai","histoire"], desc:"Une brève histoire de l'humanité.", review:"", loan:{ dir:"borrowed", person:"Camille", overdue:true }, bg:"linear-gradient(155deg,#8F6C2E,#4A3614)" },
+  { id:"7", title:"Akira — Tome 1", author:"Katsuhiro Ōtomo", isbn:"9782344012970", status:"to-read", rating:null, location:LOCS[4], tags:["manga","sf"], desc:"Neo-Tokyo 2019, motos et expérience secrète.", review:"", loan:null, bg:"linear-gradient(155deg,#8A2E2B,#421312)" },
+  { id:"8", title:"Petit Pays", author:"Gaël Faye", isbn:"9782253070443", status:"read", rating:5, location:LOCS[0], tags:["roman"], desc:"Une enfance heureuse au Burundi avant 1993.", review:"", loan:null, bg:"linear-gradient(155deg,#5D496E,#2C2038)" },
+  { id:"9", title:"La Peste", author:"Albert Camus", isbn:"9782070360420", status:"to-read", rating:null, location:LOCS[3], tags:["roman","classique"], desc:"Chronique d'Oran isolée par l'épidémie.", review:"", loan:null, bg:"linear-gradient(155deg,#4B5842,#232B1E)" },
+  { id:"10", title:"Persepolis", author:"Marjane Satrapi", isbn:"9782844140586", status:"read", rating:5, location:LOCS[4], tags:["bd"], desc:"L'Iran raconté à hauteur d'enfant.", review:"", loan:null, bg:"linear-gradient(155deg,#33383B,#171A1C)" },
+  { id:"11", title:"Le Nom du vent", author:"Patrick Rothfuss", isbn:"9782352949572", status:"to-read", rating:null, location:LOCS[1], tags:["roman","fantasy"], desc:"Les mémoires du légendaire Kvothe.", review:"", loan:null, bg:"linear-gradient(155deg,#7A3E48,#381920)" },
+  { id:"12", title:"Le Petit Prince", author:"Antoine de Saint-Exupéry", isbn:"9782070612758", status:"read", rating:5, location:LOCS[0], tags:["classique"], desc:"On ne voit bien qu'avec le cœur.", review:"", loan:{ dir:"lent", person:"Léa", overdue:false }, bg:"linear-gradient(155deg,#325973,#1A3242)" }
+];
+const ST_LBL = { "to-read":"À lire", "reading":"En cours", "read":"Lu" };
+const NEXT_ST = { "to-read":"reading", "reading":"read", "read":"to-read" };
+
+const S = {
+  books: structuredClone(BOOKS),
+  main: "books", // books | librarian | settings
+  view: "all", // all | reading | to-read | read | loans
+  loc: "all",
+  q: "",
+  selectedId: "1",
+  inspectorMode: "book", // book | add
+  theme: "carnet",
+  mobileInspOpen: false,
+  chat: [{ role:"bot", text:"Posez une question directement ici ou depuis la barre / en haut.", books:[] }]
+};
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("is-show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("is-show"), 2200);
+}
+
+function getFiltered(){
+  const q = S.q.trim().toLowerCase();
+  return S.books.filter(b => {
+    if(S.view === "loans"){ if(!b.loan) return false; }
+    else if(S.view !== "all" && b.status !== S.view) return false;
+    if(S.loc !== "all" && !b.location.startsWith(S.loc)) return false;
+    if(q){
+      const clean = q.startsWith("#") ? q.slice(1) : q;
+      const hay = [b.title,b.author,b.location,b.tags.join(" "),b.loan?.person??""].join(" ").toLowerCase();
+      if(!hay.includes(clean)) return false;
+    }
+    return true;
+  });
+}
+
+function renderSidebar(){
+  const views = [
+    ["all","📚 Tous les livres", S.books.length],
+    ["reading","📖 En cours", S.books.filter(b=>b.status==="reading").length],
+    ["to-read","🔖 À lire", S.books.filter(b=>b.status==="to-read").length],
+    ["read","✓ Lus", S.books.filter(b=>b.status==="read").length],
+    ["loans","🤝 Prêts actifs", S.books.filter(b=>b.loan).length]
+  ];
+  $("#sbViews").innerHTML = views.map(([k,l,c]) => `
+    <button class="sb-item ${S.main==="books"&&S.view===k&&S.loc==="all"?"is-on":""}" data-v="${k}">
+      <span class="sb-item__left">${l}</span><span class="sb-count">${c}</span>
+    </button>`).join("");
+
+  const locs = [
+    ["Mon carnet","Mon carnet", false],
+    ["Mon carnet › Maison › Salon","Salon", true],
+    ["Mon carnet › Maison › Bureau","Bureau", true],
+    ["Partagée (Camille)","Partagée (Camille)", false]
+  ];
+  $("#sbLocs").innerHTML = locs.map(([val,lbl,sub]) => {
+    const cnt = S.books.filter(b => b.location.startsWith(val)).length;
+    return `<button class="sb-item ${sub?"sb-sub":""} ${S.main==="books"&&S.loc===val?"is-on":""}" data-l="${val}">
+      <span class="sb-item__left">${sub?"↳ ":""}${lbl}</span><span class="sb-count">${cnt}</span>
+    </button>`;
+  }).join("");
+
+  $("#mobileViews").innerHTML = views.map(([k,l]) =>
+    `<button class="m-pill ${S.view===k?"is-on":""}" data-v="${k}">${l.replace(/^[^ ]+ /,"")}</button>`
+  ).join("");
+
+  $$("[data-v]").forEach(b => b.onclick = () => { S.main="books"; S.view=b.dataset.v; S.loc="all"; renderAll(); });
+  $$("[data-l]").forEach(b => b.onclick = () => { S.main="books"; S.view="all"; S.loc=b.dataset.l; renderAll(); });
+  $$("[data-main]").forEach(b => b.classList.toggle("is-on", b.dataset.main === S.main));
+}
+
+function renderCenter(){
+  const sc = $("#centerScroll");
+  const showInsp = S.main === "books";
+  $("#studioShell").classList.toggle("no-inspector", !showInsp);
+  $("#inspector").hidden = !showInsp;
+
+  if(S.main === "books"){
+    const list = getFiltered();
+    const titles = { all:"Tous les livres", reading:"En cours", "to-read":"À lire", read:"Lus", loans:"Prêts actifs" };
+    const heading = S.loc !== "all" ? S.loc.split(" › ").slice(-1)[0] : titles[S.view];
+
+    sc.innerHTML = `
+      <div class="view-header">
+        <h1>${heading}</h1>
+        <span class="view-meta">${list.length} livre${list.length>1?"s":""} · touches ↑ ↓ pour naviguer</span>
+      </div>
+      ${list.length ? `<div class="rows-card">${list.map(b => `
+        <div class="st-row ${S.selectedId===b.id && S.inspectorMode==="book"?"is-selected":""}" data-sel="${b.id}">
+          <div class="st-cover" style="background:${b.bg}"><span>${b.title}</span></div>
+          <div class="st-main">
+            <div class="st-title">${b.title}</div>
+            <div class="st-sub">${b.author} · ${b.location.split(" › ").slice(-2).join(" › ")}</div>
+          </div>
+          <div class="st-right">
+            ${b.loan ? `<span class="st-loan-tag ${b.loan.overdue?"is-over":""}">${b.loan.dir==="lent"?"→":"←"} ${b.loan.person}</span>` : ""}
+            ${b.rating ? `<span style="font-size:12px;color:var(--brass);font-weight:700">★${b.rating}</span>` : ""}
+            <button class="st-pill st-pill--${b.status}" data-cyc="${b.id}" title="Changer de statut">${ST_LBL[b.status]}</button>
+          </div>
+        </div>`).join("")}</div>` : `
+        <div class="rows-card" style="padding:32px;text-align:center">
+          <p style="font-family:var(--serif);font-size:24px">Aucun livre dans cette vue</p>
+          <p style="font-size:13px;color:var(--ink-3);margin-top:4px">Utilisez la barre ci-dessus pour l'ajouter depuis la BnF ou interroger le bibliothécaire.</p>
+        </div>`}
+    `;
+
+    $$("[data-sel]").forEach(row => row.onclick = (e) => {
+      if(e.target.closest("[data-cyc]")) return;
+      S.selectedId = row.dataset.sel;
+      S.inspectorMode = "book";
+      S.mobileInspOpen = true;
+      renderAll();
+    });
+    $$("[data-cyc]").forEach(btn => btn.onclick = (e) => {
+      e.stopPropagation();
+      const b = S.books.find(x => x.id === btn.dataset.cyc);
+      if(b){ b.status = NEXT_ST[b.status]; toast(`« ${b.title} » → ${ST_LBL[b.status]}`); renderAll(); }
+    });
+  } else if(S.main === "librarian"){
+    sc.innerHTML = `
+      <div style="max-width:680px;margin:0 auto">
+        <div class="view-header"><h1>Le bibliothécaire</h1><span class="view-meta">Intégré dans la vue, sans tiroir</span></div>
+        <div class="rows-card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+          ${S.chat.map(m => `
+            <div style="align-self:${m.role==="user"?"flex-end":"flex-start"};max-width:85%;padding:10px 13px;border-radius:12px;background:${m.role==="user"?"var(--accent)":"var(--surface-2)"};color:${m.role==="user"?"var(--accent-ink)":"var(--ink)"};font-size:13.5px">
+              <div>${m.text}</div>
+              ${m.books?.length ? m.books.map(b => `<button data-open-chat="${b.id}" style="display:flex;align-items:center;gap:9px;width:100%;margin-top:7px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);text-align:left"><span style="width:20px;height:28px;border-radius:3px;background:${b.bg};flex:none"></span><span><strong>${b.title}</strong> · <span style="color:var(--ink-3)">${b.location}</span></span></button>`).join("") : ""}
+            </div>`).join("")}
+          <form id="libForm" style="display:flex;gap:8px;margin-top:8px">
+            <input class="ctrl" id="libQ" placeholder="Ex : Quels livres sont prêtés ? Où est Dune ?">
+            <button class="btn-xs btn-xs--pri" type="submit" style="height:36px;padding:0 16px">Envoyer</button>
+          </form>
+        </div>
+      </div>`;
+    $("#libForm").onsubmit = e => {
+      e.preventDefault(); const v = $("#libQ").value.trim(); if(!v) return;
+      askLib(v);
+    };
+    $$("[data-open-chat]").forEach(btn => btn.onclick = () => {
+      S.main="books"; S.selectedId=btn.dataset.openChat; S.inspectorMode="book"; S.mobileInspOpen=true; renderAll();
+    });
+  } else {
+    sc.innerHTML = `
+      <div style="max-width:680px;margin:0 auto">
+        <div class="view-header"><h1>Réglages</h1><span class="view-meta">Vue directe — zéro modale</span></div>
+        <div class="rows-card" style="padding:18px;margin-bottom:14px">
+          <div class="insp-lbl">Apparence du compte</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:8px">
+            ${["carnet","clair","sombre","hiver"].map(th => `
+              <button data-th-pick="${th}" style="border:1.5px solid ${S.theme===th?"var(--accent)":"var(--line)"};border-radius:10px;padding:7px;background:var(--surface-2);text-align:left">
+                <img src="../public/theme-art/${th}.svg" style="width:100%;aspect-ratio:168/104;object-fit:cover;border-radius:6px;display:block;margin-bottom:5px" alt="">
+                <strong style="font-family:var(--serif);font-size:18px;font-weight:400;text-transform:capitalize">${th}</strong>
+              </button>`).join("")}
+          </div>
+        </div>
+        <div class="rows-card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+          <div class="insp-lbl">Bibliothèques & partages</div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><span><strong>Mon carnet</strong> (par défaut)</span><span class="st-loan-tag">9 livres</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center"><span><strong>Partagée (Camille)</strong></span><span class="st-loan-tag">3 livres</span></div>
+          <div style="padding-top:10px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+            <span>Invitation de Marc : <strong>BD & Mangas</strong></span>
+            <button class="btn-xs btn-xs--pri" onclick="toast('Invitation acceptée !')">Accepter</button>
+          </div>
+        </div>
+      </div>`;
+    $$("[data-th-pick]").forEach(b => b.onclick = () => setTheme(b.dataset.thPick));
+  }
+}
+
+function renderInspector(){
+  const insp = $("#inspector");
+  insp.classList.toggle("is-mobile-open", S.mobileInspOpen);
+
+  if(S.inspectorMode === "add"){
+    insp.innerHTML = `
+      <button class="insp-back" id="backMob">← Retour à la liste</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <h2 style="font-family:var(--serif);font-size:28px;font-weight:400">Nouveau livre</h2>
+        <button class="btn-xs" id="cancelAdd">Annuler</button>
+      </div>
+      <button class="btn-xs btn-xs--pri" id="scanInline" style="width:100%;height:38px;margin-bottom:14px">📷 Scanner un ISBN (simuler 1984)</button>
+      <div class="insp-sec"><div class="insp-lbl">Titre</div><input class="ctrl" id="nTitle" placeholder="Ex : Fondation" autofocus></div>
+      <div class="insp-sec"><div class="insp-lbl">Auteur</div><input class="ctrl" id="nAuthor" placeholder="Ex : Isaac Asimov"></div>
+      <div class="insp-sec">
+        <div class="insp-lbl">Statut</div>
+        <select class="ctrl" id="nStatus"><option value="to-read">À lire</option><option value="reading">En cours</option><option value="read">Lu</option></select>
+      </div>
+      <div class="insp-sec">
+        <div class="insp-lbl">Emplacement</div>
+        <select class="ctrl" id="nLoc">${LOCS.map(l => `<option value="${l}">${l}</option>`).join("")}</select>
+      </div>
+      <button class="btn-xs btn-xs--pri" id="saveNew" style="width:100%;height:38px;margin-top:6px">Ajouter au carnet</button>
+    `;
+    $("#backMob").onclick = () => { S.mobileInspOpen=false; S.inspectorMode="book"; renderInspector(); };
+    $("#cancelAdd").onclick = () => { S.inspectorMode="book"; S.mobileInspOpen=false; renderInspector(); };
+    $("#scanInline").onclick = () => {
+      $("#nTitle").value = "1984"; $("#nAuthor").value = "George Orwell";
+      toast("ISBN reconnu via BnF !");
+    };
+    $("#saveNew").onclick = () => {
+      const title = $("#nTitle").value.trim(); if(!title){ toast("Titre obligatoire"); return; }
+      const b = {
+        id: String(Date.now()), title, author:$("#nAuthor").value.trim()||"Auteur inconnu", isbn:"",
+        status:$("#nStatus").value, rating:null, location:$("#nLoc").value, tags:["roman"], desc:"", review:"", loan:null,
+        bg:"linear-gradient(155deg,#355C4C,#1B332A)"
+      };
+      S.books.unshift(b); S.selectedId = b.id; S.inspectorMode = "book";
+      toast(`« ${b.title} » ajouté !`); renderAll();
+    };
+    return;
+  }
+
+  const b = S.books.find(x => x.id === S.selectedId) || S.books[0];
+  if(!b){ insp.innerHTML = `<p style="color:var(--ink-3)">Sélectionnez un livre.</p>`; return; }
+  S.selectedId = b.id;
+
+  insp.innerHTML = `
+    <button class="insp-back" id="backMob">← Retour à la liste</button>
+    <div class="insp-head">
+      <div class="st-cover" style="background:${b.bg}"><span>${b.title}</span></div>
+      <div style="min-width:0">
+        <h2>${b.title}</h2>
+        <p>${b.author}</p>
+        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${b.tags.map(t => `<span class="st-loan-tag">#${t}</span>`).join("")}</div>
+      </div>
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl">Statut</div>
+      <div class="seg3">
+        ${["to-read","reading","read"].map(st => `<button data-st="${st}" class="${b.status===st?"is-on":""}">${ST_LBL[st]}</button>`).join("")}
+      </div>
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl"><span>Note</span><span>${b.rating ? b.rating+"/5" : "—"}</span></div>
+      <div class="stars">${[1,2,3,4,5].map(n => `<button data-star="${n}" class="${(b.rating??0)>=n?"is-on":""}">★</button>`).join("")}</div>
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl"><span>Mon avis</span><span id="svNote" style="color:var(--st-read-fg);font-weight:500;text-transform:none">Auto-enregistré</span></div>
+      <textarea class="ctrl" id="iRev" placeholder="Vos notes de lecture…">${b.review}</textarea>
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl">Emplacement (inline)</div>
+      <select class="ctrl" id="iLoc">${LOCS.map(l => `<option value="${l}" ${b.location===l?"selected":""}>${l}</option>`).join("")}</select>
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl">Prêt (inline)</div>
+      ${b.loan ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)">
+          <span style="font-size:13px"><strong>${b.loan.dir==="lent"?"Prêté à":"Emprunté à"} ${b.loan.person}</strong></span>
+          <button class="btn-xs btn-xs--pri" id="iRet">Rendu</button>
+        </div>` : `
+        <div style="display:flex;gap:6px">
+          <input class="ctrl" id="iLoanP" placeholder="Nom pour prêter…">
+          <button class="btn-xs btn-xs--pri" id="iLoanGo" style="height:36px">Prêter</button>
+        </div>`}
+    </div>
+
+    <div class="insp-sec">
+      <div class="insp-lbl">Résumé</div>
+      <p style="font-size:13px;color:var(--ink-2);line-height:1.5">${b.desc || "Aucun résumé."}</p>
+    </div>
+  `;
+
+  $("#backMob").onclick = () => { S.mobileInspOpen=false; renderInspector(); };
+  $$("#inspector [data-st]").forEach(btn => btn.onclick = () => { b.status = btn.dataset.st; toast(`Statut : ${ST_LBL[b.status]}`); renderAll(); });
+  $$("#inspector [data-star]").forEach(btn => btn.onclick = () => { b.rating = Number(btn.dataset.star); renderAll(); });
+  $("#iRev").oninput = e => { b.review = e.target.value; $("#svNote").textContent = "Enregistré ✓"; };
+  $("#iLoc").onchange = e => { b.location = e.target.value; toast("Emplacement mis à jour"); renderAll(); };
+  if($("#iRet")) $("#iRet").onclick = () => { b.loan = null; toast("Prêt clôturé ✓"); renderAll(); };
+  if($("#iLoanGo")) $("#iLoanGo").onclick = () => {
+    const p = $("#iLoanP").value.trim(); if(!p) return;
+    b.loan = { dir:"lent", person:p, overdue:false }; toast(`Prêté à ${p}`); renderAll();
+  };
+}
+
+function askLib(q){
+  S.chat.push({ role:"user", text:q });
+  const low = q.toLowerCase();
+  let books = [];
+  if(low.includes("prêt")) books = S.books.filter(b => b.loan);
+  else books = S.books.filter(b => (b.title+" "+b.author+" "+b.tags.join(" ")).toLowerCase().includes(low.replace("où est ","").replace("?","").trim()));
+  if(!books.length) books = S.books.filter(b => b.status === "reading");
+  S.chat.push({ role:"bot", text:`Voici ${books.length} livre(s) pertinent(s) dans vos bibliothèques :`, books:books.slice(0,3) });
+  S.main = "librarian";
+  renderAll();
+}
+
+function updateCmdSuggest(){
+  const q = S.q.trim();
+  const box = $("#cmdSuggest");
+  if(!q || S.main !== "books"){ box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `
+    <button class="cmd-opt" id="cmdAsk"><span>✨ Demander au Bibliothécaire : « ${q} »</span><span style="font-size:11px;opacity:.7">Entrée</span></button>
+    <button class="cmd-opt" id="cmdAdd"><span>＋ Ajouter « ${q} » au carnet</span><span style="font-size:11px;opacity:.7">Rapide</span></button>
+  `;
+  $("#cmdAsk").onclick = () => { box.hidden = true; askLib(q); };
+  $("#cmdAdd").onclick = () => {
+    box.hidden = true; S.inspectorMode = "add"; S.mobileInspOpen = true; renderInspector();
+    setTimeout(() => { if($("#nTitle")) $("#nTitle").value = q; }, 0);
+  };
+}
+
+function renderAll(){
+  renderSidebar();
+  renderCenter();
+  renderInspector();
+}
+
+function setTheme(th){
+  S.theme = th;
+  document.documentElement.dataset.theme = th;
+  $("#sbArt").src = `../public/theme-art/${th}.svg`;
+  $$("[data-th]").forEach(b => b.classList.toggle("is-on", b.dataset.th === th));
+  if(S.main === "settings") renderCenter();
+}
+
+$$("[data-main]").forEach(b => b.onclick = () => { S.main = b.dataset.main; S.mobileInspOpen = false; renderAll(); });
+$("#openNewPanel").onclick = () => { S.main = "books"; S.inspectorMode = "add"; S.mobileInspOpen = true; renderAll(); };
+$("#cmdInput").oninput = e => { S.q = e.target.value; if(S.main !== "books") S.main = "books"; renderCenter(); updateCmdSuggest(); };
+$("#cmdInput").onblur = () => setTimeout(() => $("#cmdSuggest").hidden = true, 160);
+$("#cmdInput").onfocus = updateCmdSuggest;
+
+document.addEventListener("keydown", e => {
+  if(e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA"){
+    e.preventDefault(); $("#cmdInput").focus();
+  }
+  if(S.main === "books" && (e.key === "ArrowDown" || e.key === "ArrowUp") && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA"){
+    e.preventDefault();
+    const list = getFiltered(); if(!list.length) return;
+    const idx = list.findIndex(b => b.id === S.selectedId);
+    const next = e.key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
+    S.selectedId = list[next].id; S.inspectorMode = "book"; renderAll();
+  }
+});
+
+$$("[data-vp]").forEach(b => b.onclick = () => {
+  $("#stage").classList.toggle("is-mobile", b.dataset.vp === "mobile");
+  $$("[data-vp]").forEach(x => x.classList.toggle("is-on", x === b));
+  S.mobileInspOpen = false;
+  renderAll();
+});
+$$("[data-th]").forEach(b => b.onclick = () => setTheme(b.dataset.th));
+
+renderAll();
+</script>
+</body>
+</html>
