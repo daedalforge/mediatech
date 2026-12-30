@@ -2,6 +2,8 @@ import type { LocationFilter } from "../../domain/locations.js";
 import type { Book, Library, Location } from "../../domain/types.js";
 import type { FilterKey } from "../filters.js";
 import type {
+  BookSort,
+  BookView,
   FacetSelection,
   InfoFilter,
   LoanFilter,
@@ -12,9 +14,12 @@ import { Icon } from "../icons.js";
 import { FacetFilters } from "./FacetFilters.js";
 import { LocationFacet } from "./LocationFacet.js";
 import { Modal } from "./Modal.js";
+import { SortField } from "./SortField.js";
+import { ViewSwitch } from "./ViewSwitch.js";
 
 interface FilterDialogProps {
   readonly open: boolean;
+  readonly sheet?: boolean;
   readonly status: FilterKey;
   readonly statusCounts: Readonly<Record<FilterKey, number>>;
   readonly onStatusChange: (filter: FilterKey) => void;
@@ -31,6 +36,10 @@ interface FilterDialogProps {
   readonly infoCounts: Readonly<Record<InfoFilter, number>>;
   readonly loanFilter: LoanFilter;
   readonly loanCounts: Readonly<Record<LoanFilter, number>>;
+  readonly sort?: BookSort;
+  readonly onSortChange?: (sort: BookSort) => void;
+  readonly view?: BookView;
+  readonly onViewChange?: (view: BookView) => void;
   readonly visibleCount: number;
   readonly canClearFilters: boolean;
   readonly onTagChange: (tag: string, checked: boolean) => void;
@@ -41,8 +50,13 @@ interface FilterDialogProps {
   readonly onClose: () => void;
 }
 
+/**
+ * Panneau de filtres unifié (tiroir latéral sur desktop, feuille sur mobile) :
+ * tri, affichage, statut, emplacement, tags, note, informations manquantes et prêt.
+ */
 export function FilterDialog({
   open,
+  sheet = false,
   status,
   statusCounts,
   onStatusChange,
@@ -59,6 +73,10 @@ export function FilterDialog({
   infoCounts,
   loanFilter,
   loanCounts,
+  sort,
+  onSortChange,
+  view,
+  onViewChange,
   visibleCount,
   canClearFilters,
   onTagChange,
@@ -71,22 +89,26 @@ export function FilterDialog({
   return (
     <Modal
       open={open}
-      className="dialog dialog--list-filters"
+      className={`dialog dialog--list-filters${sheet ? " dialog--mobile-sheet" : " dialog--drawer-right"}`}
       labelledBy="list-filter-heading"
       onClose={onClose}
     >
       <div className="dialog__head">
-        <h2 className="dialog__title" id="list-filter-heading">Filtres</h2>
+        <h2 className="dialog__title" id="list-filter-heading">Filtres et tri</h2>
         <button className="icon-btn dialog__close" type="button" onClick={onClose} aria-label="Fermer les filtres">
           <Icon name="i-x" />
         </button>
       </div>
-      <p className="dialog__text">
-        Affinez la liste par statut, emplacement, tag (types compris), note, information ou prêt.
-        Les groupes se cumulent ; dans un même groupe, les choix s’additionnent. Le filtre de
-        prêt choisit un seul état à la fois ; le filtre d’informations rassemble les livres
-        auxquels il manque au moins une information.
-      </p>
+
+      {sort !== undefined && onSortChange !== undefined ? (
+        <div className="filter-drawer__display">
+          <SortField sort={sort} onSortChange={onSortChange} />
+          {sheet && view !== undefined && onViewChange !== undefined ? (
+            <ViewSwitch view={view} onViewChange={onViewChange} />
+          ) : null}
+        </div>
+      ) : null}
+
       <FacetFilters
         status={status}
         statusCounts={statusCounts}
@@ -113,6 +135,7 @@ export function FilterDialog({
         onInfoChange={onInfoChange}
         onLoanChange={onLoanChange}
       />
+
       <div className="form-actions list-filter-dialog__actions">
         <button
           className="btn btn--quiet"

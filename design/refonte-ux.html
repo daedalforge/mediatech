@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediatech — Refonte UI/UX : 3 propositions interactives</title>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("../public/fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
+
+:root{
+  --bg:#F0ECE2; --surface:#FCFAF4; --surface-2:#F4EFE4;
+  --ink:#1B241F; --ink-2:#465047; --ink-3:#656E64;
+  --line:#DBD4C5; --line-strong:#C4BBAA;
+  --accent:#1F4A3D; --accent-hover:#17382F; --accent-ink:#FBF6EA; --accent-soft:#E3EDE7;
+  --brass:#B18543;
+  --serif:"Instrument Serif", Georgia, serif;
+  --sans:"Instrument Sans", system-ui, -apple-system, sans-serif;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+
+.wrap{max-width:1160px;margin:0 auto;padding:42px 24px 72px}
+
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin-bottom:14px;
+}
+.eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--brass)}
+
+.hero h1{
+  font-family:var(--serif);font-weight:400;font-size:clamp(40px,5.6vw,68px);
+  line-height:.96;letter-spacing:-.02em;max-width:18ch;
+}
+.hero h1 em{font-style:italic;color:var(--accent)}
+.hero p.lede{
+  margin-top:16px;max-width:64ch;color:var(--ink-2);font-size:16.5px;line-height:1.6;
+}
+
+/* Diagnostic strip */
+.diag{
+  margin-top:34px;padding:20px 22px;border-radius:18px;
+  background:var(--surface);border:1px solid var(--line);
+}
+.diag__title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:12px}
+.diag__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px}
+.diag__item strong{display:block;font-size:13.5px;color:var(--ink);margin-bottom:2px}
+.diag__item span{font-size:12.5px;color:var(--ink-2);line-height:1.45;display:block}
+
+/* 3 Direction Cards */
+.cards{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:34px;
+}
+@media (max-width:920px){.cards{grid-template-columns:1fr}}
+
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:20px;
+  padding:22px;display:flex;flex-direction:column;gap:14px;
+  transition:transform .2s,border-color .2s,box-shadow .2s;
+}
+.card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 18px 44px rgba(27,36,31,.10)}
+.card__tag{
+  align-self:flex-start;padding:3px 10px;border-radius:999px;
+  background:var(--accent-soft);color:var(--accent);font-size:11.5px;font-weight:700;letter-spacing:.03em;
+}
+.card h2{font-family:var(--serif);font-size:34px;font-weight:400;line-height:1}
+.card__lead{font-size:14px;color:var(--ink-2);line-height:1.5}
+
+/* Wireframe mini-sketches */
+.sketch{
+  height:142px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);
+  padding:10px;display:flex;flex-direction:column;gap:7px;overflow:hidden;
+}
+.sk-bar{height:14px;border-radius:6px;background:var(--surface);border:1px solid var(--line)}
+.sk-pills{display:flex;gap:5px}
+.sk-pills span{height:11px;border-radius:999px;background:var(--line);width:42px}
+.sk-pills span:first-child{background:var(--ink);width:34px}
+.sk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1}
+.sk-box{border-radius:5px;background:var(--surface);border:1px solid var(--line)}
+.sk-split{display:grid;grid-template-columns:46px 1fr 78px;gap:6px;flex:1}
+.sk-side{border-radius:6px;background:var(--line);opacity:.55}
+.sk-now{display:grid;grid-template-columns:1fr 1fr;gap:6px;height:42px}
+.sk-now div{border-radius:8px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+
+.card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink-2)}
+.card li{display:flex;gap:7px;align-items:flex-start}
+.card li::before{content:"✓";color:var(--accent);font-weight:700;flex:none}
+.card__for{
+  margin-top:auto;padding-top:12px;border-top:1px solid var(--line);
+  font-size:12.5px;color:var(--ink-3);
+}
+.card__for strong{color:var(--ink)}
+
+.card__cta{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:42px;border-radius:999px;background:var(--accent);color:var(--accent-ink);
+  text-decoration:none;font-size:14px;font-weight:600;transition:background .15s;
+}
+.card__cta:hover{background:var(--accent-hover)}
+
+/* Matrix */
+.matrix-wrap{
+  margin-top:38px;background:var(--surface);border:1px solid var(--line);border-radius:18px;
+  overflow-x:auto;
+}
+table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:680px}
+th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);background:var(--surface-2)}
+td:first-child{font-weight:600;color:var(--ink);width:190px}
+.foot-note{margin-top:26px;font-size:13px;color:var(--ink-3);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Mediatech · Étude UI/UX</div>
+    <h1>Trois pistes pour un carnet plus <em>simple</em> et plus <em>fluide</em>.</h1>
+    <p class="lede">
+      Toutes les règles métier actuelles (liste unifiée, suivi personnel, emplacements, prêts, scan ISBN, bibliothécaire, 4 thèmes) sont préservées sans modifier l'API. Chaque prototype ci-dessous est entièrement interactif et testable en <strong>Desktop</strong>, <strong>Mobile 390 px</strong> et dans les <strong>4 thèmes</strong>.
+    </p>
+  </header>
+
+  <section class="diag" aria-label="Frictions résolues">
+    <div class="diag__title">Ce que les 3 propositions corrigent par rapport à l'actuel</div>
+    <div class="diag__grid">
+      <div class="diag__item"><strong>Fin de la cascade de modales</strong><span>Plus de 18 dialogs empilés : réglages unifiés, emplacement &amp; prêt édités inline.</span></div>
+      <div class="diag__item"><strong>Statuts en 1 clic</strong><span>En cours, À lire, Lus et Prêts accessibles immédiatement (fini les 3 taps sur mobile).</span></div>
+      <div class="diag__item"><strong>Ajout en 5 secondes</strong><span>Scanner ou chercher d'abord ; les champs avancés restent repliés par défaut.</span></div>
+      <div class="diag__item"><strong>Sauvegarde sans friction</strong><span>Avis auto-enregistré, statut et étoiles instantanés, cartes visuellement apaisées.</span></div>
+    </div>
+  </section>
+
+  <section class="cards" aria-label="Les trois directions">
+    <!-- A -->
+    <article class="card">
+      <span class="card__tag">Direction A · Retenue (+ En ce moment)</span>
+      <h2>Épure</h2>
+      <p class="card__lead">L'ADN « Carnet » délesté de tout le superflu, enrichi du bandeau « En ce moment » pour vos lectures en cours.</p>
+      <div class="sketch" aria-hidden="true">
+        <div class="sk-now" style="height:30px"><div></div><div></div></div>
+        <div class="sk-bar"></div>
+        <div class="sk-pills"><span></span><span></span><span></span><span></span></div>
+        <div class="sk-grid"><div class="sk-box"></div><div class="sk-box"></div><div class="sk-box"></div><div class="sk-box"></div></div>
+      </div>
+      <ul>
+        <li>Bandeau « En ce moment » avec bouton 1-clic <em>Terminé ✓</em> (carrousel horizontal sur mobile)</li>
+        <li>Plus de rail gauche permanent : recherche directe + pilules de statut en 1 clic</li>
+        <li>Fiche en 2 onglets clairs : <em>Ma lecture</em> / <em>Exemplaire &amp; prêt</em></li>
+        <li>Ajout progressif en 2 étapes &amp; réglages en vraie page à onglets</li>
+      </ul>
+      <p class="card__for"><strong>Idéal si :</strong> vous aimez l'identité actuelle et voulez la rendre immédiate, calme et sans lourdeur.</p>
+      <a class="card__cta" href="refonte-a-epure.html">Ouvrir le prototype A →</a>
+    </article>
+
+    <!-- B -->
+    <article class="card">
+      <span class="card__tag">Direction B · Lecture d'abord</span>
+      <h2>Salon</h2>
+      <p class="card__lead">Une expérience chaleureuse et tactile centrée sur vos lectures en cours, avec couvertures en majesté et ajout express en 3 portes.</p>
+      <div class="sketch" aria-hidden="true">
+        <div class="sk-bar" style="border-radius:999px"></div>
+        <div class="sk-now"><div></div><div></div></div>
+        <div class="sk-grid"><div class="sk-box"></div><div class="sk-box"></div><div class="sk-box"></div><div class="sk-box"></div></div>
+      </div>
+      <ul>
+        <li>Bandeau « En ce moment » avec bouton 1-clic <em>Terminé ✓</em></li>
+        <li>Grille de couvertures ultra-épurée (zéro bruit visuel)</li>
+        <li>Fiche éditoriale centrée avec accordéons Emplacement &amp; Prêt</li>
+        <li>Dock flottant au pouce (Salon · + Ajouter · Bibliothécaire · Réglages)</li>
+      </ul>
+      <p class="card__for"><strong>Idéal si :</strong> vous utilisez beaucoup l'app au quotidien / sur mobile pour suivre vos lectures.</p>
+      <a class="card__cta" href="refonte-b-salon.html">Ouvrir le prototype B →</a>
+    </article>
+
+    <!-- C -->
+    <article class="card">
+      <span class="card__tag">Direction C · Zéro modale</span>
+      <h2>Studio</h2>
+      <p class="card__lead">Vitesse et fluidité maximale : vues directes dans une sidebar légère, barre universelle (<code>/</code>) et mode Maître–Détail (split-view).</p>
+      <div class="sketch" aria-hidden="true">
+        <div class="sk-split">
+          <div class="sk-side"></div>
+          <div style="display:flex;flex-direction:column;gap:5px"><div class="sk-bar"></div><div class="sk-box" style="flex:1"></div></div>
+          <div class="sk-box" style="background:var(--surface)"></div>
+        </div>
+      </div>
+      <ul>
+        <li>Sidebar de navigation (vues + arbre d'emplacements en 1 clic)</li>
+        <li>Barre universelle : chercher, ajouter ou demander au Bibliothécaire</li>
+        <li>Split-view desktop + navigation clavier (<code>↑</code> <code>↓</code> <code>/</code>)</li>
+        <li>Zéro modale : même l'ajout se fait dans le panneau latéral</li>
+      </ul>
+      <p class="card__for"><strong>Idéal si :</strong> vous gérez une grande bibliothèque, plusieurs lieux et prêts, et voulez une fluidité d'outil pro.</p>
+      <a class="card__cta" href="refonte-c-studio.html">Ouvrir le prototype C →</a>
+    </article>
+  </section>
+
+  <section class="matrix-wrap" aria-label="Tableau comparatif">
+    <table>
+      <thead>
+        <tr>
+          <th>Critère UX</th>
+          <th>Actuel (`src/web`)</th>
+          <th>A — Épure</th>
+          <th>B — Salon</th>
+          <th>C — Studio</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Accès « En cours »</td>
+          <td>Rail dense / 3 taps mobile</td>
+          <td>1 clic (pilule dédiée)</td>
+          <td>0 clic (en vedette dès l'accueil)</td>
+          <td>1 clic (vue sidebar / pilule)</td>
+        </tr>
+        <tr>
+          <td>Recherche mobile</td>
+          <td>Cachée dans une feuille</td>
+          <td>Visible directement en haut</td>
+          <td>Champ pilule intégré en haut</td>
+          <td>Barre universelle fixe en haut</td>
+        </tr>
+        <tr>
+          <td>Ajout d'un livre</td>
+          <td>Grand formulaire 10+ champs</td>
+          <td>2 temps + détails repliés</td>
+          <td>3 portes (Scanner / Chercher / Saisir)</td>
+          <td>Inline dans la colonne droite ou barre <code>/</code></td>
+        </tr>
+        <tr>
+          <td>Emplacement &amp; Prêt</td>
+          <td>Modales séparées</td>
+          <td>Inline dans onglet « Exemplaire »</td>
+          <td>Accordéons inline dans la fiche</td>
+          <td>Inline permanent dans l'inspecteur</td>
+        </tr>
+        <tr>
+          <td>Réglages</td>
+          <td>Modales qui s'enchaînent</td>
+          <td>Espace dédié à onglets</td>
+          <td>Page accordéon + sélecteur visuel</td>
+          <td>Vue directe intégrée (0 popup)</td>
+        </tr>
+        <tr>
+          <td>Coût d'implémentation</td>
+          <td>—</td>
+          <td>Modéré (réutilise beaucoup l'existant)</td>
+          <td>Moyen (nouveau bandeau &amp; fiches)</td>
+          <td>Moyen+ (split-view &amp; commande)</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <p class="foot-note">
+    Artefacts autonomes dans <code>design/</code> — aucune requête réseau, données de démonstration locales. Choisissez une direction (ou un mix de plusieurs !) avant toute implémentation.
+  </p>
+</div>
+</body>
+</html>

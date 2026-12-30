@@ -23,33 +23,41 @@ async function openAddDialog(page: Page) {
   return dialog;
 }
 
+async function openSettings(page: Page) {
+  await page.getByRole("button", { name: /^Réglages/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+}
+
+async function openCarnet(page: Page) {
+  await page.getByRole("button", { name: "Carnet", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+}
+
+async function openFilters(page: Page) {
+  await page.getByRole("button", { name: /^Filtres/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Filtres et tri" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 test.describe("comptes et bibliothèques", () => {
   test("inscription, création d'une bibliothèque, rechargement, déconnexion et reconnexion", async ({ page }) => {
     const account = await registerViaUi(page);
     await expect(page.getByRole("heading", { name: "Commencez votre carnet." })).toBeVisible();
 
-    await page.getByRole("button", { name: "Bibliothèques" }).click();
-    const librariesDialog = page.getByRole("dialog", { name: "Bibliothèques" });
-    await librariesDialog.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
-    const dialog = page.getByRole("dialog", { name: "Nouvelle bibliothèque" });
-    await dialog.getByLabel("Nom de la bibliothèque").fill("Romans");
-    await dialog.getByRole("button", { name: "Créer la bibliothèque" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Bibliothèques" }).click();
-    const libraries = page.getByRole("dialog", { name: "Bibliothèques" });
-    await expect(libraries.getByText("Mon carnet", { exact: true })).toBeVisible();
-    await expect(libraries.getByText("Romans", { exact: true })).toBeVisible();
-    await libraries.getByRole("button", { name: "Fermer" }).click();
+    await openSettings(page);
+    await page.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
+    await page.getByLabel("Nom de la nouvelle bibliothèque").fill("Romans");
+    await page.getByRole("button", { name: "Créer", exact: true }).click();
+    await expect(page.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Romans", { exact: true })).toBeVisible();
+    await openCarnet(page);
 
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-    await page.getByRole("button", { name: "Bibliothèques" }).click();
-    const reloadedLibraries = page.getByRole("dialog", { name: "Bibliothèques" });
-    await expect(reloadedLibraries.getByText("Mon carnet", { exact: true })).toBeVisible();
-    await expect(reloadedLibraries.getByText("Romans", { exact: true })).toBeVisible();
-    await reloadedLibraries.getByRole("button", { name: "Fermer" }).click();
+    await openSettings(page);
+    await expect(page.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Romans", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Se connecter" })).toBeVisible();
@@ -57,10 +65,9 @@ test.describe("comptes et bibliothèques", () => {
     await page.getByLabel("Mot de passe", { exact: true }).fill(account.password);
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
-    await page.getByRole("button", { name: "Bibliothèques" }).click();
-    const reconnectedLibraries = page.getByRole("dialog", { name: "Bibliothèques" });
-    await expect(reconnectedLibraries.getByText("Mon carnet", { exact: true })).toBeVisible();
-    await expect(reconnectedLibraries.getByText("Romans", { exact: true })).toBeVisible();
+    await openSettings(page);
+    await expect(page.getByText("Mon carnet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Romans", { exact: true })).toBeVisible();
   });
 
   test("le formulaire reste ouvert après Échap et retrouve son brouillon après rechargement", async ({ page }) => {
@@ -107,14 +114,12 @@ test.describe("comptes et bibliothèques", () => {
       await panelA.getByRole("button", { name: "Fermer la fiche" }).click();
       await expect(pageA.getByText("1 livre · 1 en cours · 0 lu")).toBeVisible();
 
-      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesA = pageA.getByRole("dialog", { name: "Bibliothèques" });
-      await librariesA.getByRole("button", { name: "Partager Mon carnet" }).click();
-      const share = pageA.getByRole("dialog", { name: /Partager/ });
-      await share.getByLabel("Adresse e-mail").fill(accountB.email);
-      await share.getByRole("button", { name: "Inviter" }).click();
-      await expect(share.getByText(accountB.email, { exact: true })).toBeVisible();
-      await share.getByRole("button", { name: "Fermer", exact: true }).last().click();
+      await openSettings(pageA);
+      await pageA.getByRole("button", { name: /Ouvrir la fiche de Mon carnet/ }).click();
+      await pageA.getByLabel("Adresse e-mail à inviter").fill(accountB.email);
+      await pageA.getByRole("button", { name: "Inviter" }).click();
+      await expect(pageA.getByText(accountB.email, { exact: true })).toBeVisible();
+      await openCarnet(pageA);
 
       await pageB.reload();
       await expect(pageB.getByRole("heading", { name: "Invitations en attente" })).toBeVisible();
@@ -147,14 +152,11 @@ test.describe("comptes et bibliothèques", () => {
       await registerViaUi(pageA, "Compte A");
       const accountB = await registerViaUi(pageB, "Compte B");
 
-      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesA = pageA.getByRole("dialog", { name: "Bibliothèques" });
-      await librariesA.getByRole("button", { name: "Partager Mon carnet" }).click();
-      const share = pageA.getByRole("dialog", { name: /Partager/ });
-      await share.getByLabel("Adresse e-mail").fill(accountB.email);
-      await share.getByRole("button", { name: "Inviter" }).click();
-      await expect(share.getByText(accountB.email, { exact: true })).toBeVisible();
-      await share.getByRole("button", { name: "Fermer", exact: true }).last().click();
+      await openSettings(pageA);
+      await pageA.getByRole("button", { name: /Ouvrir la fiche de Mon carnet/ }).click();
+      await pageA.getByLabel("Adresse e-mail à inviter").fill(accountB.email);
+      await pageA.getByRole("button", { name: "Inviter" }).click();
+      await expect(pageA.getByText(accountB.email, { exact: true })).toBeVisible();
 
       await pageB.reload();
       await pageB.getByRole("button", { name: /Accepter l’invitation/ }).click();
@@ -167,18 +169,16 @@ test.describe("comptes et bibliothèques", () => {
       const shared = librariesB.find((library) => library.role === "member");
       if (!shared) throw new Error("Bibliothèque partagée introuvable.");
 
-      await pageB.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesDialogB = pageB.getByRole("dialog", { name: "Bibliothèques" });
-      await librariesDialogB
-        .getByRole("button", { name: "Définir par défaut : Mon carnet (Compte A)" })
-        .click();
-      await expect(librariesDialogB.getByText("Par défaut", { exact: true })).toBeVisible();
+      await openSettings(pageB);
+      await pageB.getByRole("button", { name: /Ouvrir la fiche de Mon carnet \(Compte A\)/ }).click();
+      await pageB.getByRole("button", { name: "Définir par défaut" }).click();
+      await expect(pageB.getByText("Par défaut", { exact: true })).toBeVisible();
 
       await pageB.reload();
       await expect(pageB.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
       await pageB.getByRole("button", { name: "Ajouter un livre" }).click();
       const addDialog = pageB.getByRole("dialog", { name: "Ajouter un livre" });
-      await expect(addDialog.getByLabel("Bibliothèque")).toHaveValue(shared.id);
+      await expect(addDialog.getByLabel("Bibliothèque", { exact: true })).toHaveValue(shared.id);
       await addDialog.getByRole("button", { name: "Annuler" }).click();
 
       const librariesAFromApi = (await (await pageA.context().request.get("/api/libraries")).json()) as Array<{
@@ -193,7 +193,7 @@ test.describe("comptes et bibliothèques", () => {
       await expect(pageB.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
       await pageB.getByRole("button", { name: "Ajouter un livre" }).click();
       const reconnectedAddDialog = pageB.getByRole("dialog", { name: "Ajouter un livre" });
-      await expect(reconnectedAddDialog.getByLabel("Bibliothèque")).toHaveValue(shared.id);
+      await expect(reconnectedAddDialog.getByLabel("Bibliothèque", { exact: true })).toHaveValue(shared.id);
     } finally {
       await contextA.close();
       await contextB.close();
@@ -209,13 +209,11 @@ test.describe("comptes et bibliothèques", () => {
       await registerViaUi(pageA, "Compte A");
       await registerViaUi(pageB, "Compte B");
 
-      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesDialog = pageA.getByRole("dialog", { name: "Bibliothèques" });
-      await librariesDialog.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
-      const dialog = pageA.getByRole("dialog", { name: "Nouvelle bibliothèque" });
-      await dialog.getByLabel("Nom de la bibliothèque").fill("Privée A");
-      await dialog.getByRole("button", { name: "Créer la bibliothèque" }).click();
-      await expect(pageA.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
+      await openSettings(pageA);
+      await pageA.getByRole("button", { name: "Nouvelle bibliothèque" }).click();
+      await pageA.getByLabel("Nom de la nouvelle bibliothèque").fill("Privée A");
+      await pageA.getByRole("button", { name: "Créer", exact: true }).click();
+      await expect(pageA.getByText("Privée A", { exact: true })).toBeVisible();
 
       const librariesA = await (await pageA.context().request.get("/api/libraries")).json() as Array<{ id: string; name: string }>;
       const privateA = librariesA.find((library) => library.name === "Privée A");
@@ -223,10 +221,9 @@ test.describe("comptes et bibliothèques", () => {
       const librariesB = await (await pageB.context().request.get("/api/libraries")).json() as Array<{ name: string }>;
       expect(librariesB.map((library) => library.name)).toEqual(["Mon carnet"]);
       await expect(pageB.getByText("Privée A")).toHaveCount(0);
-      await pageB.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesDialogB = pageB.getByRole("dialog", { name: "Bibliothèques" });
-      await expect(librariesDialogB.getByText("Mon carnet", { exact: true })).toBeVisible();
-      await expect(librariesDialogB.getByText("Privée A")).toHaveCount(0);
+      await openSettings(pageB);
+      await expect(pageB.getByText("Mon carnet", { exact: true })).toBeVisible();
+      await expect(pageB.getByText("Privée A")).toHaveCount(0);
 
       const foreignRead = await pageB.context().request.get(`/api/libraries/${privateA.id}`);
       expect(foreignRead.status()).toBe(404);
@@ -236,9 +233,7 @@ test.describe("comptes et bibliothèques", () => {
       expect(foreignWrite.status()).toBe(404);
       const foreignList = await pageB.context().request.get(`/api/libraries/${privateA.id}/books`);
       expect(foreignList.status()).toBe(404);
-      await pageA.getByRole("button", { name: "Bibliothèques" }).click();
-      const librariesDialogA = pageA.getByRole("dialog", { name: "Bibliothèques" });
-      await expect(librariesDialogA.getByText("Privée A", { exact: true })).toBeVisible();
+      await expect(pageA.getByText("Privée A", { exact: true })).toBeVisible();
     } finally {
       await contextA.close();
       await contextB.close();
@@ -306,22 +301,27 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /^BD,/ }).check();
+    let filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /^BD,/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
 
-    await rail.getByRole("radio", { name: /Tous les emplacements/ }).check();
+    filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /Tous les emplacements/ }).check();
+    await filters.getByRole("button", { name: "Voir 2 livres" }).click();
+    await expect(filters).toBeHidden();
     await page.getByRole("button", { name: "Ajouter un livre" }).click();
     const addDialog = page.getByRole("dialog", { name: "Ajouter un livre" });
-    await expect(addDialog.getByLabel("Bibliothèque")).toHaveValue(defaultLibraryId);
+    await expect(addDialog.getByLabel("Bibliothèque", { exact: true })).toHaveValue(defaultLibraryId);
     await addDialog.getByLabel("Tags", { exact: true }).click();
     await expect(addDialog.getByRole("option", { name: "fantasy" })).toBeVisible();
     await expect(addDialog.getByRole("option", { name: "classique" })).toBeVisible();
     await page.keyboard.press("Escape");
     await addDialog.getByLabel("Titre", { exact: true }).fill("Le Hobbit");
     await expect(addDialog.getByRole("option", { name: "Le Hobbit" })).toHaveCount(0);
-    await addDialog.getByLabel("Bibliothèque").selectOption({ label: "BD" });
+    await addDialog.getByLabel("Bibliothèque", { exact: true }).selectOption({ label: "BD" });
     await addDialog.getByLabel("Titre", { exact: true }).fill("Watchmen");
     await addDialog.getByRole("button", { name: "Ajouter le livre" }).click();
     await expect(page.getByRole("heading", { name: "Watchmen" })).toBeVisible();
@@ -547,10 +547,9 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Ouvrir la fiche de 1984, de George Orwell" }).click();
     const panel = page.getByRole("dialog", { name: "1984" });
+    await panel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
     await panel.getByRole("button", { name: "Rechercher les informations manquantes" }).click();
 
-    await expect(panel.getByText("Un monde surveillé par Big Brother.")).toBeVisible();
-    await expect(panel.getByText("science-fiction")).toBeVisible();
     await expect(panel.locator("img.cover__img")).toHaveAttribute(
       "src",
       "/api/covers/isbn/9782070368228",
@@ -558,6 +557,9 @@ test.describe("carnet authentifié", () => {
     await expect(
       panel.getByRole("button", { name: "Rechercher les informations manquantes" }),
     ).toHaveCount(0);
+    await panel.getByRole("tab", { name: "Ma lecture" }).click();
+    await expect(panel.getByText("Un monde surveillé par Big Brother.")).toBeVisible();
+    await expect(panel.getByText("science-fiction")).toBeVisible();
     expect(queries).toEqual(["9782070368228"]);
   });
 
@@ -738,8 +740,9 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /En cours/ }).check();
+    await page.getByRole("group", { name: "Filtrer par statut ou prêt" })
+      .getByRole("button", { name: /En cours/ })
+      .click();
     await expect(page.getByRole("heading", { name: "Aucune lecture en cours." })).toBeVisible();
     await page.getByRole("button", { name: "Voir tous les livres" }).click();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
@@ -774,23 +777,28 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("checkbox", { name: /#bd/ }).check();
-    await rail.getByRole("checkbox", { name: /#humour/ }).check();
-    await rail.getByRole("radio", { name: /4 étoiles et plus/ }).check();
+    let filters = await openFilters(page);
+    await filters.getByRole("checkbox", { name: /#bd/ }).check();
+    await filters.getByRole("checkbox", { name: /#humour/ }).check();
+    await filters.getByRole("radio", { name: /4 étoiles et plus/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "Astérix" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
     await expect(page.getByText("1 résultat sur 3 livres")).toBeVisible();
     await expect(page.getByRole("button", { name: "Retirer le filtre bd" })).toBeVisible();
 
-    await rail.getByRole("button", { name: "Réinitialiser" }).click();
+    await page.getByRole("button", { name: "Effacer les filtres" }).click();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Filtres actifs" })).toHaveCount(0);
 
     await page.getByText("Liste", { exact: true }).click();
     const list = page.getByRole("region", { name: "Liste des livres" });
     await expect(list).toBeVisible();
-    await page.getByLabel("Trier les livres").selectOption("title-asc");
+    filters = await openFilters(page);
+    await filters.getByLabel("Trier les livres").selectOption("title-asc");
+    await filters.getByRole("button", { name: "Voir 3 livres" }).click();
+    await expect(filters).toBeHidden();
     await expect(list.locator(".table-book__title")).toHaveText(["Astérix", "Dune", "La Peste"]);
     await list.getByRole("button", { name: "Livre — Trier par titre" }).click();
     await expect(list.locator(".table-book__title")).toHaveText(["La Peste", "Dune", "Astérix"]);
@@ -798,10 +806,12 @@ test.describe("carnet authentifié", () => {
 
     await page.reload();
     await expect(page.getByRole("region", { name: "Liste des livres" })).toBeVisible();
-    await expect(page.getByLabel("Trier les livres")).toHaveValue("title-desc");
     await expect(page.getByRole("radio", { name: "Liste" })).toBeChecked();
     await expect(page.locator(".book-table .table-book__title")).toHaveText(["La Peste", "Dune", "Astérix"]);
     await expect(page.locator(".results-count")).toHaveText("3 livres");
+    filters = await openFilters(page);
+    await expect(filters.getByLabel("Trier les livres")).toHaveValue("title-desc");
+    await filters.getByRole("button", { name: "Fermer" }).click();
   });
 
   test("filtre les livres aux informations manquantes", async ({ page, request }) => {
@@ -831,8 +841,10 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Livre complet" })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /Informations manquantes/ }).check();
+    const filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /Informations manquantes/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "Livre incomplet" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Livre complet" })).toHaveCount(0);
     await expect(page.getByText("1 résultat sur 2 livres")).toBeVisible();
@@ -863,11 +875,8 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
     await expect(page.locator(".books")).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Filtres" })).toBeHidden();
 
-    await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
-    let dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
-    await expect(dialog).toBeVisible();
+    let dialog = await openFilters(page);
     await dialog.getByRole("checkbox", { name: /#bd/ }).check();
     await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
     await expect(dialog).toBeHidden();
@@ -882,9 +891,7 @@ test.describe("carnet authentifié", () => {
     );
     expect(overflow).toBe(0);
 
-    await page.getByRole("button", { name: /Rechercher et filtrer/ }).click();
-    dialog = page.getByRole("dialog", { name: "Rechercher et filtrer" });
-    await expect(dialog).toBeVisible();
+    dialog = await openFilters(page);
     await dialog.getByText("Liste", { exact: true }).click();
     await dialog.getByRole("button", { name: "Voir 1 livre" }).click();
     await expect(dialog).toBeHidden();
@@ -897,8 +904,9 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /À lire/ }).check();
+    await page.getByRole("group", { name: "Filtrer par statut ou prêt" })
+      .getByRole("button", { name: /À lire/ })
+      .click();
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
 
@@ -940,42 +948,37 @@ test.describe("carnet authentifié", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Gérer les emplacements" }).click();
-    const manager = page.getByRole("dialog", { name: "Gérer les emplacements" });
-    await manager.getByRole("button", { name: "Ajouter un bâtiment dans Mon carnet" }).click();
-    let form = page.getByRole("dialog", { name: /Nouveau bâtiment dans/ });
-    await form.getByLabel("Nom").fill("Maison");
-    await form.getByRole("button", { name: "Créer" }).click();
-    await expect(form).toBeHidden();
-    await expect(manager.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" })).toBeVisible();
+    await openSettings(page);
+    await page.getByRole("tab", { name: "Emplacements" }).click();
+    await page.getByRole("button", { name: "Ajouter un bâtiment dans Mon carnet" }).click();
+    await page.getByLabel("Nom du bâtiment").fill("Maison");
+    await page.getByRole("button", { name: "Créer", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" })).toBeVisible();
 
-    await manager.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" }).click();
-    form = page.getByRole("dialog", { name: /Nouvelle salle dans/ });
-    await form.getByLabel("Nom").fill("Salon");
-    await form.getByRole("button", { name: "Créer" }).click();
-    await expect(form).toBeHidden();
-    await manager.getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Maison › Salon" }).click();
-    form = page.getByRole("dialog", { name: /Nouvelle étagère dans/ });
-    await form.getByLabel("Nom").fill("Étagère A");
-    await form.getByRole("button", { name: "Créer" }).click();
-    await expect(form).toBeHidden();
-    await manager.getByRole("button", { name: "Fermer" }).last().click();
-    await expect(manager).toBeHidden();
+    await page.getByRole("button", { name: "Ajouter une salle dans Mon carnet › Maison" }).click();
+    await page.getByLabel("Nom du sous-emplacement").fill("Salon");
+    await page.getByRole("button", { name: "Créer", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Maison › Salon" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Ajouter une étagère dans Mon carnet › Maison › Salon" }).click();
+    await page.getByLabel("Nom du sous-emplacement").fill("Étagère A");
+    await page.getByRole("button", { name: "Créer", exact: true }).click();
+    await expect(page.getByText("Étagère A", { exact: true })).toBeVisible();
+    await openCarnet(page);
 
     await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
     const panel = page.getByRole("dialog", { name: "Dune" });
-    await panel.getByRole("button", { name: "Ranger le livre" }).click();
-    const move = page.getByRole("dialog", { name: /Ranger.*Dune/ });
-    await move.getByRole("radio", { name: /Maison › Salon › Étagère A/ }).check();
-    await move.getByRole("button", { name: "Ranger le livre" }).click();
-    await expect(move).toBeHidden();
-    await expect(panel.getByText("Mon carnet › Maison › Salon › Étagère A")).toBeVisible();
+    await panel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
+    await panel.getByLabel("Choisir l’emplacement du livre").selectOption({ label: "Maison › Salon › Étagère A" });
+    await expect(panel.getByText(/Mon carnet › Maison › Salon › Étagère A/)).toBeVisible();
     await panel.getByRole("button", { name: "Fermer la fiche" }).click();
     await expect(panel).toBeHidden();
     await expect(page.getByText("Mon carnet › Maison › Salon › Étagère A", { exact: true })).toBeVisible();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /^Mon carnet › Maison,/ }).check();
+    let filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /^Mon carnet › Maison,/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
 
@@ -984,7 +987,9 @@ test.describe("carnet authentifié", () => {
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Le Hobbit" })).toHaveCount(0);
     await page.getByRole("button", { name: "Effacer la recherche" }).first().click();
-    await page.getByLabel("Trier les livres").selectOption("location");
+    filters = await openFilters(page);
+    await filters.getByLabel("Trier les livres").selectOption("location");
+    await filters.getByRole("button", { name: "Voir 2 livres" }).click();
     await expect(page.locator(".book-title")).toHaveText(["Dune", "Le Hobbit"]);
   });
 
@@ -1023,6 +1028,7 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
     const panel = page.getByRole("dialog", { name: "La Peste" });
     await expect(panel.getByText("Couverture manquante")).toBeVisible();
+    await panel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
     await panel.getByRole("button", { name: "Récupérer la couverture" }).click();
     await expect(panel.getByText("Couverture manquante")).toHaveCount(0);
     await expect(panel.locator("img.cover__img")).toHaveAttribute(
@@ -1064,6 +1070,7 @@ test.describe("carnet authentifié", () => {
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
     const panel = page.getByRole("dialog", { name: "La Peste" });
     await expect(panel.getByText("Couverture manquante")).toBeVisible();
+    await panel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
     await panel.getByRole("button", { name: "Récupérer la couverture" }).click();
     await expect(panel.getByRole("alert")).toContainText("Le service de couvertures est indisponible.");
     await panel.getByLabel("Téléverser une couverture").setInputFiles({
@@ -1117,6 +1124,7 @@ test.describe("carnet authentifié", () => {
     const image = Buffer.from(base64, "base64");
     expect(image.byteLength).toBeGreaterThan(2_000_000);
 
+    await panel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
     await panel.getByLabel("Téléverser une couverture").setInputFiles({
       name: "grande.png",
       mimeType: "image/png",
@@ -1184,19 +1192,18 @@ test.describe("carnet authentifié", () => {
 
     await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
     const dunePanel = page.getByRole("dialog", { name: "Dune" });
-    await expect(dunePanel.getByText("Aucun prêt en cours.")).toBeVisible();
-    await dunePanel.getByRole("button", { name: "Nouveau prêt" }).click();
-    const loanDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
-    await loanDialog.getByLabel("Prêté à", { exact: true }).fill("Marie");
-    await loanDialog.getByLabel("Retour prévu le").fill("2099-01-01");
-    await loanDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();
-    await expect(loanDialog).toBeHidden();
+    await dunePanel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
+    await dunePanel.getByLabel("Nom de la personne").fill("Marie");
+    await dunePanel.getByLabel("Retour prévu (facultatif)").fill("2099-01-01");
+    await dunePanel.getByRole("button", { name: "Enregistrer le prêt" }).click();
     await expect(dunePanel.getByText(/Prêté à Marie/)).toBeVisible();
     await expect(page.locator(".summary")).toContainText("1 prêté");
     await dunePanel.getByRole("button", { name: "Fermer la fiche" }).click();
 
-    const rail = page.getByRole("complementary", { name: "Filtres" });
-    await rail.getByRole("radio", { name: /Prêtés/ }).check();
+    let filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /Prêtés/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "La Peste" })).toHaveCount(0);
     await page.getByRole("button", { name: "Retirer le filtre Prêtés" }).click();
@@ -1204,26 +1211,28 @@ test.describe("carnet authentifié", () => {
 
     await page.getByRole("button", { name: "Ouvrir la fiche de La Peste, de Albert Camus" }).click();
     const pestePanel = page.getByRole("dialog", { name: "La Peste" });
-    await pestePanel.getByRole("button", { name: "Nouveau prêt" }).click();
-    const borrowDialog = page.getByRole("dialog", { name: "Enregistrer un prêt" });
-    await borrowDialog.locator("label", { hasText: "Emprunté à quelqu’un" }).click();
-    await borrowDialog.getByLabel("Emprunté à", { exact: true }).fill("Paul");
-    await borrowDialog.getByLabel("Date du prêt").fill("2020-01-01");
-    await borrowDialog.getByLabel("Retour prévu le").fill("2020-02-01");
-    await borrowDialog.getByRole("button", { name: "Enregistrer le prêt" }).click();
-    await expect(borrowDialog).toBeHidden();
+    await pestePanel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
+    await pestePanel.getByLabel("Sens du prêt").selectOption("borrowed");
+    await pestePanel.getByLabel("Nom de la personne").fill("Paul");
+    await pestePanel.getByLabel("Date du prêt").fill("2020-01-01");
+    await pestePanel.getByLabel("Retour prévu (facultatif)").fill("2020-02-01");
+    await pestePanel.getByRole("button", { name: "Enregistrer le prêt" }).click();
     await expect(pestePanel.getByText(/En retard · Emprunté à Paul/)).toBeVisible();
     await expect(page.locator(".summary")).toContainText("1 emprunté");
     await pestePanel.getByRole("button", { name: "Fermer la fiche" }).click();
 
-    await rail.getByRole("radio", { name: /En retard/ }).check();
+    filters = await openFilters(page);
+    await filters.getByRole("radio", { name: /En retard/ }).check();
+    await filters.getByRole("button", { name: "Voir 1 livre" }).click();
+    await expect(filters).toBeHidden();
     await expect(page.getByRole("heading", { name: "La Peste" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dune" })).toHaveCount(0);
     await page.getByRole("button", { name: "Retirer le filtre En retard" }).click();
 
     await page.getByRole("button", { name: "Ouvrir la fiche de Dune, de Frank Herbert" }).click();
+    await dunePanel.getByRole("tab", { name: /Exemplaire & prêt/ }).click();
     await dunePanel.getByRole("button", { name: "Marquer comme rendu" }).click();
-    await expect(dunePanel.getByText("Aucun prêt en cours.")).toBeVisible();
+    await expect(dunePanel.getByLabel("Nom de la personne")).toBeVisible();
     await expect(dunePanel.getByText(/Prêté à Marie · rendu le/)).toBeVisible();
     await expect(page.locator(".summary")).not.toContainText("1 prêté");
   });

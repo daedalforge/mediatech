@@ -126,6 +126,8 @@ test("propose l'installation de l'application avec les consignes iOS et Android"
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeVisible();
 
+  await page.getByRole("button", { name: /^Réglages/ }).click();
+  await page.getByRole("tab", { name: "Apparence" }).click();
   await page.getByRole("button", { name: "Installer l’application" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Installer Mediatech" });

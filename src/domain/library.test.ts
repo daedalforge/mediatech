@@ -6,6 +6,7 @@ import {
   findDuplicateBooks,
   isRating,
   isReadingStatus,
+  libraryStats,
   matchesSearch,
   normalizeBookTitle,
   normalizeTag,
@@ -448,5 +449,88 @@ describe("readingSummary", () => {
 
   it("retourne des zéros pour une liste vide", () => {
     expect(readingSummary([])).toEqual({ total: 0, toRead: 0, reading: 0, read: 0 });
+  });
+});
+
+describe("libraryStats", () => {
+  it("calcule les statistiques d'une bibliothèque sans mélanger les autres", () => {
+    const books = [
+      makeBook({ id: "b1", libraryId: "lib-1", status: "read", rating: 5, locationId: "loc-1", tags: ["roman", "sf"] }),
+      makeBook({ id: "b2", libraryId: "lib-1", status: "reading", rating: 4, locationId: null, tags: ["roman", "classique"] }),
+      makeBook({ id: "b3", libraryId: "lib-1", status: "to-read", rating: null, locationId: null, tags: ["bd"] }),
+      makeBook({ id: "b4", libraryId: "lib-2", status: "read", rating: 1, locationId: "loc-2", tags: ["autre"] }),
+    ];
+    const locations = [
+      { id: "loc-1", libraryId: "lib-1", parentId: null, level: "building" as const, name: "Maison", createdAt: "2026-01-01T00:00:00Z" },
+      { id: "loc-2", libraryId: "lib-2", parentId: null, level: "building" as const, name: "Bureau", createdAt: "2026-01-01T00:00:00Z" },
+    ];
+    const loans = [
+      {
+        id: "l1",
+        bookId: "b1",
+        direction: "lent" as const,
+        counterparty: "Thomas",
+        loanedOn: "2026-12-01",
+        dueOn: null,
+        returnedOn: null,
+        state: "active" as const,
+      },
+      {
+        id: "l2",
+        bookId: "b2",
+        direction: "lent" as const,
+        counterparty: "Léa",
+        loanedOn: "2026-11-01",
+        dueOn: null,
+        returnedOn: "2026-11-15",
+        state: "returned" as const,
+      },
+      {
+        id: "l3",
+        bookId: "b4",
+        direction: "borrowed" as const,
+        counterparty: "Camille",
+        loanedOn: "2026-12-01",
+        dueOn: null,
+        returnedOn: null,
+        state: "active" as const,
+      },
+    ];
+
+    expect(libraryStats("lib-1", books, locations, loans, 3)).toEqual({
+      total: 3,
+      read: 1,
+      reading: 1,
+      toRead: 1,
+      readPercent: 33,
+      readingPercent: 33,
+      averageRating: 4.5,
+      ratedCount: 2,
+      activeLoanCount: 1,
+      locationCount: 1,
+      unlocatedCount: 2,
+      topTags: [
+        { name: "roman", count: 2 },
+        { name: "bd", count: 1 },
+        { name: "classique", count: 1 },
+      ],
+    });
+  });
+
+  it("retourne des valeurs vides pour une bibliothèque sans livre", () => {
+    expect(libraryStats("lib-empty", [], [], [])).toEqual({
+      total: 0,
+      read: 0,
+      reading: 0,
+      toRead: 0,
+      readPercent: 0,
+      readingPercent: 0,
+      averageRating: null,
+      ratedCount: 0,
+      activeLoanCount: 0,
+      locationCount: 0,
+      unlocatedCount: 0,
+      topTags: [],
+    });
   });
 });

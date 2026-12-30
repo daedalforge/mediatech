@@ -1,0 +1,1983 @@
+<!doctype html>
+<html lang="fr" data-theme="carnet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediatech — Proposition A : Épure (+ En ce moment)</title>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("../public/fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
+
+:root{
+  --bg:#F0ECE2; --bg-deep:#E7E0D2; --surface:#FCFAF4; --surface-2:#F4EFE4; --surface-3:#E9E2D6;
+  --ink:#1B241F; --ink-2:#465047; --ink-3:#656E64; --line:#DBD4C5; --line-strong:#C6BDAB;
+  --accent:#1F4A3D; --accent-hover:#17382F; --accent-ink:#FBF6EA; --accent-soft:#E3EDE7;
+  --brass:#B18543; --danger:#913E31; --danger-soft:#F4E6E2;
+  --st-toread-fg:#5D5A53; --st-toread-bg:#ECEAE3;
+  --st-reading-fg:#8B5A12; --st-reading-bg:#F8EED8;
+  --st-read-fg:#2E5B45; --st-read-bg:#E3EFE7;
+  --shadow:0 24px 60px rgba(27,36,31,.14); --shadow-soft:0 6px 20px rgba(27,36,31,.06);
+  --serif:"Instrument Serif", Georgia, serif;
+  --sans:"Instrument Sans", system-ui, -apple-system, sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+[data-theme="clair"]{
+  --bg:#F3F5F4; --bg-deep:#E7ECEA; --surface:#FFFFFF; --surface-2:#F6F8F7; --surface-3:#EAF0EE;
+  --ink:#15201C; --ink-2:#3F4E46; --ink-3:#5E6D66; --line:#DDE5E1; --line-strong:#C3CEC8;
+  --accent:#285A77; --accent-hover:#1F475F; --accent-ink:#FFFFFF; --accent-soft:#E2ECF2;
+  --brass:#8E6D32; --danger:#9B3E35; --danger-soft:#F5E7E4;
+}
+[data-theme="sombre"]{
+  --bg:#0F1417; --bg-deep:#0A0E10; --surface:#161D21; --surface-2:#1D262B; --surface-3:#253138;
+  --ink:#EDF2F4; --ink-2:#BECAD0; --ink-3:#8E9DA5; --line:#2A363C; --line-strong:#405058;
+  --accent:#8CBEDD; --accent-hover:#A4CEE7; --accent-ink:#0C171D; --accent-soft:#22333D;
+  --brass:#D1AA6E; --danger:#F0A69B; --danger-soft:#3A2320;
+  --st-toread-fg:#C4CDD1; --st-toread-bg:#2A3338;
+  --st-reading-fg:#F2C77A; --st-reading-bg:#3A2F1D;
+  --st-read-fg:#9BD2B5; --st-read-bg:#22382D;
+  --shadow:0 30px 70px rgba(0,0,0,.5); --shadow-soft:0 10px 26px rgba(0,0,0,.32);
+}
+[data-theme="hiver"]{
+  --bg:#E7F0F3; --bg-deep:#D7E7EC; --surface:#FBFDFE; --surface-2:#F0F7F8; --surface-3:#DDECEF;
+  --ink:#0F2A34; --ink-2:#34525E; --ink-3:#506B76; --line:#D0E2E6; --line-strong:#B0CCD3;
+  --accent:#28606E; --accent-hover:#1F4D58; --accent-ink:#F7FCFD; --accent-soft:#D9EBEF;
+  --brass:#A04747; --danger:#9C3D39; --danger-soft:#F7E7E4;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%;font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,h4,p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Demo Bar */
+.demo-bar{
+  position:sticky;top:0;z-index:100;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+  padding:8px 18px;border-bottom:1px solid rgba(255,255,255,.12);
+  background:#15201C;color:#F0ECE2;font-size:12.5px;
+}
+.demo-bar__left,.demo-bar__right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.demo-bar__back{color:#D7A65A;text-decoration:none;font-weight:500}
+.demo-bar__badge{padding:2px 9px;border-radius:999px;background:rgba(215,166,90,.18);color:#F3D499;font-weight:600;font-size:11.5px}
+.demo-bar__seg{display:inline-flex;padding:2px;border-radius:999px;background:rgba(255,255,255,.08);gap:2px}
+.demo-bar__btn{border:0;background:transparent;color:#C8D1CA;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:500}
+.demo-bar__btn.is-on{background:#F0ECE2;color:#15201C}
+.demo-bar__nav a{color:#B9C4BD;text-decoration:none;padding:3px 8px;border-radius:6px;font-size:12px}
+.demo-bar__nav a.is-current{color:#fff;background:rgba(255,255,255,.15);font-weight:600}
+
+/* Stage wrapper for Desktop / Mobile simulation */
+.stage{min-height:calc(100vh - 45px)}
+.stage.is-mobile{
+  display:flex;justify-content:center;align-items:flex-start;
+  padding:24px 16px 48px;background:var(--bg-deep);
+}
+.app-shell{
+  width:100%;min-height:calc(100vh - 45px);background:var(--bg);color:var(--ink);
+  position:relative;display:flex;flex-direction:column;overflow-x:hidden;
+}
+.stage.is-mobile .app-shell{
+  width:390px;max-width:100%;height:812px;min-height:0;overflow:hidden;
+  border-radius:42px;border:9px solid #1C211E;
+  box-shadow:0 30px 70px rgba(15,20,18,.30);
+}
+.app-scroll{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column}
+
+/* Top Navigation */
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:color-mix(in srgb,var(--bg) 90%,transparent);
+  backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.topbar__inner{
+  max-width:1120px;margin:0 auto;padding:11px 24px;
+  display:flex;align-items:center;gap:14px;min-width:0;
+}
+.brand{display:flex;align-items:baseline;gap:7px;margin-right:auto;min-width:0}
+.brand__name{font-family:var(--serif);font-size:24px;line-height:1}
+.brand__dot{width:6px;height:6px;border-radius:50%;background:var(--brass);display:inline-block}
+.nav-tabs{display:flex;align-items:center;gap:4px;background:var(--surface-2);padding:3px;border-radius:999px;border:1px solid var(--line)}
+.nav-tab{
+  border:0;background:transparent;color:var(--ink-2);
+  padding:6px 14px;border-radius:999px;font-size:13.5px;font-weight:500;
+  display:inline-flex;align-items:center;gap:6px;transition:all .16s var(--ease);
+}
+.nav-tab:hover{color:var(--ink)}
+.nav-tab.is-active{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.nav-tab__badge{font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn-add-primary{
+  display:inline-flex;align-items:center;gap:7px;flex:none;
+  height:36px;padding:0 15px;border:0;border-radius:999px;
+  background:var(--accent);color:var(--accent-ink);
+  font-size:13.5px;font-weight:600;transition:all .16s var(--ease);
+  box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 26%,transparent);
+}
+.btn-add-primary:hover{background:var(--accent-hover);transform:translateY(-1px)}
+
+.stage.is-mobile .topbar__inner{padding:11px 14px}
+.stage.is-mobile .nav-tabs{display:none}
+.stage.is-mobile .btn-add-primary span{display:none}
+.stage.is-mobile .btn-add-primary{width:36px;padding:0;justify-content:center}
+
+/* Main container */
+.wrap{width:100%;max-width:1120px;margin:0 auto;padding:22px 24px 72px;min-width:0}
+.stage.is-mobile .wrap{padding:12px 14px 86px}
+
+/* Compact Hero */
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;min-width:0}
+.hero__title{font-family:var(--serif);font-weight:400;font-size:clamp(30px,4vw,46px);line-height:.98;letter-spacing:-.015em}
+.hero__sub{margin-top:5px;color:var(--ink-2);font-size:13.5px}
+.hero__sub strong{color:var(--ink);font-weight:600}
+.hero__art{width:124px;height:76px;border-radius:12px;overflow:hidden;border:1px solid var(--line);flex:none;background:var(--surface);box-shadow:var(--shadow-soft)}
+.hero__art img{width:100%;height:100%;object-fit:cover;display:block}
+.stage.is-mobile .hero{margin-bottom:12px;gap:10px}
+.stage.is-mobile .hero__title{font-size:28px}
+.stage.is-mobile .hero__sub{font-size:12px}
+.stage.is-mobile .hero__art{width:74px;height:46px;border-radius:9px}
+
+/* Section "En ce moment" — vignettes réduites de moitié, compactes et fluides */
+.now-section{margin-bottom:18px;min-width:0}
+.now-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px}
+.now-head__title{font-family:var(--serif);font-size:22px;font-weight:400;line-height:1.05;display:inline-flex;align-items:center;gap:7px}
+.now-head__dot{width:6px;height:6px;border-radius:50%;background:var(--st-reading-fg);display:inline-block}
+.now-head__meta{font-size:12px;color:var(--ink-3)}
+.now-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:10px}
+.now-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:9px 10px;display:flex;align-items:center;gap:10px;min-width:0;
+  box-shadow:var(--shadow-soft);cursor:pointer;
+  transition:transform .16s var(--ease),border-color .16s;
+}
+.now-card:hover{transform:translateY(-1px);border-color:var(--accent)}
+.now-card .book-cover{
+  width:38px;height:56px;aspect-ratio:auto;flex:none;border-radius:5px;padding:5px 4px 4px 7px;
+}
+.now-card .book-cover__top,.now-card .book-cover__author,.now-card .book-cover__loan-dot{display:none}
+.now-card .book-cover__title{font-size:9.5px;margin-top:0;-webkit-line-clamp:3;line-height:1.05}
+.now-card__body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.now-card__title{font-family:var(--serif);font-size:17px;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-card__author{font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-card__actions{display:flex;align-items:center;gap:6px;margin-top:4px}
+.btn-finish{
+  height:25px;padding:0 9px;border-radius:999px;border:0;
+  background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;
+}
+.btn-finish:hover{background:var(--accent-hover)}
+.btn-card-ghost{
+  height:25px;padding:0 8px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:500;
+}
+
+.stage.is-mobile .now-section{margin-bottom:14px}
+.stage.is-mobile .now-head__title{font-size:20px}
+.stage.is-mobile .now-strip{
+  display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;
+  padding-bottom:2px;scrollbar-width:none;
+}
+.stage.is-mobile .now-strip::-webkit-scrollbar{display:none}
+.stage.is-mobile .now-card{flex:0 0 228px;scroll-snap-align:start;padding:8px 9px}
+
+/* Unified Control Bar — ZERO horizontal overflow on all widths */
+.controls-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;box-shadow:var(--shadow-soft);margin-bottom:18px;
+  display:flex;flex-direction:column;gap:10px;width:100%;max-width:100%;min-width:0;overflow:hidden;
+}
+.controls-top{
+  display:flex;align-items:center;gap:8px;width:100%;max-width:100%;min-width:0;
+}
+.search-wrap{
+  flex:1 1 0%;min-width:0;width:0;
+  display:flex;align-items:center;gap:7px;
+  height:40px;padding:0 11px;border-radius:10px;
+  background:var(--surface-2);border:1px solid transparent;overflow:hidden;
+  transition:border-color .15s,background .15s;
+}
+.search-wrap:focus-within{background:var(--surface);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search-wrap svg{flex:none;color:var(--ink-3)}
+.search-wrap input{
+  flex:1 1 0%;min-width:0;width:100%;border:0;background:transparent;font-size:14px;outline:none;
+  text-overflow:ellipsis;
+}
+.search-wrap input::placeholder{color:var(--ink-3)}
+.search-clear{flex:none;border:0;background:transparent;color:var(--ink-3);width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.search-clear:hover{background:var(--surface-3);color:var(--ink)}
+
+.ctrl-btn{
+  flex:none;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:all .15s;
+}
+.ctrl-btn:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.ctrl-btn.has-active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ctrl-badge{
+  min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--accent);color:var(--accent-ink);font-size:10.5px;font-weight:700;
+  display:inline-grid;place-items:center;
+}
+.view-toggle{
+  flex:none;display:inline-flex;padding:3px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);height:40px;
+}
+.view-toggle button{border:0;background:transparent;color:var(--ink-3);width:32px;border-radius:7px;display:grid;place-items:center}
+.view-toggle button.is-on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+/* 1-click Status Pills — wrap cleanly without forcing page overflow */
+.pills-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.pill{
+  flex:none;height:31px;padding:0 11px;border-radius:999px;
+  border:1px solid var(--line);background:transparent;color:var(--ink-2);
+  font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;
+  transition:all .15s var(--ease);
+}
+.pill:hover{border-color:var(--line-strong);color:var(--ink);background:var(--surface-2)}
+.pill.is-active{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.pill__count{font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums}
+.pill-sep{width:1px;height:16px;background:var(--line);flex:none}
+.pill--loan.is-active{background:var(--brass);border-color:var(--brass);color:#fff}
+
+.stage.is-mobile .controls-card{padding:9px 10px;gap:8px;margin-bottom:14px}
+.stage.is-mobile .ctrl-btn{padding:0 10px;font-size:12.5px}
+.stage.is-mobile .view-toggle{display:none}
+.stage.is-mobile .pill{height:29px;padding:0 9px;font-size:12px}
+.stage.is-mobile .pill-sep{display:none}
+
+/* Active secondary chips */
+.active-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-8px 0 14px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:500;border:0}
+.chip-clear{background:transparent;border:0;color:var(--ink-3);font-size:12px;text-decoration:underline;padding:3px 5px}
+
+/* Book Grid — vignettes réduites de moitié (~126px de large au lieu de ~200px) */
+.books-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;
+}
+.stage.is-mobile .books-grid{grid-template-columns:1fr;gap:8px}
+
+.book-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:11px;
+  padding:8px;display:flex;flex-direction:column;gap:7px;min-width:0;
+  cursor:pointer;transition:transform .16s var(--ease),border-color .16s,box-shadow .16s;
+}
+.book-card:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow-soft)}
+
+.book-cover{
+  width:100%;aspect-ratio:2/3;border-radius:6px;overflow:hidden;position:relative;
+  display:flex;flex-direction:column;justify-content:space-between;padding:9px 8px 8px 12px;
+  color:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+}
+.book-cover::before{
+  content:"";position:absolute;inset:0 auto 0 0;width:5px;
+  background:linear-gradient(90deg,rgba(0,0,0,.26),rgba(255,255,255,.08));
+}
+.book-cover__top{font-size:8px;text-transform:uppercase;letter-spacing:.08em;opacity:.78;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book-cover__title{font-family:var(--serif);font-size:15px;line-height:1.05;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.book-cover__author{font-size:9.5px;opacity:.88;font-weight:500;margin-top:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book-cover__loan-dot{
+  position:absolute;top:5px;right:5px;padding:2px 5px;border-radius:999px;
+  background:rgba(15,20,18,.80);color:#F6E7C8;font-size:8.5px;font-weight:600;
+}
+.book-cover__loan-dot.is-overdue{background:#913E31;color:#fff}
+
+.book-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.book-title{font-family:var(--serif);font-size:16px;line-height:1.1;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.book-author{font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book-meta-line{font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.book-foot{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:2px;margin-top:auto}
+.status-pill{
+  border:0;height:22px;padding:0 7px;border-radius:999px;
+  font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap;
+}
+.status-pill--to-read{background:var(--st-toread-bg);color:var(--st-toread-fg)}
+.status-pill--reading{background:var(--st-reading-bg);color:var(--st-reading-fg)}
+.status-pill--read{background:var(--st-read-bg);color:var(--st-read-fg)}
+.rating-mini{font-size:11px;color:var(--brass);font-weight:600;flex:none}
+
+/* Mobile compact horizontal card — vignette 38x56 */
+.stage.is-mobile .book-card{flex-direction:row;align-items:center;padding:8px 9px;gap:10px;border-radius:11px}
+.stage.is-mobile .book-cover{width:38px;height:56px;aspect-ratio:auto;flex:none;padding:5px 4px 4px 7px;border-radius:5px}
+.stage.is-mobile .book-cover__top,.stage.is-mobile .book-cover__author,.stage.is-mobile .book-cover__loan-dot{display:none}
+.stage.is-mobile .book-cover__title{font-size:9.5px;-webkit-line-clamp:3;margin-top:0}
+.stage.is-mobile .book-card-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.stage.is-mobile .book-title{font-size:16.5px;-webkit-line-clamp:1}
+
+/* List view (desktop) */
+.books-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.book-row{
+  display:grid;grid-template-columns:32px minmax(0,1.6fr) minmax(0,1fr) 95px 52px;gap:12px;align-items:center;
+  padding:8px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .14s;
+}
+.book-row:last-child{border-bottom:0}
+.book-row:hover{background:var(--surface-2)}
+.book-row .book-cover{width:30px;height:44px;aspect-ratio:auto;padding:4px 3px 3px 6px;border-radius:4px}
+.book-row .book-cover__top,.book-row .book-cover__author,.book-row .book-cover__loan-dot{display:none}
+.book-row .book-cover__title{font-size:8.5px;-webkit-line-clamp:2;margin:0}
+
+/* Overlay & Drawers */
+.overlay{
+  position:fixed;inset:0;z-index:50;background:rgba(15,20,18,.38);backdrop-filter:blur(3px);
+  opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
+}
+.stage.is-mobile .overlay{position:absolute}
+.overlay.is-open{opacity:1;pointer-events:auto}
+
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;z-index:60;width:min(450px,100%);
+  background:var(--surface);border-left:1px solid var(--line);
+  box-shadow:var(--shadow);display:flex;flex-direction:column;
+  transform:translateX(100%);transition:transform .24s var(--ease);
+}
+.stage.is-mobile .drawer{position:absolute;width:100%;border-left:0}
+.drawer.is-open{transform:translateX(0)}
+
+.drawer__head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:15px 18px;border-bottom:1px solid var(--line);flex:none;
+}
+.drawer__title{font-family:var(--serif);font-size:24px;font-weight:400;line-height:1.1}
+.icon-close{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);display:grid;place-items:center;color:var(--ink-2)}
+.drawer__body{flex:1;overflow-y:auto;padding:18px}
+
+/* Book Detail */
+.detail-hero{display:flex;gap:16px;align-items:flex-start;margin-bottom:16px}
+.detail-hero .book-cover{width:84px;height:124px;aspect-ratio:auto;flex:none;border-radius:7px;padding:10px 8px 8px 13px}
+.detail-hero .book-cover__title{font-size:15px}
+.detail-hero__meta h2{font-family:var(--serif);font-size:26px;font-weight:400;line-height:1.06}
+.detail-hero__author{color:var(--ink-2);font-size:14px;margin-top:3px}
+.detail-hero__lib{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:2px 9px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:12px}
+
+.sub-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--surface-2);border-radius:10px;margin-bottom:16px}
+.sub-tab{border:0;background:transparent;padding:7px 10px;border-radius:7px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.sub-tab.is-on{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.07)}
+
+.status-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:16px}
+.status-seg button{height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;font-weight:600;color:var(--ink-2)}
+.status-seg button.is-on[data-st="to-read"]{background:var(--st-toread-bg);border-color:var(--st-toread-fg);color:var(--st-toread-fg)}
+.status-seg button.is-on[data-st="reading"]{background:var(--st-reading-bg);border-color:var(--st-reading-fg);color:var(--st-reading-fg)}
+.status-seg button.is-on[data-st="read"]{background:var(--st-read-bg);border-color:var(--st-read-fg);color:var(--st-read-fg)}
+
+.field-group{margin-bottom:16px}
+.field-label{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-bottom:6px}
+.stars-row{display:flex;align-items:center;gap:4px}
+.star-btn{border:0;background:transparent;font-size:23px;color:var(--line-strong);padding:2px 4px;line-height:1}
+.star-btn.is-on{color:var(--brass)}
+.autosave-note{font-size:11px;color:var(--st-read-fg);font-weight:500;text-transform:none;letter-spacing:0}
+.review-box{width:100%;min-height:84px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);resize:vertical;font-size:14px}
+.review-box:focus{background:var(--surface);border-color:var(--accent);outline:none}
+
+.inline-card{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:9px}
+.inline-select,.inline-input{width:100%;height:37px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:13.5px;min-width:0}
+.inline-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn-sm{
+  height:33px;padding:0 12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--surface);font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.btn-sm:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.btn-sm--accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn-sm--accent:hover{background:var(--accent-hover)}
+.btn-sm--danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent)}
+.btn-sm--danger:hover{background:var(--danger-soft)}
+.tags-wrap{display:flex;flex-wrap:wrap;gap:6px}
+.tag-pill{padding:3px 9px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+
+/* Quick Add Sheet */
+.modal-sheet{
+  position:fixed;top:50%;left:50%;z-index:70;
+  width:min(540px,calc(100% - 24px));max-height:88vh;overflow-y:auto;
+  transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;
+  background:var(--surface);border:1px solid var(--line);border-radius:18px;
+  box-shadow:var(--shadow);transition:all .2s var(--ease);
+}
+.stage.is-mobile .modal-sheet{
+  position:absolute;top:auto;bottom:0;left:0;right:0;width:100%;max-height:90%;
+  border-radius:20px 20px 0 0;transform:translateY(100%);
+}
+.modal-sheet.is-open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.stage.is-mobile .modal-sheet.is-open{transform:translateY(0)}
+.modal-sheet__body{padding:16px 18px 20px}
+
+.scan-banner{
+  display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:11px;
+  background:var(--accent-soft);color:var(--accent);border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);
+  width:100%;text-align:left;margin-bottom:14px;font-weight:600;font-size:13px;
+}
+.scan-banner small{display:block;font-weight:400;opacity:.85;font-size:11.5px}
+.source-pill{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink-3);font-weight:600}
+.cand-list{display:flex;flex-direction:column;gap:6px;margin-top:9px;max-height:270px;overflow-y:auto}
+.cand-item{
+  display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:10px;
+  border:1px solid var(--line);background:var(--surface-2);text-align:left;width:100%;
+}
+.cand-item:hover{border-color:var(--accent);background:var(--surface)}
+.cand-item__mini{width:30px;height:44px;border-radius:4px;flex:none}
+.cand-item__info{flex:1;min-width:0}
+.cand-item__title{font-family:var(--serif);font-size:17px;display:block;line-height:1.1}
+.cand-item__meta{font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+details.more-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+details.more-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink-2);list-style:none;display:flex;align-items:center;justify-content:space-between}
+
+/* Librarian Space */
+.space-card{max-width:760px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow-soft)}
+.chat-head{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.chat-messages{padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-height:280px;max-height:440px;overflow-y:auto}
+.msg{max-width:86%;padding:10px 13px;border-radius:13px;font-size:14px;line-height:1.5}
+.msg--bot{align-self:flex-start;background:var(--surface-2);border:1px solid var(--line);border-top-left-radius:4px}
+.msg--user{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-top-right-radius:4px}
+.msg-books{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+.msg-book-btn{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--surface);text-align:left;width:100%}
+.chat-prompts{display:flex;flex-wrap:wrap;gap:6px;padding:9px 18px;border-top:1px solid var(--line)}
+.chat-prompt{border:1px solid var(--line);background:var(--surface-2);padding:4px 10px;border-radius:999px;font-size:12px;color:var(--ink-2)}
+.chat-form{display:flex;gap:8px;padding:11px 14px;border-top:1px solid var(--line);background:var(--surface-2)}
+.chat-form input{flex:1;min-width:0;height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+
+/* Unified Settings Space — Fine-grained management & Library Detail Sheet */
+.settings-layout{display:grid;grid-template-columns:215px minmax(0,1fr);gap:20px;align-items:start}
+.stage.is-mobile .settings-layout{grid-template-columns:1fr;gap:12px}
+.settings-nav{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:2px}
+.stage.is-mobile .settings-nav{flex-direction:row;overflow-x:auto;scrollbar-width:none}
+.settings-nav button{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:9px;font-size:13px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.settings-nav button:hover{background:var(--surface-2);color:var(--ink)}
+.settings-nav button.is-on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.settings-panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.sp-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sp-head h2{font-family:var(--serif);font-size:28px;font-weight:400;line-height:1.05}
+.sp-head p{color:var(--ink-3);font-size:13px;margin-top:3px}
+
+/* Clickable Library Cards + Stats */
+.lib-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.lib-card{
+  border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface-2);
+  display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;
+  transition:border-color .15s,transform .15s,background .15s;
+}
+.lib-card:hover{border-color:var(--accent);background:var(--surface);transform:translateY(-1px)}
+.lib-card__top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.lib-card__name{font-family:var(--serif);font-size:23px;line-height:1.05;color:var(--ink)}
+.lib-card__role{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.lib-badge{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.stat-mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat-mini{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 7px;text-align:center}
+.stat-mini strong{display:block;font-family:var(--serif);font-size:19px;font-weight:400;line-height:1;color:var(--ink)}
+.stat-mini span{font-size:10px;color:var(--ink-3)}
+.progress-bar{height:6px;border-radius:999px;background:var(--surface-3);overflow:hidden;display:flex}
+.progress-bar__read{background:var(--st-read-fg)}
+.progress-bar__reading{background:var(--brass)}
+
+/* Library Detail Page inside Settings */
+.back-btn{border:0;background:var(--surface-2);padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-bottom:12px;display:inline-flex;align-items:center;gap:5px}
+.back-btn:hover{color:var(--ink);background:var(--surface-3)}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:14px 0}
+.kpi{padding:11px 12px;border-radius:11px;border:1px solid var(--line);background:var(--surface-2)}
+.kpi strong{display:block;font-family:var(--serif);font-size:26px;font-weight:400;line-height:1}
+.kpi span{font-size:11.5px;color:var(--ink-3)}
+
+/* Location Tree */
+.loc-tree-lib{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-2);margin-bottom:12px}
+.loc-node{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.loc-node:first-child{border-top:0;padding-top:0}
+.loc-node__name{font-size:13.5px;display:flex;align-items:center;gap:6px;min-width:0}
+.loc-lvl-1{padding-left:16px}
+.loc-lvl-2{padding-left:32px}
+.loc-actions{display:flex;gap:5px;flex-wrap:wrap}
+
+/* Tags & Members rows */
+.mgmt-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:10px 0;border-top:1px solid var(--line);
+}
+.confirm-box{
+  margin-top:8px;padding:10px 12px;border-radius:10px;
+  background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;
+}
+
+/* Themes + custom theme creator */
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:10px}
+.theme-tile{border:1.5px solid var(--line);border-radius:12px;padding:7px;background:var(--surface-2);text-align:left;position:relative}
+.theme-tile.is-on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.theme-tile img{width:100%;aspect-ratio:168/104;object-fit:cover;border-radius:7px;margin-bottom:6px;display:block}
+.theme-tile strong{display:block;font-family:var(--serif);font-size:18px;font-weight:400}
+.theme-tile span{font-size:11px;color:var(--ink-3)}
+.swatch-row{display:flex;flex-wrap:wrap;gap:7px}
+.swatch{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.swatch.is-on{border-color:var(--ink);transform:scale(1.12)}
+
+/* Mobile Bottom Nav */
+.mobile-bottom{
+  display:none;position:sticky;bottom:0;z-index:30;
+  grid-template-columns:repeat(3,1fr);
+  background:color-mix(in srgb,var(--surface) 95%,transparent);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);padding:6px 8px 10px;
+}
+.stage.is-mobile .mobile-bottom{display:grid}
+.mobile-bottom button{
+  border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:5px;border-radius:10px;font-size:11px;font-weight:500;color:var(--ink-3);
+}
+.mobile-bottom button.is-on{color:var(--accent);font-weight:600}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:22px;left:50%;transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  z-index:90;padding:9px 15px;border-radius:999px;background:var(--ink);color:var(--surface);
+  font-size:13px;font-weight:500;box-shadow:var(--shadow);transition:all .2s var(--ease);
+}
+.stage.is-mobile .toast{position:absolute;bottom:74px}
+.toast.is-show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <div class="demo-bar__left">
+    <a class="demo-bar__back" href="refonte-ux.html">← Comparateur</a>
+    <span class="demo-bar__badge">Proposition A — Épure v2 (compacte &amp; gestion fine)</span>
+    <span class="demo-bar__nav">
+      <a class="is-current" href="refonte-a-epure.html">A · Épure</a>
+      <a href="refonte-b-salon.html">B · Salon</a>
+      <a href="refonte-c-studio.html">C · Studio</a>
+    </span>
+  </div>
+  <div class="demo-bar__right">
+    <div class="demo-bar__seg" role="group" aria-label="Format">
+      <button class="demo-bar__btn is-on" data-vp="desktop">Desktop</button>
+      <button class="demo-bar__btn" data-vp="mobile">Mobile 390px</button>
+    </div>
+    <div class="demo-bar__seg" role="group" aria-label="Thème">
+      <button class="demo-bar__btn is-on" data-th="carnet">Carnet</button>
+      <button class="demo-bar__btn" data-th="clair">Clair</button>
+      <button class="demo-bar__btn" data-th="sombre">Sombre</button>
+      <button class="demo-bar__btn" data-th="hiver">Hiver</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="app-shell">
+    <div class="app-scroll" id="appScroll">
+      <header class="topbar">
+        <div class="topbar__inner">
+          <div class="brand">
+            <span class="brand__name">Mediatech</span>
+            <span class="brand__dot" aria-hidden="true"></span>
+          </div>
+          <nav class="nav-tabs" aria-label="Navigation principale">
+            <button class="nav-tab is-active" data-space="carnet">Carnet</button>
+            <button class="nav-tab" data-space="librarian">Bibliothécaire</button>
+            <button class="nav-tab" data-space="settings">Réglages <span class="nav-tab__badge" id="navInvBadge">1</span></button>
+          </nav>
+          <button class="btn-add-primary" id="openAddBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Ajouter</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- CARNET -->
+      <main class="wrap" id="space-carnet">
+        <section class="hero">
+          <div>
+            <h1 class="hero__title">Mon carnet</h1>
+            <p class="hero__sub" id="heroSummary"></p>
+          </div>
+          <div class="hero__art">
+            <img id="themeArtImg" src="../public/theme-art/carnet.svg" alt="Illustration du thème">
+          </div>
+        </section>
+
+        <!-- En ce moment (compact) -->
+        <section class="now-section" id="nowSection" aria-label="Lectures en cours">
+          <div class="now-head">
+            <h2 class="now-head__title"><span class="now-head__dot" aria-hidden="true"></span>En ce moment</h2>
+            <span class="now-head__meta" id="nowMeta"></span>
+          </div>
+          <div class="now-strip" id="nowStrip"></div>
+        </section>
+
+        <!-- Controls: ZERO horizontal scroll, Filtres always visible on screen width -->
+        <section class="controls-card" aria-label="Recherche et filtres">
+          <div class="controls-top">
+            <div class="search-wrap">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="searchInput" type="search" placeholder="Titre, auteur, tag, lieu, prêt…">
+              <button class="search-clear" id="searchClear" hidden aria-label="Effacer">✕</button>
+            </div>
+            <button class="ctrl-btn" id="openFiltersBtn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+              <span>Filtres</span>
+              <span class="ctrl-badge" id="filterBadge" hidden>0</span>
+            </button>
+            <div class="view-toggle" aria-label="Vue">
+              <button class="is-on" data-view="grid" title="Grille">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              </button>
+              <button data-view="list" title="Liste">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="pills-row" id="statusPills"></div>
+        </section>
+
+        <div class="active-chips" id="activeChips" hidden></div>
+        <div id="booksContainer"></div>
+      </main>
+
+      <!-- LIBRARIAN -->
+      <main class="wrap" id="space-librarian" hidden>
+        <div class="space-card">
+          <div class="chat-head">
+            <div>
+              <h1 style="font-family:var(--serif);font-size:28px;font-weight:400;line-height:1">Le bibliothécaire</h1>
+              <p style="font-size:12.5px;color:var(--ink-3);margin-top:3px" id="chatScope"></p>
+            </div>
+            <button class="btn-sm" id="clearChatBtn" type="button">Effacer</button>
+          </div>
+          <div class="chat-messages" id="chatMessages"></div>
+          <div class="chat-prompts">
+            <button class="chat-prompt" data-q="Qu'est-ce que je lis en ce moment ?">En cours</button>
+            <button class="chat-prompt" data-q="Quels livres sont prêtés ?">Livres prêtés</button>
+            <button class="chat-prompt" data-q="Conseille-moi un roman de science-fiction à lire">Conseil SF</button>
+            <button class="chat-prompt" data-q="Où est rangé Dune ?">Où est Dune ?</button>
+          </div>
+          <form class="chat-form" id="chatForm">
+            <input id="chatInput" placeholder="Posez une question sur vos livres…" autocomplete="off">
+            <button class="btn-sm btn-sm--accent" type="submit" style="border-radius:999px;padding:0 15px;height:38px">Envoyer</button>
+          </form>
+        </div>
+      </main>
+
+      <!-- UNIFIED SETTINGS WITH FINE MANAGEMENT -->
+      <main class="wrap" id="space-settings" hidden>
+        <div style="margin-bottom:14px">
+          <h1 style="font-family:var(--serif);font-size:34px;font-weight:400;line-height:1">Réglages</h1>
+          <p style="font-size:13px;color:var(--ink-3);margin-top:3px">Gestion complète de vos bibliothèques, emplacements, tags, partages et thèmes — sans modales empilées.</p>
+        </div>
+        <div class="settings-layout">
+          <nav class="settings-nav" id="settingsNav">
+            <button class="is-on" data-stab="libraries">Bibliothèques</button>
+            <button data-stab="locations">Emplacements</button>
+            <button data-stab="tags">Tags</button>
+            <button data-stab="sharing" id="sharingTabBtn">Partage (1)</button>
+            <button data-stab="appearance">Apparence</button>
+          </nav>
+          <section class="settings-panel" id="settingsPanel"></section>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="mobile-bottom" aria-label="Navigation mobile">
+      <button class="is-on" data-space="carnet">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        Carnet
+      </button>
+      <button data-space="librarian">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+        Bibliothécaire
+      </button>
+      <button data-space="settings">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
+        Réglages
+      </button>
+    </nav>
+
+    <div class="overlay" id="overlay"></div>
+
+    <!-- Drawer: Book Detail -->
+    <aside class="drawer" id="bookDrawer" aria-label="Fiche du livre">
+      <div class="drawer__head">
+        <span class="drawer__title">Fiche du livre</span>
+        <button class="icon-close" data-close-drawer aria-label="Fermer">✕</button>
+      </div>
+      <div class="drawer__body" id="bookDrawerBody"></div>
+    </aside>
+
+    <!-- Drawer: Secondary Filters -->
+    <aside class="drawer" id="filterDrawer" aria-label="Filtres avancés">
+      <div class="drawer__head">
+        <span class="drawer__title">Affiner la liste</span>
+        <button class="icon-close" data-close-drawer aria-label="Fermer">✕</button>
+      </div>
+      <div class="drawer__body" id="filterDrawerBody"></div>
+    </aside>
+
+    <!-- Modal: Quick Add (Public Catalogs Title/Author/ISBN + Scan) -->
+    <div class="modal-sheet" id="addSheet" role="dialog" aria-label="Ajouter un livre">
+      <div class="drawer__head">
+        <span class="drawer__title">Ajouter un livre</span>
+        <button class="icon-close" data-close-drawer aria-label="Fermer">✕</button>
+      </div>
+      <div class="modal-sheet__body" id="addSheetBody"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+const INITIAL_LIBRARIES = [
+  { id:"lib-1", name:"Mon carnet", role:"owner", owner:"Vous", isDefault:true, members:[{ id:"u1", name:"Vous", email:"vous@local", role:"owner" },{ id:"u2", name:"Thomas", email:"thomas@local", role:"member" }], pending:["lea@local"] },
+  { id:"lib-2", name:"Partagée (Camille)", role:"member", owner:"Camille", isDefault:false, members:[{ id:"u3", name:"Camille", email:"camille@local", role:"owner" },{ id:"u1", name:"Vous", email:"vous@local", role:"member" }], pending:[] }
+];
+
+const INITIAL_LOCATIONS = [
+  { id:"loc-1", libraryId:"lib-1", parentId:null, level:"building", name:"Maison" },
+  { id:"loc-2", libraryId:"lib-1", parentId:"loc-1", level:"room", name:"Salon" },
+  { id:"loc-3", libraryId:"lib-1", parentId:"loc-2", level:"shelf", name:"Étagère A" },
+  { id:"loc-4", libraryId:"lib-1", parentId:"loc-2", level:"shelf", name:"Étagère B" },
+  { id:"loc-5", libraryId:"lib-1", parentId:"loc-1", level:"room", name:"Bureau" },
+  { id:"loc-6", libraryId:"lib-2", parentId:null, level:"building", name:"Appartement" },
+  { id:"loc-7", libraryId:"lib-2", parentId:"loc-6", level:"room", name:"Salon" }
+];
+
+const INITIAL_INVITATIONS = [
+  { id:"inv-1", from:"Marc", libraryName:"BD & Mangas", bookCount:14 }
+];
+
+const INITIAL_BOOKS = [
+  { id:"1", title:"Dune", author:"Frank Herbert", isbn:"9782266320542", status:"reading", rating:5, libraryId:"lib-1", locationId:"loc-3", tags:["roman","science-fiction","classique"], desc:"Sur la planète désertique Arrakis, Paul Atréides affronte les intrigues de l'Empire et découvre sa destinée.", review:"Toujours aussi magistral à la relecture.", loan:null, bg:"linear-gradient(155deg,#8C5327,#3B2314)" },
+  { id:"2", title:"La Horde du Contrevent", author:"Alain Damasio", isbn:"9782070464234", status:"reading", rating:4, libraryId:"lib-1", locationId:"loc-5", tags:["roman","sf","coup de cœur"], desc:"Un groupe d'élite marche contre un vent perpétuel pour en atteindre l'origine.", review:"Rythme incroyable et polyphonie unique.", loan:null, bg:"linear-gradient(155deg,#254E5A,#132A33)" },
+  { id:"3", title:"L'Étranger", author:"Albert Camus", isbn:"9782070360024", status:"read", rating:5, libraryId:"lib-1", locationId:"loc-3", tags:["roman","classique"], desc:"Meursault traverse l'existence avec une lucidité nue face à l'absurde.", review:"Court, sec, inoubliable.", loan:{ dir:"lent", person:"Thomas", due:"2027-01-12", overdue:false }, bg:"linear-gradient(155deg,#2F5B48,#193328)" },
+  { id:"4", title:"Maus", author:"Art Spiegelman", isbn:"9782081284890", status:"read", rating:5, libraryId:"lib-2", locationId:"loc-7", tags:["bd","histoire","classique"], desc:"Le récit bouleversant de Vladek Spiegelman, survivant d'Auschwitz.", review:"Un chef-d'œuvre absolu.", loan:null, bg:"linear-gradient(155deg,#5A3E36,#291D1A)" },
+  { id:"5", title:"Le Problème à trois corps", author:"Liu Cixin", isbn:"9782330113551", status:"to-read", rating:null, libraryId:"lib-1", locationId:"loc-4", tags:["roman","science-fiction"], desc:"En pleine Révolution culturelle, un signal envoyé dans l'espace trouve une réponse.", review:"", loan:null, bg:"linear-gradient(155deg,#2B3B5E,#141D33)" },
+  { id:"6", title:"Sapiens", author:"Yuval Noah Harari", isbn:"9782226257017", status:"read", rating:4, libraryId:"lib-1", locationId:"loc-5", tags:["essai","histoire"], desc:"Une brève histoire de l'humanité, de la révolution cognitive à nos jours.", review:"", loan:{ dir:"borrowed", person:"Camille", due:"2026-12-20", overdue:true }, bg:"linear-gradient(155deg,#8F6C2E,#4A3614)" },
+  { id:"7", title:"Akira — Tome 1", author:"Katsuhiro Ōtomo", isbn:"9782344012970", status:"to-read", rating:null, libraryId:"lib-2", locationId:"loc-7", tags:["manga","sf"], desc:"Neo-Tokyo, 2019 : Kaneda et Tetsuo basculent dans un projet militaire secret.", review:"", loan:null, bg:"linear-gradient(155deg,#8A2E2B,#421312)" },
+  { id:"8", title:"Petit Pays", author:"Gaël Faye", isbn:"9782253070443", status:"read", rating:5, libraryId:"lib-1", locationId:"loc-3", tags:["roman","coup de cœur"], desc:"L'enfance lumineuse de Gabriel au Burundi bouleversée par l'histoire en 1993.", review:"Émouvant de bout en bout.", loan:null, bg:"linear-gradient(155deg,#5D496E,#2C2038)" },
+  { id:"9", title:"La Peste", author:"Albert Camus", isbn:"9782070360420", status:"to-read", rating:null, libraryId:"lib-1", locationId:null, tags:["roman","classique"], desc:"Oran mise en quarantaine face à une épidémie.", review:"", loan:null, bg:"linear-gradient(155deg,#4B5842,#232B1E)" },
+  { id:"10", title:"Persepolis", author:"Marjane Satrapi", isbn:"9782844140586", status:"read", rating:5, libraryId:"lib-2", locationId:"loc-7", tags:["bd","autobiographie"], desc:"Grandir à Téhéran au cœur de la révolution islamique.", review:"", loan:null, bg:"linear-gradient(155deg,#33383B,#171A1C)" },
+  { id:"11", title:"Le Nom du vent", author:"Patrick Rothfuss", isbn:"9782352949572", status:"to-read", rating:null, libraryId:"lib-1", locationId:"loc-4", tags:["roman","fantasy"], desc:"Kvothe raconte sa propre légende, de sa troupe itinérante à l'Université.", review:"", loan:null, bg:"linear-gradient(155deg,#7A3E48,#381920)" },
+  { id:"12", title:"Le Petit Prince", author:"Antoine de Saint-Exupéry", isbn:"9782070612758", status:"read", rating:5, libraryId:"lib-1", locationId:"loc-3", tags:["classique","conte"], desc:"Un aviateur en panne dans le Sahara rencontre un enfant venu d'une autre planète.", review:"", loan:{ dir:"lent", person:"Léa", due:"2027-01-25", overdue:false }, bg:"linear-gradient(155deg,#325973,#1A3242)" }
+];
+
+// Public external catalog demo (books NOT yet owned, searchable by Title, Author OR ISBN — just like real Open Library + BnF API)
+const PUBLIC_CATALOG = [
+  { title:"1984", author:"George Orwell", isbn:"9782070368228", source:"BnF", tags:["roman","science-fiction","classique"], desc:"Dans un État totalitaire, Winston Smith tente de préserver sa liberté de pensée.", bg:"linear-gradient(155deg,#6E2B2B,#2E1111)" },
+  { title:"Fondation", author:"Isaac Asimov", isbn:"9782070360536", source:"Open Library", tags:["roman","science-fiction","classique"], desc:"Hari Seldon prédit la chute de l'Empire galactique grâce à la psychohistoire.", bg:"linear-gradient(155deg,#1E4066,#0D1D30)" },
+  { title:"Fahrenheit 451", author:"Ray Bradbury", isbn:"9782070415731", source:"BnF", tags:["roman","science-fiction"], desc:"Guy Montag est pompier : son métier consiste à brûler les livres.", bg:"linear-gradient(155deg,#9E4A1C,#4A200B)" },
+  { title:"Le Hobbit", author:"J.R.R. Tolkien", isbn:"9782266282369", source:"Open Library", tags:["roman","fantasy","classique"], desc:"Bilbon Sacquet quitte la Comté pour reconquérir le trésor gardé par le dragon Smaug.", bg:"linear-gradient(155deg,#2F5B41,#162E20)" },
+  { title:"Silo", author:"Hugh Howey", isbn:"9782330037376", source:"BnF", tags:["roman","science-fiction","dystopie"], desc:"Dans un monde toxique, les derniers humains vivent dans un silo souterrain de 144 étages.", bg:"linear-gradient(155deg,#4E5659,#232729)" },
+  { title:"La Servante écarlate", author:"Margaret Atwood", isbn:"9782221255377", source:"Open Library", tags:["roman","dystopie"], desc:"Dans la République de Galaad, Defred raconte la survie et la résistance.", bg:"linear-gradient(155deg,#8A2530,#3F0E15)" },
+  { title:"Berserk — Tome 1", author:"Kentaro Miura", isbn:"9782723447928", source:"BnF", tags:["manga","fantasy"], desc:"Guts, le guerrier noir, parcourt un monde médiéval ravagé par les démons.", bg:"linear-gradient(155deg,#3A2429,#170D10)" },
+  { title:"Blacksad — Quelque part entre les ombres", author:"Juan Díaz Canales & Juanjo Guarnido", isbn:"9782205049657", source:"BnF", tags:["bd","polar"], desc:"Dans une Amérique des années 50 peuplée d'animaux anthropomorphes, le détective John Blacksad enquête.", bg:"linear-gradient(155deg,#3E3B2F,#1B1913)" }
+];
+
+const ACCENTS = [
+  { id:"encre", name:"Encre", hex:"#2F5E82" },
+  { id:"foret", name:"Forêt", hex:"#2A5A44" },
+  { id:"glacier", name:"Glacier", hex:"#2C6471" },
+  { id:"baie", name:"Baie", hex:"#8D3D4C" },
+  { id:"ambre", name:"Ambre", hex:"#96621D" },
+  { id:"prune", name:"Prune", hex:"#5F427F" },
+  { id:"olive", name:"Olive", hex:"#5A662F" },
+  { id:"graphite", name:"Graphite", hex:"#46545B" }
+];
+
+const STATUS_LABELS = { "to-read":"À lire", "reading":"En cours", "read":"Lu" };
+const NEXT_STATUS = { "to-read":"reading", "reading":"read", "read":"to-read" };
+
+const state = {
+  libraries: structuredClone(INITIAL_LIBRARIES),
+  locations: structuredClone(INITIAL_LOCATIONS),
+  invitations: structuredClone(INITIAL_INVITATIONS),
+  books: structuredClone(INITIAL_BOOKS),
+  customThemes: [],
+  space: "carnet",
+  statusFilter: "all",
+  search: "",
+  locationFilter: "all", // all | unlocated | lib:<id> | loc:<id>
+  tagFilter: "all",
+  ratingFilter: "all",
+  sort: "added",
+  view: "grid",
+  selectedBookId: null,
+  detailTab: "reading",
+  settingsTab: "libraries",
+  selectedLibraryId: null, // opens full library stats & management sheet inside Settings!
+  creatingLibrary: false,
+  confirmDeleteLibId: null,
+  locEditId: null,
+  locAddFor: null, // { libraryId, parentId, level }
+  locDeleteId: null,
+  tagSearch: "",
+  tagEdit: null, // { tag, mode: 'rename'|'merge'|'delete' }
+  creatingTheme: false,
+  theme: "carnet",
+  chat: [{ role:"bot", text:"Bonjour ! Demandez-moi ce que vous lisez, où est rangé un livre ou une idée pour ce soir.", books:[] }]
+};
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+function showToast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("is-show");
+  clearTimeout(showToast._t); showToast._t = setTimeout(() => t.classList.remove("is-show"), 2500);
+}
+
+/* Location path helpers */
+function getLibrary(id){ return state.libraries.find(l => l.id === id); }
+function locationPath(locId){
+  const parts = [];
+  let cur = state.locations.find(l => l.id === locId);
+  const lib = cur ? getLibrary(cur.libraryId) : null;
+  while(cur){ parts.unshift(cur.name); cur = cur.parentId ? state.locations.find(l => l.id === cur.parentId) : null; }
+  if(lib) parts.unshift(lib.name);
+  return parts.join(" › ");
+}
+function bookLocationLabel(b){
+  const lib = getLibrary(b.libraryId)?.name ?? "Bibliothèque";
+  return b.locationId ? locationPath(b.locationId) : `${lib} › Non rangé`;
+}
+function locationDescendants(locId){
+  const ids = new Set([locId]);
+  let changed = true;
+  while(changed){
+    changed = false;
+    for(const l of state.locations){
+      if(l.parentId && ids.has(l.parentId) && !ids.has(l.id)){ ids.add(l.id); changed = true; }
+    }
+  }
+  return ids;
+}
+function booksInLocation(locId){
+  const set = locationDescendants(locId);
+  return state.books.filter(b => b.locationId && set.has(b.locationId));
+}
+function libraryStats(libId){
+  const list = state.books.filter(b => b.libraryId === libId);
+  const read = list.filter(b => b.status === "read").length;
+  const reading = list.filter(b => b.status === "reading").length;
+  const toRead = list.filter(b => b.status === "to-read").length;
+  const rated = list.filter(b => b.rating !== null);
+  const avg = rated.length ? (rated.reduce((s,b) => s + b.rating, 0) / rated.length).toFixed(1) : "—";
+  const loans = list.filter(b => b.loan).length;
+  const unlocated = list.filter(b => !b.locationId).length;
+  const locs = state.locations.filter(l => l.libraryId === libId).length;
+  const tagCounts = {};
+  list.forEach(b => b.tags.forEach(t => tagCounts[t] = (tagCounts[t]||0)+1));
+  const topTags = Object.entries(tagCounts).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  return { total:list.length, read, reading, toRead, avg, loans, unlocated, locs, topTags };
+}
+
+function matchesLocFilter(b){
+  const f = state.locationFilter;
+  if(f === "all") return true;
+  if(f === "unlocated") return b.locationId === null;
+  if(f.startsWith("lib:")) return b.libraryId === f.slice(4);
+  if(f.startsWith("loc:")) return b.locationId !== null && locationDescendants(f.slice(4)).has(b.locationId);
+  return true;
+}
+
+function filteredBooks(){
+  const q = state.search.trim().toLowerCase();
+  return state.books.filter(b => {
+    if(state.statusFilter === "loans"){ if(!b.loan) return false; }
+    else if(state.statusFilter !== "all" && b.status !== state.statusFilter) return false;
+    if(!matchesLocFilter(b)) return false;
+    if(state.tagFilter !== "all" && !b.tags.includes(state.tagFilter)) return false;
+    if(state.ratingFilter === "4+" && (b.rating ?? 0) < 4) return false;
+    if(state.ratingFilter === "unrated" && b.rating !== null) return false;
+    if(q){
+      const hay = [b.title, b.author, b.isbn, bookLocationLabel(b), b.tags.join(" "), b.loan?.person ?? ""].join(" ").toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a,b) => {
+    if(state.sort === "title") return a.title.localeCompare(b.title,"fr");
+    if(state.sort === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
+    return Number(b.id) - Number(a.id);
+  });
+}
+
+function renderSummary(){
+  const r = state.books.filter(b => b.status === "reading").length;
+  const tr = state.books.filter(b => b.status === "to-read").length;
+  const rd = state.books.filter(b => b.status === "read").length;
+  const ln = state.books.filter(b => b.loan).length;
+  $("#heroSummary").innerHTML = `<strong>${state.books.length} livres</strong> · ${r} en cours · ${tr} à lire · ${rd} lus · ${ln} prêts`;
+  $("#chatScope").textContent = `Cherche dans vos ${state.libraries.length} bibliothèques (${state.books.length} livres) et les catalogues publics`;
+  const invN = state.invitations.length;
+  $("#navInvBadge").hidden = invN === 0;
+  $("#navInvBadge").textContent = invN;
+  $("#sharingTabBtn").textContent = invN > 0 ? `Partage (${invN})` : "Partage";
+}
+
+function renderNowReading(){
+  const section = $("#nowSection");
+  const reading = state.books.filter(b => b.status === "reading");
+  const hasSecondary = state.locationFilter !== "all" || state.tagFilter !== "all" || state.ratingFilter !== "all";
+  const show = state.statusFilter === "all" && !state.search.trim() && !hasSecondary && reading.length > 0;
+  section.hidden = !show;
+  if(!show) return;
+
+  $("#nowMeta").textContent = `${reading.length} en cours`;
+  $("#nowStrip").innerHTML = reading.map(b => `
+    <article class="now-card" data-now-open="${b.id}">
+      ${coverMarkup(b)}
+      <div class="now-card__body">
+        <h3 class="now-card__title">${b.title}</h3>
+        <p class="now-card__author">${b.author}</p>
+        <div class="now-card__actions">
+          <button class="btn-finish" type="button" data-now-finish="${b.id}">Terminé ✓</button>
+          <button class="btn-card-ghost" type="button" data-now-open="${b.id}">Fiche</button>
+        </div>
+      </div>
+    </article>`).join("");
+
+  $$("[data-now-open]").forEach(el => el.onclick = (e) => {
+    if(e.target.closest("[data-now-finish]")) return;
+    openBookDetail(el.dataset.nowOpen);
+  });
+  $$("[data-now-finish]").forEach(btn => btn.onclick = (e) => {
+    e.stopPropagation();
+    const book = state.books.find(x => x.id === btn.dataset.nowFinish);
+    if(!book) return;
+    book.status = "read";
+    showToast(`« ${book.title} » marqué comme lu ✓`);
+    renderCarnet();
+  });
+}
+
+function renderPills(){
+  const cAll = state.books.length;
+  const cReading = state.books.filter(b => b.status === "reading").length;
+  const cToRead = state.books.filter(b => b.status === "to-read").length;
+  const cRead = state.books.filter(b => b.status === "read").length;
+  const cLoans = state.books.filter(b => b.loan).length;
+
+  $("#statusPills").innerHTML = `
+    <button class="pill ${state.statusFilter==="all"?"is-active":""}" data-st="all">Tous <span class="pill__count">${cAll}</span></button>
+    <button class="pill ${state.statusFilter==="reading"?"is-active":""}" data-st="reading">En cours <span class="pill__count">${cReading}</span></button>
+    <button class="pill ${state.statusFilter==="to-read"?"is-active":""}" data-st="to-read">À lire <span class="pill__count">${cToRead}</span></button>
+    <button class="pill ${state.statusFilter==="read"?"is-active":""}" data-st="read">Lus <span class="pill__count">${cRead}</span></button>
+    <span class="pill-sep"></span>
+    <button class="pill pill--loan ${state.statusFilter==="loans"?"is-active":""}" data-st="loans">Prêts <span class="pill__count">${cLoans}</span></button>
+  `;
+  $$("#statusPills .pill").forEach(btn => btn.onclick = () => {
+    state.statusFilter = btn.dataset.st;
+    renderCarnet();
+  });
+}
+
+function locFilterLabel(){
+  const f = state.locationFilter;
+  if(f === "unlocated") return "Non rangés";
+  if(f.startsWith("lib:")) return getLibrary(f.slice(4))?.name ?? "Bibliothèque";
+  if(f.startsWith("loc:")) return state.locations.find(l => l.id === f.slice(4))?.name ?? "Lieu";
+  return "";
+}
+
+function renderActiveChips(){
+  const chips = [];
+  if(state.locationFilter !== "all") chips.push({ k:"loc", label:`Lieu : ${locFilterLabel()}` });
+  if(state.tagFilter !== "all") chips.push({ k:"tag", label:`#${state.tagFilter}` });
+  if(state.ratingFilter !== "all") chips.push({ k:"rat", label:state.ratingFilter==="4+" ? "4★ et plus" : "Non notés" });
+
+  const badge = $("#filterBadge");
+  const fBtn = $("#openFiltersBtn");
+  badge.hidden = chips.length === 0;
+  badge.textContent = chips.length;
+  fBtn.classList.toggle("has-active", chips.length > 0);
+
+  const box = $("#activeChips");
+  if(!chips.length){ box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = chips.map(c => `<button class="chip" data-rm="${c.k}">${c.label} ✕</button>`).join("") +
+    `<button class="chip-clear" id="clearAllSec">Tout effacer</button>`;
+  $$("#activeChips .chip").forEach(c => c.onclick = () => {
+    if(c.dataset.rm === "loc") state.locationFilter = "all";
+    if(c.dataset.rm === "tag") state.tagFilter = "all";
+    if(c.dataset.rm === "rat") state.ratingFilter = "all";
+    renderCarnet();
+  });
+  $("#clearAllSec").onclick = () => { state.locationFilter="all"; state.tagFilter="all"; state.ratingFilter="all"; renderCarnet(); };
+}
+
+function coverMarkup(b){
+  const loanTag = b.loan
+    ? `<span class="book-cover__loan-dot ${b.loan.overdue?"is-overdue":""}">${b.loan.dir==="lent"?"Prêté":"Emprunté"}</span>`
+    : "";
+  return `
+    <div class="book-cover" style="background:${b.bg}">
+      ${loanTag}
+      <span class="book-cover__top">${b.tags[0] ?? "Livre"}</span>
+      <span class="book-cover__title">${b.title}</span>
+      <span class="book-cover__author">${b.author}</span>
+    </div>
+  `;
+}
+
+function renderBooks(){
+  const list = filteredBooks();
+  const container = $("#booksContainer");
+  if(!list.length){
+    container.innerHTML = `
+      <div style="text-align:center;padding:42px 18px;background:var(--surface);border:1px solid var(--line);border-radius:14px">
+        <p style="font-family:var(--serif);font-size:26px">Aucun livre trouvé</p>
+        <p style="color:var(--ink-3);font-size:13.5px;margin-top:5px">Essayez d'élargir votre recherche ou vos filtres.</p>
+        <button class="btn-sm btn-sm--accent" style="margin-top:12px" id="resetEmpty">Réinitialiser</button>
+      </div>`;
+    $("#resetEmpty").onclick = () => {
+      state.search=""; $("#searchInput").value=""; state.statusFilter="all";
+      state.locationFilter="all"; state.tagFilter="all"; state.ratingFilter="all";
+      renderCarnet();
+    };
+    return;
+  }
+
+  const isMobile = $("#stage").classList.contains("is-mobile");
+  if(state.view === "list" && !isMobile){
+    container.innerHTML = `<div class="books-list">${list.map(b => `
+      <div class="book-row" data-open="${b.id}">
+        ${coverMarkup(b)}
+        <div style="min-width:0">
+          <div style="font-family:var(--serif);font-size:17.5px;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b.title}</div>
+          <div style="font-size:12px;color:var(--ink-2)">${b.author}</div>
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${bookLocationLabel(b)}</div>
+        <div><button class="status-pill status-pill--${b.status}" data-cycle="${b.id}">${STATUS_LABELS[b.status]}</button></div>
+        <div class="rating-mini">${b.rating ? "★ "+b.rating : "—"}</div>
+      </div>`).join("")}</div>`;
+  } else {
+    container.innerHTML = `<div class="books-grid">${list.map(b => `
+      <article class="book-card" data-open="${b.id}">
+        ${coverMarkup(b)}
+        <div class="book-card-body" style="display:flex;flex-direction:column;flex:1;min-width:0">
+          <div class="book-info">
+            <h2 class="book-title">${b.title}</h2>
+            <p class="book-author">${b.author}</p>
+            <p class="book-meta-line">${b.loan ? (b.loan.dir==="lent" ? "Prêté à "+b.loan.person : "Emprunté à "+b.loan.person) : bookLocationLabel(b).split(" › ").slice(-2).join(" › ")}</p>
+          </div>
+          <div class="book-foot">
+            <button class="status-pill status-pill--${b.status}" data-cycle="${b.id}" title="Changer le statut">${STATUS_LABELS[b.status]}</button>
+            ${b.rating ? `<span class="rating-mini">★${b.rating}</span>` : ""}
+          </div>
+        </div>
+      </article>`).join("")}</div>`;
+  }
+
+  $$("[data-open]").forEach(el => el.onclick = (e) => {
+    if(e.target.closest("[data-cycle]")) return;
+    openBookDetail(el.dataset.open);
+  });
+  $$("[data-cycle]").forEach(btn => btn.onclick = (e) => {
+    e.stopPropagation();
+    const book = state.books.find(x => x.id === btn.dataset.cycle);
+    if(!book) return;
+    book.status = NEXT_STATUS[book.status];
+    showToast(`« ${book.title} » → ${STATUS_LABELS[book.status]}`);
+    renderCarnet();
+  });
+}
+
+function renderCarnet(){
+  renderSummary();
+  renderNowReading();
+  renderPills();
+  renderActiveChips();
+  renderBooks();
+  $("#searchClear").hidden = !state.search;
+}
+
+/* Overlays */
+function closeOverlays(){
+  $("#overlay").classList.remove("is-open");
+  $("#bookDrawer").classList.remove("is-open");
+  $("#filterDrawer").classList.remove("is-open");
+  $("#addSheet").classList.remove("is-open");
+}
+
+function openBookDetail(id){
+  state.selectedBookId = id;
+  renderBookDetail();
+  $("#overlay").classList.add("is-open");
+  $("#bookDrawer").classList.add("is-open");
+}
+
+function renderBookDetail(){
+  const b = state.books.find(x => x.id === state.selectedBookId);
+  if(!b) return;
+  const tab = state.detailTab;
+  const libLocs = state.locations.filter(l => l.libraryId === b.libraryId);
+  $("#bookDrawerBody").innerHTML = `
+    <div class="detail-hero">
+      ${coverMarkup(b)}
+      <div class="detail-hero__meta">
+        <h2>${b.title}</h2>
+        <p class="detail-hero__author">${b.author}</p>
+        <span class="detail-hero__lib">${getLibrary(b.libraryId)?.name ?? ""}</span>
+      </div>
+    </div>
+
+    <div class="sub-tabs">
+      <button class="sub-tab ${tab==="reading"?"is-on":""}" data-dtab="reading">Ma lecture</button>
+      <button class="sub-tab ${tab==="copy"?"is-on":""}" data-dtab="copy">Exemplaire &amp; prêt</button>
+    </div>
+
+    ${tab === "reading" ? `
+      <div class="field-group">
+        <div class="field-label"><span>Statut</span></div>
+        <div class="status-seg">
+          ${["to-read","reading","read"].map(st => `<button data-set-st="${st}" data-st="${st}" class="${b.status===st?"is-on":""}">${STATUS_LABELS[st]}</button>`).join("")}
+        </div>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Note</span>${b.rating ? `<button class="chip-clear" id="clearRatingBtn" style="padding:0">Effacer</button>` : ""}</div>
+        <div class="stars-row">${[1,2,3,4,5].map(n => `<button class="star-btn ${(b.rating ?? 0)>=n?"is-on":""}" data-star="${n}">★</button>`).join("")}</div>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Mon avis</span><span class="autosave-note" id="autosaveNote">Sauvegarde automatique</span></div>
+        <textarea class="review-box" id="reviewBox" placeholder="Notez vos impressions…">${b.review}</textarea>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Résumé</span></div>
+        <p style="font-size:13.5px;color:var(--ink-2);line-height:1.55">${b.desc || "Aucun résumé."}</p>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Tags</span></div>
+        <div class="tags-wrap">${b.tags.map(t => `<span class="tag-pill">#${t}</span>`).join("")}</div>
+      </div>
+    ` : `
+      <div class="field-group">
+        <div class="field-label"><span>Emplacement (édition directe)</span></div>
+        <div class="inline-card">
+          <select class="inline-select" id="inlineLoc">
+            <option value="" ${b.locationId===null?"selected":""}>Non rangé</option>
+            ${libLocs.map(l => `<option value="${l.id}" ${b.locationId===l.id?"selected":""}>${locationPath(l.id)}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Prêt / Emprunt</span></div>
+        <div class="inline-card">
+          ${b.loan ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <strong>${b.loan.dir==="lent"?"Prêté à":"Emprunté à"} ${b.loan.person}</strong>
+                <div style="font-size:12px;color:${b.loan.overdue?"var(--danger)":"var(--ink-3)"}">Retour prévu : ${b.loan.due}${b.loan.overdue?" (en retard)":""}</div>
+              </div>
+              <button class="btn-sm btn-sm--accent" id="returnLoanBtn">Marquer rendu</button>
+            </div>
+          ` : `
+            <div class="inline-row">
+              <select class="inline-select" id="loanDir" style="width:125px;flex:none"><option value="lent">Prêté à</option><option value="borrowed">Emprunté à</option></select>
+              <input class="inline-input" id="loanPerson" placeholder="Nom de la personne" style="flex:1">
+            </div>
+            <button class="btn-sm btn-sm--accent" id="createLoanBtn" style="align-self:flex-start">Enregistrer le prêt</button>
+          `}
+        </div>
+      </div>
+      <div class="field-group">
+        <div class="field-label"><span>Métadonnées</span></div>
+        <div class="inline-card" style="font-size:13px;color:var(--ink-2)">
+          <div><strong>ISBN :</strong> ${b.isbn || "Non renseigné"}</div>
+          <div><strong>Bibliothèque :</strong> ${getLibrary(b.libraryId)?.name ?? ""}</div>
+        </div>
+      </div>
+      <button class="btn-sm btn-sm--danger" id="deleteBookBtn">Retirer de la bibliothèque</button>
+    `}
+  `;
+
+  $$("[data-dtab]").forEach(btn => btn.onclick = () => { state.detailTab = btn.dataset.dtab; renderBookDetail(); });
+  $$("[data-set-st]").forEach(btn => btn.onclick = () => { b.status = btn.dataset.setSt; showToast(`Statut : ${STATUS_LABELS[b.status]}`); renderBookDetail(); renderCarnet(); });
+  $$("[data-star]").forEach(btn => btn.onclick = () => { b.rating = Number(btn.dataset.star); renderBookDetail(); renderCarnet(); });
+  if($("#clearRatingBtn")) $("#clearRatingBtn").onclick = () => { b.rating = null; renderBookDetail(); renderCarnet(); };
+  if($("#reviewBox")) $("#reviewBox").oninput = e => { b.review = e.target.value; $("#autosaveNote").textContent = "Enregistré ✓"; };
+  if($("#inlineLoc")) $("#inlineLoc").onchange = e => { b.locationId = e.target.value || null; showToast("Emplacement mis à jour"); renderCarnet(); };
+  if($("#returnLoanBtn")) $("#returnLoanBtn").onclick = () => { b.loan = null; showToast("Prêt clôturé ✓"); renderBookDetail(); renderCarnet(); };
+  if($("#createLoanBtn")) $("#createLoanBtn").onclick = () => {
+    const person = $("#loanPerson").value.trim(); if(!person) return;
+    b.loan = { dir: $("#loanDir").value, person, due:"2027-02-01", overdue:false };
+    showToast(`Prêt enregistré (${person})`); renderBookDetail(); renderCarnet();
+  };
+  if($("#deleteBookBtn")) $("#deleteBookBtn").onclick = () => {
+    state.books = state.books.filter(x => x.id !== b.id);
+    closeOverlays(); showToast(`« ${b.title} » retiré`); renderCarnet();
+  };
+}
+
+/* Filter Drawer */
+function openFilters(){
+  const allTags = [...new Set(state.books.flatMap(b => b.tags))].sort();
+  $("#filterDrawerBody").innerHTML = `
+    <div class="field-group">
+      <div class="field-label"><span>Tri</span></div>
+      <select class="inline-select" id="fSort">
+        <option value="added" ${state.sort==="added"?"selected":""}>Ajout récent</option>
+        <option value="title" ${state.sort==="title"?"selected":""}>Titre A → Z</option>
+        <option value="rating" ${state.sort==="rating"?"selected":""}>Meilleure note</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <div class="field-label"><span>Bibliothèque / Emplacement</span></div>
+      <select class="inline-select" id="fLoc">
+        <option value="all">Tous les emplacements</option>
+        <option value="unlocated" ${state.locationFilter==="unlocated"?"selected":""}>Non rangés uniquement</option>
+        ${state.libraries.map(lib => `
+          <option value="lib:${lib.id}" ${state.locationFilter==="lib:"+lib.id?"selected":""}>📚 ${lib.name}</option>
+          ${state.locations.filter(l => l.libraryId === lib.id).map(l => `<option value="loc:${l.id}" ${state.locationFilter==="loc:"+l.id?"selected":""}>↳ ${locationPath(l.id)}</option>`).join("")}
+        `).join("")}
+      </select>
+    </div>
+    <div class="field-group">
+      <div class="field-label"><span>Tags</span></div>
+      <div class="tags-wrap">
+        <button class="pill ${state.tagFilter==="all"?"is-active":""}" data-ftag="all">Tous</button>
+        ${allTags.map(t => `<button class="pill ${state.tagFilter===t?"is-active":""}" data-ftag="${t}">#${t}</button>`).join("")}
+      </div>
+    </div>
+    <div class="field-group">
+      <div class="field-label"><span>Note</span></div>
+      <div class="tags-wrap">
+        <button class="pill ${state.ratingFilter==="all"?"is-active":""}" data-frat="all">Toutes</button>
+        <button class="pill ${state.ratingFilter==="4+"?"is-active":""}" data-frat="4+">4★ et plus</button>
+        <button class="pill ${state.ratingFilter==="unrated"?"is-active":""}" data-frat="unrated">Non notés</button>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:20px;padding-top:12px;border-top:1px solid var(--line)">
+      <button class="btn-sm" id="fReset">Réinitialiser</button>
+      <button class="btn-sm btn-sm--accent" id="fApply">Voir ${filteredBooks().length} livres</button>
+    </div>
+  `;
+  $("#fSort").onchange = e => { state.sort = e.target.value; renderCarnet(); };
+  $("#fLoc").onchange = e => { state.locationFilter = e.target.value; renderCarnet(); openFilters(); };
+  $$("[data-ftag]").forEach(b => b.onclick = () => { state.tagFilter = b.dataset.ftag; renderCarnet(); openFilters(); });
+  $$("[data-frat]").forEach(b => b.onclick = () => { state.ratingFilter = b.dataset.frat; renderCarnet(); openFilters(); });
+  $("#fReset").onclick = () => { state.locationFilter="all"; state.tagFilter="all"; state.ratingFilter="all"; state.sort="added"; renderCarnet(); openFilters(); };
+  $("#fApply").onclick = closeOverlays;
+
+  $("#overlay").classList.add("is-open");
+  $("#filterDrawer").classList.add("is-open");
+}
+
+/* Quick Add Sheet — Public Catalogs Search (Title, Author OR ISBN) */
+function openAddSheet(prefill = null){
+  const step = prefill ? 2 : 1;
+  const defLib = state.libraries.find(l => l.isDefault) || state.libraries[0];
+
+  $("#addSheetBody").innerHTML = step === 1 ? `
+    <button class="scan-banner" id="simScanBtn" type="button">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M12 8v8M16 8v8"/></svg>
+      <span>Scanner le code-barres ISBN<small>Détection caméra + récupération couverture BnF / Open Library</small></span>
+    </button>
+
+    <div class="field-group">
+      <div class="field-label">
+        <span>Catalogues publics (livres hors bibliothèque)</span>
+        <span class="source-pill">Open Library · BnF</span>
+      </div>
+      <p style="font-size:12px;color:var(--ink-3);margin-bottom:8px">Cherchez par <strong>titre</strong>, <strong>auteur</strong> ou <strong>ISBN</strong> sans avoir besoin de l'ISBN.</p>
+      <div class="search-wrap" style="background:var(--surface-2);width:100%">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="catSearch" placeholder="Ex : Fondation, Tolkien, Silo, Berserk, Orwell, 978…" autofocus>
+      </div>
+      <div class="cand-list" id="catResults"></div>
+    </div>
+
+    <div style="text-align:center;margin-top:12px">
+      <button class="btn-sm" id="goManualBtn" type="button">Saisir manuellement →</button>
+    </div>
+  ` : `
+    <div style="display:flex;gap:12px;align-items:center;padding:10px;border-radius:11px;background:var(--surface-2);margin-bottom:14px">
+      <div class="cand-item__mini" style="background:${prefill.bg || "linear-gradient(155deg,#2F5B48,#193328)"}"></div>
+      <div style="flex:1;min-width:0">
+        <input class="inline-input" id="addTitle" value="${prefill.title || ""}" placeholder="Titre obligatoire" style="font-family:var(--serif);font-size:19px;margin-bottom:6px">
+        <input class="inline-input" id="addAuthor" value="${prefill.author || ""}" placeholder="Auteur (facultatif)" style="height:33px;font-size:13px">
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-label"><span>Statut</span></div>
+      <div class="status-seg" id="addStSeg">
+        <button type="button" data-st="to-read" class="is-on">À lire</button>
+        <button type="button" data-st="reading">En cours</button>
+        <button type="button" data-st="read">Lu</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-label"><span>Bibliothèque &amp; emplacement</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <select class="inline-select" id="addLib">
+          ${state.libraries.map(l => `<option value="${l.id}" ${l.id===defLib?.id?"selected":""}>${l.name}</option>`).join("")}
+        </select>
+        <select class="inline-select" id="addLoc"></select>
+      </div>
+    </div>
+
+    <details class="more-details">
+      <summary>Plus d'options (ISBN, tags, résumé) <span>▾</span></summary>
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+        <input class="inline-input" id="addIsbn" value="${prefill.isbn || ""}" placeholder="ISBN (facultatif)">
+        <input class="inline-input" id="addTags" value="${(prefill.tags||[]).join(", ")}" placeholder="Tags séparés par virgule">
+        <textarea class="review-box" id="addDesc" placeholder="Résumé…" style="min-height:66px">${prefill.desc || ""}</textarea>
+      </div>
+    </details>
+
+    <div style="display:flex;justify-content:space-between;margin-top:18px">
+      <button class="btn-sm" id="addBackBtn" type="button">← Retour</button>
+      <button class="btn-sm btn-sm--accent" id="addSaveBtn" type="button" style="height:37px;padding:0 16px">Ajouter au carnet</button>
+    </div>
+  `;
+
+  if(step === 1){
+    const renderCands = (q = "") => {
+      const clean = q.trim().toLowerCase();
+      const m = PUBLIC_CATALOG.filter(c => !clean || [c.title, c.author, c.isbn, c.tags.join(" ")].join(" ").toLowerCase().includes(clean));
+      let html = m.map((c,i) => `
+        <button class="cand-item" data-cand="${i}" type="button">
+          <span class="cand-item__mini" style="background:${c.bg}"></span>
+          <span class="cand-item__info">
+            <span class="cand-item__title">${c.title}</span>
+            <span class="cand-item__meta"><span>${c.author}</span><span class="source-pill">${c.source}</span></span>
+          </span>
+          <span style="font-size:12px;color:var(--accent);font-weight:600;flex:none">Choisir</span>
+        </button>`).join("");
+      if(clean && !m.length){
+        html = `
+          <div class="inline-card" style="text-align:center">
+            <p style="font-size:13px">Aucun résultat dans le catalogue de démo pour « <strong>${q.trim()}</strong> ».</p>
+            <p style="font-size:11.5px;color:var(--ink-3)">Dans l'application réelle, Open Library &amp; la BnF interrogent des millions de notices par titre/auteur.</p>
+            <button class="btn-sm btn-sm--accent" id="useTypedTitle" style="align-self:center">Créer « ${q.trim()} » manuellement</button>
+          </div>`;
+      }
+      $("#catResults").innerHTML = html;
+      $$("[data-cand]").forEach(btn => btn.onclick = () => openAddSheet(m[Number(btn.dataset.cand)]));
+      if($("#useTypedTitle")) $("#useTypedTitle").onclick = () => openAddSheet({ title:q.trim(), author:"", isbn:"", tags:[], desc:"" });
+    };
+    renderCands();
+    $("#catSearch").oninput = e => renderCands(e.target.value);
+    $("#simScanBtn").onclick = () => { showToast("ISBN scanné : 1984 (BnF)"); openAddSheet(PUBLIC_CATALOG[0]); };
+    $("#goManualBtn").onclick = () => openAddSheet({ title:"", author:"", isbn:"", tags:[], desc:"" });
+  } else {
+    let chosenSt = "to-read";
+    const fillLocs = () => {
+      const lid = $("#addLib").value;
+      const locs = state.locations.filter(l => l.libraryId === lid);
+      $("#addLoc").innerHTML = `<option value="">Non rangé</option>` + locs.map(l => `<option value="${l.id}">${locationPath(l.id).replace(/^[^›]+›\s*/,"")}</option>`).join("");
+    };
+    fillLocs();
+    $("#addLib").onchange = fillLocs;
+    $$("#addStSeg button").forEach(btn => btn.onclick = () => {
+      chosenSt = btn.dataset.st;
+      $$("#addStSeg button").forEach(x => x.classList.toggle("is-on", x === btn));
+    });
+    $("#addBackBtn").onclick = () => openAddSheet(null);
+    $("#addSaveBtn").onclick = () => {
+      const title = $("#addTitle").value.trim();
+      if(!title){ showToast("Le titre est obligatoire"); return; }
+      const newBook = {
+        id: String(Date.now()), title, author: $("#addAuthor").value.trim() || "Auteur inconnu",
+        isbn: $("#addIsbn").value.trim(), status: chosenSt, rating: null,
+        libraryId: $("#addLib").value, locationId: $("#addLoc").value || null,
+        tags: $("#addTags").value.split(",").map(s => s.trim().toLowerCase()).filter(Boolean),
+        desc: $("#addDesc").value.trim(), review: "", loan: null,
+        bg: prefill.bg || "linear-gradient(155deg,#355C4C,#1B332A)"
+      };
+      state.books.unshift(newBook);
+      closeOverlays(); showToast(`« ${newBook.title} » ajouté !`); renderCarnet();
+    };
+  }
+
+  $("#overlay").classList.add("is-open");
+  $("#addSheet").classList.add("is-open");
+}
+
+/* Librarian */
+function renderChat(){
+  $("#chatMessages").innerHTML = state.chat.map(m => `
+    <div class="msg msg--${m.role}">
+      <div>${m.text}</div>
+      ${m.books && m.books.length ? `<div class="msg-books">${m.books.map(b => `
+        <button class="msg-book-btn" data-chat-book="${b.id}">
+          <span style="width:24px;height:34px;border-radius:3px;flex:none;background:${b.bg}"></span>
+          <span style="flex:1;min-width:0">
+            <strong style="display:block;font-family:var(--serif);font-size:16.5px;font-weight:400">${b.title}</strong>
+            <span style="font-size:11.5px;color:var(--ink-3)">${STATUS_LABELS[b.status]} · ${bookLocationLabel(b)}</span>
+          </span>
+        </button>`).join("")}</div>` : ""}
+    </div>`).join("");
+  $$("[data-chat-book]").forEach(btn => btn.onclick = () => { switchSpace("carnet"); openBookDetail(btn.dataset.chatBook); });
+  $("#chatMessages").scrollTop = $("#chatMessages").scrollHeight;
+}
+function askLibrarian(q){
+  state.chat.push({ role:"user", text:q });
+  const low = q.toLowerCase();
+  let matches = [], text = "";
+  if(low.includes("en ce moment") || low.includes("en cours")){
+    matches = state.books.filter(b => b.status === "reading"); text = `Vous lisez actuellement ${matches.length} livres :`;
+  } else if(low.includes("prêt")){
+    matches = state.books.filter(b => b.loan); text = `Voici vos ${matches.length} prêts et emprunts actifs :`;
+  } else if(low.includes("sf") || low.includes("science")){
+    matches = state.books.filter(b => b.tags.some(t => t.includes("sf") || t.includes("science")) && b.status === "to-read");
+    text = "Dans votre pile À lire, je vous conseille :";
+  } else {
+    const clean = low.replace("où est rangé ","").replace("?","").trim();
+    matches = state.books.filter(b => (b.title+" "+b.author+" "+b.tags.join(" ")).toLowerCase().includes(clean));
+    text = matches.length ? `J'ai trouvé ${matches.length} livre(s) :` : "Aucun livre correspondant dans votre carnet.";
+  }
+  state.chat.push({ role:"bot", text, books:matches.slice(0,3) });
+  renderChat();
+}
+
+/* ================================================================
+   SETTINGS — FINE-GRAINED MANAGEMENT (Libraries + Stats + Detail,
+   Locations Tree CRUD, Tags Rename/Merge/Delete, Sharing, Custom Themes)
+   ================================================================ */
+function renderSettings(){
+  $$("#settingsNav button").forEach(b => b.classList.toggle("is-on", b.dataset.stab === state.settingsTab));
+  const p = $("#settingsPanel");
+
+  if(state.settingsTab === "libraries"){
+    // Library Detail View (with full stats, rename, members, delete!)
+    if(state.selectedLibraryId){
+      const lib = getLibrary(state.selectedLibraryId);
+      if(!lib){ state.selectedLibraryId = null; renderSettings(); return; }
+      const st = libraryStats(lib.id);
+      const readPct = st.total ? Math.round((st.read / st.total) * 100) : 0;
+      const readingPct = st.total ? Math.round((st.reading / st.total) * 100) : 0;
+
+      p.innerHTML = `
+        <button class="back-btn" id="backToLibs">← Toutes les bibliothèques</button>
+        <div class="sp-head">
+          <div>
+            <h2>${lib.name}</h2>
+            <p>${lib.role==="owner" ? "Vous êtes propriétaire" : "Partagée par "+lib.owner} · ${lib.members.length} membre${lib.members.length>1?"s":""}</p>
+          </div>
+          <div class="inline-row">
+            ${lib.isDefault ? `<span class="lib-badge">★ Par défaut</span>` : `<button class="btn-sm" id="setDefLib">★ Définir par défaut</button>`}
+            <button class="btn-sm btn-sm--accent" id="viewLibBooks">Voir les ${st.total} livres →</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><strong>${st.total}</strong><span>Livres au total</span></div>
+          <div class="kpi"><strong>${st.read}</strong><span>Lus (${readPct}%)</span></div>
+          <div class="kpi"><strong>${st.reading}</strong><span>En cours</span></div>
+          <div class="kpi"><strong>${st.toRead}</strong><span>À lire</span></div>
+          <div class="kpi"><strong>${st.avg}</strong><span>Note moyenne</span></div>
+          <div class="kpi"><strong>${st.loans}</strong><span>Prêts actifs</span></div>
+          <div class="kpi"><strong>${st.locs}</strong><span>Emplacements</span></div>
+          <div class="kpi"><strong>${st.unlocated}</strong><span>Non rangés</span></div>
+        </div>
+
+        <div style="margin:10px 0 18px">
+          <div class="field-label"><span>Progression de lecture</span><span>${st.read} lus · ${st.reading} en cours · ${st.toRead} à lire</span></div>
+          <div class="progress-bar" style="height:8px">
+            <span class="progress-bar__read" style="width:${readPct}%"></span>
+            <span class="progress-bar__reading" style="width:${readingPct}%"></span>
+          </div>
+        </div>
+
+        ${st.topTags.length ? `
+          <div class="field-group">
+            <div class="field-label"><span>Tags principaux de cette bibliothèque</span></div>
+            <div class="tags-wrap">${st.topTags.map(([t,c]) => `<span class="tag-pill">#${t} (${c})</span>`).join("")}</div>
+          </div>` : ""}
+
+        ${lib.role === "owner" ? `
+          <div class="inline-card" style="margin-top:16px">
+            <div class="field-label" style="margin:0"><span>Renommer la bibliothèque</span></div>
+            <div class="inline-row">
+              <input class="inline-input" id="renameLibInput" value="${lib.name}" style="flex:1">
+              <button class="btn-sm btn-sm--accent" id="renameLibSave">Enregistrer</button>
+            </div>
+          </div>
+
+          <div class="inline-card" style="margin-top:12px">
+            <div class="field-label" style="margin:0"><span>Membres &amp; invitations</span></div>
+            ${lib.members.map(m => `
+              <div class="mgmt-row" style="padding:7px 0">
+                <span><strong>${m.name}</strong> <span style="font-size:12px;color:var(--ink-3)">${m.email} · ${m.role==="owner"?"Propriétaire":"Membre"}</span></span>
+                ${m.role!=="owner" ? `<button class="btn-sm btn-sm--danger" data-rm-mem="${m.id}">Retirer</button>` : ""}
+              </div>`).join("")}
+            <div class="inline-row" style="margin-top:4px">
+              <input class="inline-input" id="invEmailLib" placeholder="Inviter par e-mail (ex : paul@local)" style="flex:1">
+              <button class="btn-sm btn-sm--accent" id="invSendLib">Inviter</button>
+            </div>
+          </div>
+
+          <div style="margin-top:16px">
+            ${state.confirmDeleteLibId === lib.id ? `
+              <div class="confirm-box">
+                <span>Supprimer <strong>${lib.name}</strong> et définitivement ses <strong>${st.total} livres</strong> ?</span>
+                <div class="inline-row">
+                  <button class="btn-sm" id="cancelDelLib">Annuler</button>
+                  <button class="btn-sm btn-sm--danger" id="confirmDelLib">Supprimer définitivement</button>
+                </div>
+              </div>` : `<button class="btn-sm btn-sm--danger" id="askDelLib">Supprimer cette bibliothèque</button>`}
+          </div>
+        ` : `
+          <div style="margin-top:16px">
+            <button class="btn-sm btn-sm--danger" id="leaveLibBtn">Quitter cette bibliothèque partagée</button>
+          </div>
+        `}
+      `;
+
+      $("#backToLibs").onclick = () => { state.selectedLibraryId = null; state.confirmDeleteLibId = null; renderSettings(); };
+      $("#viewLibBooks").onclick = () => { state.locationFilter = "lib:" + lib.id; switchSpace("carnet"); renderCarnet(); };
+      if($("#setDefLib")) $("#setDefLib").onclick = () => {
+        state.libraries.forEach(l => l.isDefault = l.id === lib.id);
+        showToast(`« ${lib.name} » définie par défaut`); renderSettings();
+      };
+      if($("#renameLibSave")) $("#renameLibSave").onclick = () => {
+        const v = $("#renameLibInput").value.trim(); if(!v) return;
+        lib.name = v; showToast("Bibliothèque renommée ✓"); renderSettings(); renderCarnet();
+      };
+      $$("[data-rm-mem]").forEach(btn => btn.onclick = () => {
+        lib.members = lib.members.filter(m => m.id !== btn.dataset.rmMem);
+        showToast("Membre retiré"); renderSettings();
+      });
+      if($("#invSendLib")) $("#invSendLib").onclick = () => {
+        const em = $("#invEmailLib").value.trim(); if(!em) return;
+        lib.pending.push(em); showToast(`Invitation envoyée à ${em}`); renderSettings();
+      };
+      if($("#askDelLib")) $("#askDelLib").onclick = () => { state.confirmDeleteLibId = lib.id; renderSettings(); };
+      if($("#cancelDelLib")) $("#cancelDelLib").onclick = () => { state.confirmDeleteLibId = null; renderSettings(); };
+      if($("#confirmDelLib")) $("#confirmDelLib").onclick = () => {
+        state.books = state.books.filter(b => b.libraryId !== lib.id);
+        state.locations = state.locations.filter(l => l.libraryId !== lib.id);
+        state.libraries = state.libraries.filter(l => l.id !== lib.id);
+        if(state.libraries.length && !state.libraries.some(l => l.isDefault)) state.libraries[0].isDefault = true;
+        state.selectedLibraryId = null; state.confirmDeleteLibId = null;
+        showToast(`Bibliothèque « ${lib.name} » supprimée`); renderSettings(); renderCarnet();
+      };
+      if($("#leaveLibBtn")) $("#leaveLibBtn").onclick = () => {
+        state.books = state.books.filter(b => b.libraryId !== lib.id);
+        state.libraries = state.libraries.filter(l => l.id !== lib.id);
+        state.selectedLibraryId = null;
+        showToast(`Vous avez quitté « ${lib.name} »`); renderSettings(); renderCarnet();
+      };
+      return;
+    }
+
+    // Libraries overview with + New button & clickable stats cards
+    p.innerHTML = `
+      <div class="sp-head">
+        <div>
+          <h2>Bibliothèques</h2>
+          <p>Cliquez sur une bibliothèque pour voir sa fiche, ses statistiques détaillées et la gérer.</p>
+        </div>
+        <button class="btn-sm btn-sm--accent" id="toggleNewLib">+ Nouvelle bibliothèque</button>
+      </div>
+
+      ${state.creatingLibrary ? `
+        <div class="inline-card" style="margin-bottom:14px">
+          <div class="field-label" style="margin:0"><span>Créer une bibliothèque</span></div>
+          <div class="inline-row">
+            <input class="inline-input" id="newLibName" placeholder="Ex : BD & Mangas, Romans d'été…" style="flex:1" autofocus>
+            <button class="btn-sm btn-sm--accent" id="createLibGo">Créer</button>
+            <button class="btn-sm" id="createLibCancel">Annuler</button>
+          </div>
+        </div>` : ""}
+
+      <div class="lib-cards">
+        ${state.libraries.map(lib => {
+          const st = libraryStats(lib.id);
+          const readPct = st.total ? Math.round((st.read / st.total) * 100) : 0;
+          const readingPct = st.total ? Math.round((st.reading / st.total) * 100) : 0;
+          return `
+            <button class="lib-card" data-open-lib="${lib.id}" type="button">
+              <div class="lib-card__top">
+                <div>
+                  <div class="lib-card__name">${lib.name}</div>
+                  <div class="lib-card__role">${lib.role==="owner" ? "Propriétaire" : "Partagée par "+lib.owner} · ${lib.members.length} membre${lib.members.length>1?"s":""}</div>
+                </div>
+                ${lib.isDefault ? `<span class="lib-badge">★ Défaut</span>` : `<span style="font-size:12px;color:var(--accent);font-weight:600">Fiche →</span>`}
+              </div>
+              <div class="stat-mini-grid">
+                <div class="stat-mini"><strong>${st.total}</strong><span>Livres</span></div>
+                <div class="stat-mini"><strong>${st.reading}</strong><span>En cours</span></div>
+                <div class="stat-mini"><strong>${st.read}</strong><span>Lus</span></div>
+                <div class="stat-mini"><strong>${st.avg}</strong><span>Note</span></div>
+              </div>
+              <div class="progress-bar">
+                <span class="progress-bar__read" style="width:${readPct}%"></span>
+                <span class="progress-bar__reading" style="width:${readingPct}%"></span>
+              </div>
+            </button>`;
+        }).join("")}
+      </div>
+    `;
+    $("#toggleNewLib").onclick = () => { state.creatingLibrary = !state.creatingLibrary; renderSettings(); };
+    if($("#createLibCancel")) $("#createLibCancel").onclick = () => { state.creatingLibrary = false; renderSettings(); };
+    if($("#createLibGo")) $("#createLibGo").onclick = () => {
+      const name = $("#newLibName").value.trim(); if(!name) return;
+      state.libraries.push({ id:"lib-"+Date.now(), name, role:"owner", owner:"Vous", isDefault:false, members:[{ id:"u1", name:"Vous", email:"vous@local", role:"owner" }], pending:[] });
+      state.creatingLibrary = false; showToast(`Bibliothèque « ${name} » créée !`); renderSettings(); renderSummary();
+    };
+    $$("[data-open-lib]").forEach(btn => btn.onclick = () => { state.selectedLibraryId = btn.dataset.openLib; renderSettings(); });
+
+  } else if(state.settingsTab === "locations"){
+    // Full Tree CRUD: Add Building/Room/Shelf, Rename inline, Delete with unlocated warning
+    const renderNode = (loc, depth) => {
+      const cnt = booksInLocation(loc.id).length;
+      const children = state.locations.filter(c => c.parentId === loc.id);
+      const nextLvl = loc.level === "building" ? "room" : loc.level === "room" ? "shelf" : null;
+      const nextLbl = nextLvl === "room" ? "+ Salle" : "+ Étagère";
+      const isEdit = state.locEditId === loc.id;
+      const isDel = state.locDeleteId === loc.id;
+      const isAddingHere = state.locAddFor && state.locAddFor.parentId === loc.id;
+      return `
+        <div class="loc-node ${depth===1?"loc-lvl-1":depth===2?"loc-lvl-2":""}">
+          <div class="loc-node__name">
+            <span>${depth===0?"🏠":depth===1?"🚪":"📚"}</span>
+            ${isEdit ? `<input class="inline-input" id="locEditVal" value="${loc.name}" style="height:30px;width:160px">` : `<strong>${loc.name}</strong>`}
+            <span style="font-size:12px;color:var(--ink-3)">(${cnt})</span>
+          </div>
+          <div class="loc-actions">
+            ${isEdit ? `
+              <button class="btn-sm btn-sm--accent" data-loc-save="${loc.id}" style="height:28px">OK</button>
+              <button class="btn-sm" data-loc-cancel style="height:28px">✕</button>
+            ` : `
+              ${nextLvl ? `<button class="btn-sm" data-loc-add="${loc.libraryId}|${loc.id}|${nextLvl}" style="height:28px;font-size:11.5px">${nextLbl}</button>` : ""}
+              <button class="btn-sm" data-loc-edit="${loc.id}" style="height:28px;font-size:11.5px">Renommer</button>
+              <button class="btn-sm btn-sm--danger" data-loc-del="${loc.id}" style="height:28px;font-size:11.5px">Supprimer</button>
+            `}
+          </div>
+          ${isDel ? `
+            <div class="confirm-box" style="width:100%">
+              <span>Supprimer « ${loc.name} » ? ${cnt} livre(s) passeront « Non rangés » (jamais supprimés).</span>
+              <div class="inline-row">
+                <button class="btn-sm" data-loc-cancel>Annuler</button>
+                <button class="btn-sm btn-sm--danger" data-loc-del-ok="${loc.id}">Confirmer</button>
+              </div>
+            </div>` : ""}
+          ${isAddingHere ? `
+            <div class="inline-row" style="width:100%;margin-top:6px">
+              <input class="inline-input" id="locNewVal" placeholder="Nom de la ${nextLvl==="room"?"salle":"étagère"}…" style="flex:1;height:32px" autofocus>
+              <button class="btn-sm btn-sm--accent" id="locNewSave" style="height:32px">Ajouter</button>
+              <button class="btn-sm" data-loc-cancel style="height:32px">Annuler</button>
+            </div>` : ""}
+        </div>
+        ${children.map(c => renderNode(c, depth + 1)).join("")}
+      `;
+    };
+
+    const unlocatedTotal = state.books.filter(b => b.locationId === null).length;
+    p.innerHTML = `
+      <div class="sp-head">
+        <div>
+          <h2>Emplacements</h2>
+          <p>Arborescence Bâtiment › Salle › Étagère par bibliothèque. Tous les membres peuvent la gérer.</p>
+        </div>
+        ${unlocatedTotal > 0 ? `<button class="btn-sm" id="showUnlocBtn">Voir ${unlocatedTotal} non rangé${unlocatedTotal>1?"s":""} →</button>` : ""}
+      </div>
+      ${state.libraries.map(lib => {
+        const roots = state.locations.filter(l => l.libraryId === lib.id && l.parentId === null);
+        const addBuildingHere = state.locAddFor && state.locAddFor.libraryId === lib.id && state.locAddFor.parentId === null;
+        return `
+          <div class="loc-tree-lib">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+              <strong style="font-family:var(--serif);font-size:21px;font-weight:400">${lib.name}</strong>
+              <button class="btn-sm btn-sm--accent" data-loc-add="${lib.id}||building" style="height:30px">+ Bâtiment</button>
+            </div>
+            ${addBuildingHere ? `
+              <div class="inline-row" style="margin-bottom:10px">
+                <input class="inline-input" id="locNewVal" placeholder="Ex : Maison, Bureau, Grenier…" style="flex:1;height:33px" autofocus>
+                <button class="btn-sm btn-sm--accent" id="locNewSave" style="height:33px">Créer</button>
+                <button class="btn-sm" data-loc-cancel style="height:33px">Annuler</button>
+              </div>` : ""}
+            ${roots.length ? roots.map(r => renderNode(r, 0)).join("") : `<p style="font-size:13px;color:var(--ink-3)">Aucun bâtiment défini.</p>`}
+          </div>`;
+      }).join("")}
+    `;
+
+    if($("#showUnlocBtn")) $("#showUnlocBtn").onclick = () => { state.locationFilter = "unlocated"; switchSpace("carnet"); renderCarnet(); };
+    $$("[data-loc-add]").forEach(btn => btn.onclick = () => {
+      const [libraryId, parentId, level] = btn.dataset.locAdd.split("|");
+      state.locAddFor = { libraryId, parentId: parentId || null, level };
+      state.locEditId = null; state.locDeleteId = null; renderSettings();
+    });
+    $$("[data-loc-edit]").forEach(btn => btn.onclick = () => { state.locEditId = btn.dataset.locEdit; state.locAddFor = null; state.locDeleteId = null; renderSettings(); });
+    $$("[data-loc-del]").forEach(btn => btn.onclick = () => { state.locDeleteId = btn.dataset.locDel; state.locEditId = null; state.locAddFor = null; renderSettings(); });
+    $$("[data-loc-cancel]").forEach(btn => btn.onclick = () => { state.locEditId = null; state.locAddFor = null; state.locDeleteId = null; renderSettings(); });
+    $$("[data-loc-save]").forEach(btn => btn.onclick = () => {
+      const v = $("#locEditVal").value.trim(); if(!v) return;
+      const loc = state.locations.find(l => l.id === btn.dataset.locSave);
+      if(loc) loc.name = v;
+      state.locEditId = null; showToast("Emplacement renommé ✓"); renderSettings(); renderCarnet();
+    });
+    $$("[data-loc-del-ok]").forEach(btn => btn.onclick = () => {
+      const set = locationDescendants(btn.dataset.locDelOk);
+      state.books.forEach(b => { if(b.locationId && set.has(b.locationId)) b.locationId = null; });
+      state.locations = state.locations.filter(l => !set.has(l.id));
+      state.locDeleteId = null; showToast("Emplacement supprimé (livres marqués non rangés)"); renderSettings(); renderCarnet();
+    });
+    if($("#locNewSave")) $("#locNewSave").onclick = () => {
+      const v = $("#locNewVal").value.trim(); if(!v) return;
+      state.locations.push({ id:"loc-"+Date.now(), libraryId:state.locAddFor.libraryId, parentId:state.locAddFor.parentId, level:state.locAddFor.level, name:v });
+      state.locAddFor = null; showToast(`Emplacement « ${v} » créé ✓`); renderSettings();
+    };
+
+  } else if(state.settingsTab === "tags"){
+    // Full Tag management: search, stats, rename, merge, remove
+    const counts = {};
+    state.books.forEach(b => b.tags.forEach(t => counts[t] = (counts[t]||0)+1));
+    const allTags = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+    const filtered = allTags.filter(([t]) => !state.tagSearch.trim() || t.includes(state.tagSearch.trim().toLowerCase()));
+
+    p.innerHTML = `
+      <div class="sp-head">
+        <div>
+          <h2>Tags (${allTags.length})</h2>
+          <p>Communs à toutes vos bibliothèques. Renommez, fusionnez ou retirez un tag sans jamais supprimer de livre.</p>
+        </div>
+      </div>
+      <div class="search-wrap" style="background:var(--surface-2);width:100%;margin-bottom:14px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="tagSearchIn" value="${state.tagSearch}" placeholder="Filtrer vos tags…">
+      </div>
+      ${filtered.map(([t, c]) => {
+        const ed = state.tagEdit && state.tagEdit.tag === t ? state.tagEdit : null;
+        return `
+          <div class="mgmt-row">
+            <div>
+              <button class="chip" data-filter-tag="${t}" style="font-size:13px">#${t}</button>
+              <span style="font-size:12px;color:var(--ink-3);margin-left:6px">${c} livre${c>1?"s":""}</span>
+            </div>
+            <div class="inline-row">
+              <button class="btn-sm" data-te="${t}|rename" style="height:29px">Renommer</button>
+              <button class="btn-sm" data-te="${t}|merge" style="height:29px">Fusionner</button>
+              <button class="btn-sm btn-sm--danger" data-te="${t}|delete" style="height:29px">Retirer</button>
+            </div>
+            ${ed && ed.mode === "rename" ? `
+              <div class="inline-row" style="width:100%;margin-top:6px">
+                <input class="inline-input" id="tagNewName" value="${t}" style="flex:1;height:33px">
+                <button class="btn-sm btn-sm--accent" id="tagDoRename" style="height:33px">Valider</button>
+                <button class="btn-sm" id="tagCancelEd" style="height:33px">Annuler</button>
+              </div>` : ""}
+            ${ed && ed.mode === "merge" ? `
+              <div class="inline-row" style="width:100%;margin-top:6px">
+                <span style="font-size:12.5px">Fusionner <strong>#${t}</strong> vers :</span>
+                <select class="inline-select" id="tagMergeTarget" style="flex:1;height:33px">
+                  ${allTags.filter(([x]) => x !== t).map(([x]) => `<option value="${x}">#${x}</option>`).join("")}
+                </select>
+                <button class="btn-sm btn-sm--accent" id="tagDoMerge" style="height:33px">Fusionner</button>
+                <button class="btn-sm" id="tagCancelEd" style="height:33px">Annuler</button>
+              </div>` : ""}
+            ${ed && ed.mode === "delete" ? `
+              <div class="confirm-box" style="width:100%">
+                <span>Retirer <strong>#${t}</strong> de ${c} livre(s) ?</span>
+                <div class="inline-row">
+                  <button class="btn-sm" id="tagCancelEd">Annuler</button>
+                  <button class="btn-sm btn-sm--danger" id="tagDoDelete">Retirer</button>
+                </div>
+              </div>` : ""}
+          </div>`;
+      }).join("")}
+    `;
+    $("#tagSearchIn").oninput = e => { state.tagSearch = e.target.value; renderSettings(); $("#tagSearchIn").focus(); };
+    $$("[data-filter-tag]").forEach(btn => btn.onclick = () => { state.tagFilter = btn.dataset.filterTag; switchSpace("carnet"); renderCarnet(); });
+    $$("[data-te]").forEach(btn => btn.onclick = () => { const [tag, mode] = btn.dataset.te.split("|"); state.tagEdit = { tag, mode }; renderSettings(); });
+    if($("#tagCancelEd")) $("#tagCancelEd").onclick = () => { state.tagEdit = null; renderSettings(); };
+    if($("#tagDoRename")) $("#tagDoRename").onclick = () => {
+      const next = $("#tagNewName").value.trim().toLowerCase(); if(!next) return;
+      const old = state.tagEdit.tag;
+      state.books.forEach(b => { b.tags = [...new Set(b.tags.map(x => x === old ? next : x))]; });
+      state.tagEdit = null; showToast(`#${old} renommé en #${next}`); renderSettings(); renderCarnet();
+    };
+    if($("#tagDoMerge")) $("#tagDoMerge").onclick = () => {
+      const old = state.tagEdit.tag, target = $("#tagMergeTarget").value;
+      state.books.forEach(b => { b.tags = [...new Set(b.tags.map(x => x === old ? target : x))]; });
+      state.tagEdit = null; showToast(`#${old} fusionné dans #${target}`); renderSettings(); renderCarnet();
+    };
+    if($("#tagDoDelete")) $("#tagDoDelete").onclick = () => {
+      const old = state.tagEdit.tag;
+      state.books.forEach(b => { b.tags = b.tags.filter(x => x !== old); });
+      state.tagEdit = null; showToast(`#${old} retiré`); renderSettings(); renderCarnet();
+    };
+
+  } else if(state.settingsTab === "sharing"){
+    p.innerHTML = `
+      <div class="sp-head">
+        <div>
+          <h2>Partage &amp; invitations</h2>
+          <p>Acceptez les invitations reçues et gérez les membres de vos bibliothèques.</p>
+        </div>
+      </div>
+
+      ${state.invitations.length ? state.invitations.map(inv => `
+        <div class="inline-card" style="margin-bottom:14px;border-left:3px solid var(--accent)">
+          <strong>Invitation de ${inv.from}</strong>
+          <span style="font-size:13px;color:var(--ink-2)">Vous invite à rejoindre « <strong>${inv.libraryName}</strong> » (${inv.bookCount} livres)</span>
+          <div class="inline-row">
+            <button class="btn-sm btn-sm--accent" data-acc-inv="${inv.id}">Accepter</button>
+            <button class="btn-sm" data-dec-inv="${inv.id}">Refuser</button>
+          </div>
+        </div>`).join("") : `<p style="font-size:13px;color:var(--ink-3);margin-bottom:14px">Aucune invitation en attente.</p>`}
+
+      ${state.libraries.map(lib => `
+        <div class="loc-tree-lib">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="font-family:var(--serif);font-size:20px;font-weight:400">${lib.name}</strong>
+            <button class="btn-sm" data-jump-lib="${lib.id}" style="height:28px">Ouvrir la fiche →</button>
+          </div>
+          ${lib.members.map(m => `<div class="mgmt-row" style="padding:6px 0"><span>${m.name} <span style="font-size:12px;color:var(--ink-3)">(${m.email})</span></span><span class="tag-pill">${m.role==="owner"?"Propriétaire":"Membre"}</span></div>`).join("")}
+          ${lib.pending.map(em => `
+            <div class="mgmt-row" style="padding:6px 0">
+              <span style="font-size:13px;color:var(--ink-2)">${em} · <em>en attente</em></span>
+              ${lib.role==="owner" ? `<button class="btn-sm btn-sm--danger" data-cancel-pend="${lib.id}|${em}" style="height:27px">Annuler</button>` : ""}
+            </div>`).join("")}
+        </div>`).join("")}
+    `;
+    $$("[data-acc-inv]").forEach(btn => btn.onclick = () => {
+      const inv = state.invitations.find(i => i.id === btn.dataset.accInv);
+      if(!inv) return;
+      state.libraries.push({ id:"lib-"+Date.now(), name:inv.libraryName, role:"member", owner:inv.from, isDefault:false, members:[{ id:"u9", name:inv.from, email:inv.from.toLowerCase()+"@local", role:"owner" },{ id:"u1", name:"Vous", email:"vous@local", role:"member" }], pending:[] });
+      state.invitations = state.invitations.filter(i => i.id !== inv.id);
+      showToast(`Bibliothèque « ${inv.libraryName} » rejointe !`); renderSettings(); renderSummary();
+    });
+    $$("[data-dec-inv]").forEach(btn => btn.onclick = () => {
+      state.invitations = state.invitations.filter(i => i.id !== btn.dataset.decInv);
+      showToast("Invitation refusée"); renderSettings(); renderSummary();
+    });
+    $$("[data-jump-lib]").forEach(btn => btn.onclick = () => { state.settingsTab = "libraries"; state.selectedLibraryId = btn.dataset.jumpLib; renderSettings(); });
+    $$("[data-cancel-pend]").forEach(btn => btn.onclick = () => {
+      const [lid, em] = btn.dataset.cancelPend.split("|");
+      const lib = getLibrary(lid);
+      if(lib) lib.pending = lib.pending.filter(x => x !== em);
+      showToast(`Invitation à ${em} annulée`); renderSettings();
+    });
+
+  } else {
+    // Appearance + Custom Theme Creator
+    const builtins = [
+      { id:"carnet", name:"Carnet", desc:"Ivoire & forêt", art:"../public/theme-art/carnet.svg" },
+      { id:"clair", name:"Clair", desc:"Blanc & encre", art:"../public/theme-art/clair.svg" },
+      { id:"sombre", name:"Sombre", desc:"Graphite doux", art:"../public/theme-art/sombre.svg" },
+      { id:"hiver", name:"Hiver", desc:"Givre & lac", art:"../public/theme-art/hiver.svg" }
+    ];
+    p.innerHTML = `
+      <div class="sp-head">
+        <div>
+          <h2>Apparence</h2>
+          <p>Synchronisé par compte sur tous vos appareils. Créez aussi vos propres thèmes.</p>
+        </div>
+        <button class="btn-sm btn-sm--accent" id="toggleNewTheme">+ Créer un thème</button>
+      </div>
+
+      ${state.creatingTheme ? `
+        <div class="inline-card" style="margin-bottom:14px">
+          <div class="field-label" style="margin:0"><span>Nouveau thème personnel</span></div>
+          <input class="inline-input" id="ctName" placeholder="Nom du thème (ex : Automne)" autofocus>
+          <div class="inline-row">
+            <label style="font-size:13px"><input type="radio" name="ctBase" value="clair" checked> Base Claire</label>
+            <label style="font-size:13px"><input type="radio" name="ctBase" value="sombre"> Base Sombre</label>
+          </div>
+          <div class="swatch-row" id="ctSwatches">
+            ${ACCENTS.map((a,i) => `<button type="button" class="swatch ${i===0?"is-on":""}" data-ac="${a.hex}" title="${a.name}" style="background:${a.hex}"></button>`).join("")}
+          </div>
+          <div class="inline-row">
+            <button class="btn-sm btn-sm--accent" id="ctSave">Créer et appliquer</button>
+            <button class="btn-sm" id="ctCancel">Annuler</button>
+          </div>
+        </div>` : ""}
+
+      <div class="theme-grid">
+        ${builtins.map(t => `
+          <button class="theme-tile ${state.theme===t.id?"is-on":""}" data-pick-th="${t.id}">
+            <img src="${t.art}" alt="${t.name}">
+            <strong>${t.name}</strong>
+            <span>${t.desc}</span>
+          </button>`).join("")}
+        ${state.customThemes.map(ct => `
+          <div class="theme-tile ${state.theme===ct.id?"is-on":""}" style="cursor:pointer" data-pick-ct="${ct.id}">
+            <img src="../public/theme-art/${ct.base}.svg" alt="${ct.name}">
+            <strong>${ct.name}</strong>
+            <span>Personnel · <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ct.accent}"></span></span>
+            <button class="btn-sm btn-sm--danger" data-del-ct="${ct.id}" style="margin-top:6px;height:24px;font-size:11px;padding:0 8px">Supprimer</button>
+          </div>`).join("")}
+      </div>
+    `;
+    let pickedAccent = ACCENTS[0].hex;
+    $("#toggleNewTheme").onclick = () => { state.creatingTheme = !state.creatingTheme; renderSettings(); };
+    $$("#ctSwatches .swatch").forEach(sw => sw.onclick = () => {
+      pickedAccent = sw.dataset.ac;
+      $$("#ctSwatches .swatch").forEach(x => x.classList.toggle("is-on", x === sw));
+    });
+    if($("#ctCancel")) $("#ctCancel").onclick = () => { state.creatingTheme = false; renderSettings(); };
+    if($("#ctSave")) $("#ctSave").onclick = () => {
+      const name = $("#ctName").value.trim() || "Mon thème";
+      const base = document.querySelector('input[name="ctBase"]:checked').value;
+      const ct = { id:"ct-"+Date.now(), name, base, accent:pickedAccent };
+      state.customThemes.push(ct);
+      state.creatingTheme = false;
+      applyCustomTheme(ct);
+      showToast(`Thème « ${name} » créé et appliqué`);
+      renderSettings();
+    };
+    $$("[data-pick-th]").forEach(btn => btn.onclick = () => setTheme(btn.dataset.pickTh));
+    $$("[data-pick-ct]").forEach(el => el.onclick = (e) => {
+      if(e.target.closest("[data-del-ct]")) return;
+      const ct = state.customThemes.find(x => x.id === el.dataset.pickCt);
+      if(ct){ applyCustomTheme(ct); renderSettings(); }
+    });
+    $$("[data-del-ct]").forEach(btn => btn.onclick = (e) => {
+      e.stopPropagation();
+      state.customThemes = state.customThemes.filter(x => x.id !== btn.dataset.delCt);
+      if(state.theme === btn.dataset.delCt) setTheme("carnet");
+      showToast("Thème personnel supprimé"); renderSettings();
+    });
+  }
+}
+
+function applyCustomTheme(ct){
+  state.theme = ct.id;
+  document.documentElement.dataset.theme = ct.base;
+  document.documentElement.style.setProperty("--accent", ct.accent);
+  $("#themeArtImg").src = `../public/theme-art/${ct.base}.svg`;
+  $$("[data-th]").forEach(b => b.classList.remove("is-on"));
+}
+
+function switchSpace(sp){
+  state.space = sp;
+  ["carnet","librarian","settings"].forEach(s => $(`#space-${s}`).hidden = s !== sp);
+  $$("[data-space]").forEach(b => b.classList.toggle("is-active", b.dataset.space === sp));
+  $$(".mobile-bottom button").forEach(b => b.classList.toggle("is-on", b.dataset.space === sp));
+  if(sp === "settings") renderSettings();
+  if(sp === "librarian") renderChat();
+}
+
+function setTheme(th){
+  state.theme = th;
+  document.documentElement.style.removeProperty("--accent");
+  document.documentElement.dataset.theme = th;
+  $("#themeArtImg").src = `../public/theme-art/${th}.svg`;
+  $$("[data-th]").forEach(b => b.classList.toggle("is-on", b.dataset.th === th));
+  if(state.space === "settings" && state.settingsTab === "appearance") renderSettings();
+}
+
+/* Events */
+$$("[data-space]").forEach(b => b.onclick = () => switchSpace(b.dataset.space));
+$$("#settingsNav button").forEach(b => b.onclick = () => { state.settingsTab = b.dataset.stab; state.selectedLibraryId = null; renderSettings(); });
+$("#searchInput").oninput = e => { state.search = e.target.value; renderCarnet(); };
+$("#searchClear").onclick = () => { state.search = ""; $("#searchInput").value = ""; renderCarnet(); $("#searchInput").focus(); };
+$("#openFiltersBtn").onclick = openFilters;
+$("#openAddBtn").onclick = () => openAddSheet(null);
+$("#overlay").onclick = closeOverlays;
+$$("[data-close-drawer]").forEach(b => b.onclick = closeOverlays);
+$$(".view-toggle button").forEach(b => b.onclick = () => {
+  state.view = b.dataset.view;
+  $$(".view-toggle button").forEach(x => x.classList.toggle("is-on", x === b));
+  renderBooks();
+});
+$("#chatForm").onsubmit = e => { e.preventDefault(); const v = $("#chatInput").value.trim(); if(!v) return; $("#chatInput").value = ""; askLibrarian(v); };
+$$(".chat-prompt").forEach(b => b.onclick = () => askLibrarian(b.dataset.q));
+$("#clearChatBtn").onclick = () => { state.chat = [state.chat[0]]; renderChat(); };
+
+$$("[data-vp]").forEach(b => b.onclick = () => {
+  $("#stage").classList.toggle("is-mobile", b.dataset.vp === "mobile");
+  $$("[data-vp]").forEach(x => x.classList.toggle("is-on", x === b));
+  closeOverlays(); renderBooks();
+});
+$$("[data-th]").forEach(b => b.onclick = () => setTheme(b.dataset.th));
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeOverlays(); });
+
+renderCarnet();
+renderChat();
+</script>
+</body>
+</html>

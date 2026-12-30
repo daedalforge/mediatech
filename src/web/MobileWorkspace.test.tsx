@@ -49,24 +49,8 @@ function book(overrides: Partial<Book> & { id: string; libraryId: string; title:
 
 function makeLibraries(): LibrarySummary[] {
   return [
-    {
-      id: "l1",
-      ownerId: USER.id,
-      name: "Mon carnet",
-      createdAt: TODAY,
-      role: "owner",
-      ownerName: USER.displayName,
-      isDefault: true,
-    },
-    {
-      id: "l2",
-      ownerId: USER.id,
-      name: "Romans",
-      createdAt: TODAY,
-      role: "owner",
-      ownerName: USER.displayName,
-      isDefault: false,
-    },
+    { id: "l1", ownerId: USER.id, name: "Mon carnet", createdAt: TODAY, role: "owner", ownerName: USER.displayName, isDefault: true },
+    { id: "l2", ownerId: USER.id, name: "Romans", createdAt: TODAY, role: "owner", ownerName: USER.displayName, isDefault: false },
   ];
 }
 
@@ -91,6 +75,7 @@ function makeBooks(): Record<string, Book[]> {
         libraryId: "l1",
         title: "La Peste",
         author: "Albert Camus",
+        status: "reading",
         tags: ["classique"],
         addedOn: "2024-02-15",
       }),
@@ -120,62 +105,121 @@ function installMobileMedia(): void {
   );
 }
 
-function createFakeApi(initialLibraries: LibrarySummary[] = makeLibraries()) {
-  let libraries = initialLibraries;
-  const booksByLibrary = makeBooks();
-  const calls = {
-    updateBooks: [] as { libraryId: string; id: string; payload: unknown }[],
-    setDefaults: [] as string[],
-    logouts: 0,
-  };
-  const api = {
+function createApi(options: { libraries?: LibrarySummary[]; books?: Record<string, Book[]> } = {}) {
+  const libraries = options.libraries ?? makeLibraries();
+  const booksByLibrary = options.books ?? makeBooks();
+  const api: LibraryApi = {
     getCurrentUser: vi.fn(async () => USER),
-    getThemePreferences: vi.fn(async () => ({
-      activeThemeId: "carnet",
-      customThemes: [],
-    })),
-    updateThemePreferences: vi.fn(async (preferences: unknown) => preferences),
-    listLibraries: vi.fn(async () => libraries),
-    listInvitations: vi.fn(async () => [INVITATION]),
-    listBooks: vi.fn(async (libraryId: string) => booksByLibrary[libraryId] ?? []),
-    listLoans: vi.fn(async () => ({ today: TODAY, loans: [] })),
-    listLocations: vi.fn(async (libraryId: string) =>
-      LOCATIONS.filter((location) => location.libraryId === libraryId),
-    ),
+    register: vi.fn(async () => USER),
+    login: vi.fn(async () => USER),
+    logout: vi.fn(async () => {}),
+    getThemePreferences: vi.fn(async () => ({ activeThemeId: "carnet", customThemes: [] })),
+    updateThemePreferences: vi.fn(async (p) => p),
+    listLibraries: vi.fn(async () => [...libraries]),
+    createLibrary: vi.fn(async ({ name }) => {
+      const created: LibrarySummary = {
+        id: `l-${libraries.length + 1}`,
+        ownerId: USER.id,
+        name,
+        createdAt: TODAY,
+        role: "owner",
+        ownerName: USER.displayName,
+        isDefault: libraries.length === 0,
+      };
+      libraries.push(created);
+      booksByLibrary[created.id] = [];
+      return created;
+    }),
+    updateLibrary: vi.fn(async (id, { name }) => {
+      const found = libraries.find((item) => item.id === id)!;
+      found.name = name;
+      return { ...found };
+    }),
+    deleteLibrary: vi.fn(async (id) => {
+      const index = libraries.findIndex((item) => item.id === id);
+      if (index >= 0) libraries.splice(index, 1);
+      delete booksByLibrary[id];
+    }),
+    setDefaultLibrary: vi.fn(async (id) => {
+      for (let i = 0; i < libraries.length; i += 1) {
+        const lib = libraries[i]!;
+        libraries[i] = { ...lib, isDefault: lib.id === id };
+      }
+    }),
     listLibraryMembers: vi.fn(async () => ({
       members: [{ userId: USER.id, displayName: USER.displayName, role: "owner" as const, joinedAt: TODAY }],
       invitations: [],
     })),
-    updateBook: vi.fn(async (libraryId: string, id: string, payload: Partial<Book>) => {
-      calls.updateBooks.push({ libraryId, id, payload });
-      const current = (booksByLibrary[libraryId] ?? []).find((item) => item.id === id);
-      if (!current) throw new Error("Livre introuvable.");
-      const updated = { ...current, ...payload };
-      booksByLibrary[libraryId] = (booksByLibrary[libraryId] ?? []).map((item) =>
-        item.id === id ? updated : item,
-      );
+    inviteMember: vi.fn(async () => ({ id: "inv-new", libraryId: "l1", email: "ami@exemple.test", createdAt: TODAY })),
+    cancelInvitation: vi.fn(async () => {}),
+    removeMember: vi.fn(async () => {}),
+    leaveLibrary: vi.fn(async () => {}),
+    listInvitations: vi.fn(async () => [INVITATION]),
+    acceptInvitation: vi.fn(async () => {}),
+    declineInvitation: vi.fn(async () => {}),
+    listBooks: vi.fn(async (libraryId) => [...(booksByLibrary[libraryId] ?? [])]),
+    listLoans: vi.fn(async () => ({ loans: [], today: TODAY })),
+    createLoan: vi.fn(async () => { throw new Error("non attendu"); }),
+    updateLoan: vi.fn(async () => { throw new Error("non attendu"); }),
+    returnLoan: vi.fn(async () => { throw new Error("non attendu"); }),
+    deleteLoan: vi.fn(async () => {}),
+    retrieveCover: vi.fn(async () => ({ cover: "/api/covers/isbn/9782070368228" })),
+    getCoverMetadata: vi.fn(async () => null),
+    uploadCover: vi.fn(async () => ({ cover: "/api/covers/uploads/1" })),
+    listLocations: vi.fn(async (libraryId) => (libraryId === "l1" ? [...LOCATIONS] : [])),
+    createLocation: vi.fn(async (libraryId, payload) => ({
+      id: "loc-new",
+      libraryId,
+      parentId: payload.parentId ?? null,
+      level: "building" as const,
+      name: payload.name,
+      createdAt: TODAY,
+    })),
+    updateLocation: vi.fn(async (_libraryId, id, payload) => ({
+      ...LOCATIONS.find((l) => l.id === id)!,
+      name: payload.name,
+    })),
+    deleteLocation: vi.fn(async () => {}),
+    createBook: vi.fn(async (libraryId, payload) => {
+      const created = book({
+        id: `b-${Date.now()}`,
+        libraryId,
+        title: payload.title,
+        author: payload.author ?? "",
+        status: payload.status ?? "to-read",
+      });
+      booksByLibrary[libraryId] = [created, ...(booksByLibrary[libraryId] ?? [])];
+      return created;
+    }),
+    updateBook: vi.fn(async (libraryId, id, payload) => {
+      const list = booksByLibrary[libraryId] ?? [];
+      const existing = list.find((item) => item.id === id)!;
+      const updated: Book = { ...existing, ...payload };
+      booksByLibrary[libraryId] = list.map((item) => (item.id === id ? updated : item));
       return updated;
     }),
-    setDefaultLibrary: vi.fn(async (id: string) => {
-      calls.setDefaults.push(id);
-      libraries = libraries.map((library) => ({ ...library, isDefault: library.id === id }));
-    }),
-    logout: vi.fn(async () => {
-      calls.logouts += 1;
-    }),
-    getCoverMetadata: vi.fn(async () => null),
-  } as unknown as LibraryApi;
-  return { api, calls };
+    deleteBook: vi.fn(async () => {}),
+    searchMetadata: vi.fn(async () => []),
+    askAssistant: vi.fn(async () => ({
+      answer: "Réponse",
+      books: [],
+      externalBooks: [],
+      scope: { libraryCount: 2, bookCount: 3 },
+      generatedBy: "local" as const,
+    })),
+    getAssistantTranscription: vi.fn(async () => ({ available: false })),
+    transcribeAssistantAudio: vi.fn(async () => ({ text: "" })),
+    getAssistantVision: vi.fn(async () => ({ available: false })),
+    readDescriptionPhoto: vi.fn(async () => ({ text: "" })),
+  };
+  return { api };
 }
 
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  window.localStorage.setItem(
-    LIST_PREFERENCES_KEY,
-    JSON.stringify({ sort: "added-desc", view: "grid" }),
-  );
   installMobileMedia();
+  vi.stubGlobal("scrollTo", vi.fn());
 });
 
 afterEach(() => {
@@ -183,201 +227,86 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderMobile() {
-  const fake = createFakeApi();
-  const view = render(<App api={fake.api} />);
-  await screen.findByRole("heading", { level: 1, name: "Mon carnet" });
-  await screen.findByText("Dune");
-  return { ...fake, ...view };
-}
-
-describe("carnet mobile — cartes par défaut", () => {
-  it("affiche les cartes par défaut et une barre mobile dédiée", async () => {
-    const { container } = await renderMobile();
-
-    expect(screen.getByRole("heading", { level: 1, name: "Mon carnet" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute("id", "page-title");
-    expect(screen.getByRole("button", { name: /Rechercher et filtrer/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Réglages/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ajouter un livre" })).toBeInTheDocument();
-
-    const panel = screen.getByRole("region", { name: "Livres filtrés" });
-    expect(panel.querySelectorAll(".book-item")).toHaveLength(3);
-    expect(container.querySelector(".books")).not.toBeNull();
-    expect(container.querySelector(".mobile-book-list")).toBeNull();
-    expect(within(panel).getByText("Mon carnet › Maison › Salon › Étagère A")).toBeInTheDocument();
-    expect(within(panel).getByText("science-fiction")).toBeInTheDocument();
-    expect(container.querySelector(".site-header")).toBeNull();
-    expect(container.querySelector(".masthead")).toBeNull();
-    expect(container.querySelector(".filter-rail")).toBeNull();
-    expect(container.querySelector(".list-controls")).toBeNull();
-    expect(container.querySelector(".results-bar")).toBeNull();
-    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-
-    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("grid"));
-    expect(JSON.parse(window.localStorage.getItem(LIST_PREFERENCES_KEY) ?? "{}")).toMatchObject({
-      view: "grid",
-    });
-  });
-
-  it("cherche, filtre et change de vue depuis la feuille unique", async () => {
+describe("carnet mobile — Épure + En ce moment", () => {
+  it("affiche En ce moment, la recherche directe, les pilules 1-clic et les cartes compactes", async () => {
     const user = userEvent.setup();
-    const { container } = await renderMobile();
-
-    await user.click(screen.getByRole("button", { name: /Rechercher et filtrer/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Rechercher et filtrer" });
-    await user.type(within(dialog).getByRole("searchbox"), "Dune");
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Voir 1 livre" })).toBeInTheDocument(),
-    );
-    await user.click(within(dialog).getByRole("checkbox", { name: /#classique/ }));
-    await user.click(within(dialog).getByRole("radio", { name: "Liste" }));
-    await user.click(within(dialog).getByRole("button", { name: "Voir 1 livre" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Rechercher et filtrer" })).not.toBeInTheDocument(),
-    );
-
-    expect(screen.getByText("1 résultat")).toBeInTheDocument();
-    expect(screen.getByText("« Dune »")).toBeInTheDocument();
-    expect(screen.getByText("#classique")).toBeInTheDocument();
-    expect(container.querySelector(".books")).toBeNull();
-    expect(container.querySelector(".mobile-book-list")).not.toBeNull();
-    await waitFor(() => expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("list"));
-
-    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
-    expect(screen.getByText("#classique")).toBeInTheDocument();
-    expect(screen.queryByText("« Dune »")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
-    await waitFor(() => expect(screen.queryByText("#classique")).not.toBeInTheDocument());
-  });
-
-  it("filtre les livres aux informations manquantes depuis la feuille", async () => {
-    const user = userEvent.setup();
-    await renderMobile();
-
-    await user.click(screen.getByRole("button", { name: /Rechercher et filtrer/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Rechercher et filtrer" });
-    await user.click(within(dialog).getByRole("radio", { name: /Informations manquantes/ }));
-    await user.click(within(dialog).getByRole("button", { name: "Voir 2 livres" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Rechercher et filtrer" })).not.toBeInTheDocument(),
-    );
-
-    expect(screen.getByText("La Peste")).toBeInTheDocument();
-    expect(screen.getByText("1984")).toBeInTheDocument();
-    expect(screen.queryByText("Dune")).not.toBeInTheDocument();
-    expect(screen.getByText("Informations manquantes")).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: "Retirer le filtre Informations manquantes" }),
-    );
-    expect(screen.getByText("Dune")).toBeInTheDocument();
-  });
-
-  it("gère les bibliothèques depuis la feuille Réglages", async () => {
-    const user = userEvent.setup();
-    const { calls } = await renderMobile();
-
-    async function openLibraries() {
-      await user.click(screen.getByRole("button", { name: /Réglages/ }));
-      const settings = await screen.findByRole("dialog", { name: "Réglages" });
-      await user.click(
-        within(settings).getByRole("button", { name: "Gérer les bibliothèques" }),
-      );
-      return screen.findByRole("dialog", { name: "Bibliothèques" });
-    }
-
-    let dialog = await openLibraries();
-    await user.click(within(dialog).getByRole("button", { name: "Nouvelle bibliothèque" }));
-    let formDialog = await screen.findByRole("dialog", { name: "Nouvelle bibliothèque" });
-    await user.click(within(formDialog).getByRole("button", { name: "Annuler" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nouvelle bibliothèque" })).not.toBeInTheDocument());
-
-    dialog = await openLibraries();
-    await user.click(within(dialog).getByRole("button", { name: "Renommer Romans" }));
-    formDialog = await screen.findByRole("dialog", { name: "Renommer la bibliothèque" });
-    await user.click(within(formDialog).getByRole("button", { name: "Annuler" }));
-
-    dialog = await openLibraries();
-    await user.click(within(dialog).getByRole("button", { name: "Partager Romans" }));
-    const shareDialog = await screen.findByRole("dialog", { name: /Partager/ });
-    expect(await within(shareDialog).findByText(USER.displayName)).toBeInTheDocument();
-    await user.click(within(shareDialog).getByText("Fermer"));
-
-    dialog = await openLibraries();
-    await user.click(within(dialog).getByRole("button", { name: "Supprimer Romans" }));
-    const deleteDialog = await screen.findByRole("dialog", { name: /Supprimer/ });
-    await user.click(within(deleteDialog).getByRole("button", { name: "Annuler" }));
-
-    dialog = await openLibraries();
-    await user.click(within(dialog).getByRole("button", { name: "Définir par défaut : Romans" }));
-    await waitFor(() => expect(calls.setDefaults).toEqual(["l2"]));
-    expect(await within(dialog).findByText("Par défaut")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Fermer" }));
-  });
-
-  it("ouvre les emplacements et se déconnecte depuis les réglages", async () => {
-    const user = userEvent.setup();
-    const { calls } = await renderMobile();
-
-    await user.click(screen.getByRole("button", { name: "Réglages, 1 invitation en attente" }));
-    let dialog = await screen.findByRole("dialog", { name: "Réglages" });
-    expect(within(dialog).getByText(USER.displayName)).toBeInTheDocument();
-    expect(within(dialog).getByRole("heading", { name: "Invitations en attente" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Réglages" })).not.toBeInTheDocument());
-
-    await user.click(screen.getByRole("button", { name: "Réglages, 1 invitation en attente" }));
-    dialog = await screen.findByRole("dialog", { name: "Réglages" });
-    await user.click(within(dialog).getByRole("button", { name: "Gérer les emplacements" }));
-    const locationsDialog = await screen.findByRole("dialog", { name: "Gérer les emplacements" });
-    expect(within(locationsDialog).getByText("Maison")).toBeInTheDocument();
-    await user.click(within(locationsDialog).getByText("Fermer"));
-
-    await user.click(screen.getByRole("button", { name: "Réglages, 1 invitation en attente" }));
-    dialog = await screen.findByRole("dialog", { name: "Réglages" });
-    await user.click(within(dialog).getByRole("button", { name: "Se déconnecter" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Se connecter" })).toBeInTheDocument();
-    expect(calls.logouts).toBe(1);
-  });
-
-  it("ouvre la fiche, change le statut et ajoute un livre depuis la pastille", async () => {
-    const user = userEvent.setup();
-    const { calls } = await renderMobile();
-
-    await user.selectOptions(await screen.findByLabelText("Statut de Dune"), "reading");
-    await waitFor(() =>
-      expect(calls.updateBooks).toEqual([
-        { libraryId: "l1", id: "dune", payload: { status: "reading" } },
-      ]),
-    );
-    expect(await screen.findByLabelText("Statut de Dune")).toHaveValue("reading");
-
-    await user.click(screen.getByRole("button", { name: /Ouvrir la fiche de Dune/ }));
-    const bookDialog = await screen.findByRole("dialog", { name: "Dune" });
-    await user.click(within(bookDialog).getByRole("button", { name: "Fermer la fiche" }));
-
-    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
-    const addDialog = await screen.findByRole("dialog", { name: "Ajouter un livre" });
-    await user.click(within(addDialog).getByRole("button", { name: "Annuler" }));
-  });
-
-  it("gère l'absence de bibliothèque par la feuille Bibliothèques", async () => {
-    const user = userEvent.setup();
-    const { api } = createFakeApi([]);
+    const { api } = createApi();
     render(<App api={api} />);
-    await screen.findByRole("heading", { name: "Créez votre première bibliothèque." });
-    expect(screen.getByRole("heading", { level: 1, name: "Mes bibliothèques" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Rechercher et filtrer/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ajouter un livre" })).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("heading", { name: "En ce moment" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtres" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Navigation principale" })).toBeInTheDocument();
+
+    // Terminer en un clic depuis En ce moment
+    await user.click(screen.getByRole("button", { name: /Marquer .*La Peste.* comme lu/ }));
+    await waitFor(() => expect(api.updateBook).toHaveBeenCalledWith("l1", "peste", { status: "read" }));
+  });
+
+  it("cherche directement, filtre via la feuille Filtres et change de vue mobile", async () => {
+    const user = userEvent.setup();
+    const { api } = createApi();
+    render(<App api={api} />);
+
+    await screen.findByRole("heading", { name: "Dune" });
+
+    // Recherche directe sans ouvrir de feuille
+    await user.type(screen.getByRole("searchbox"), "Dune");
+    expect(screen.queryByRole("heading", { name: "En ce moment" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dune" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+
+    // Feuille Filtres + bascule vers vue liste compacte
+    await user.click(screen.getByRole("button", { name: "Filtres" }));
+    const dialog = screen.getByRole("dialog", { name: "Filtres et tri" });
+    await user.click(within(dialog).getByRole("radio", { name: /Informations manquantes/ }));
+    await user.click(within(dialog).getByRole("radio", { name: /Liste/ }));
+    await user.click(within(dialog).getByRole("button", { name: /Voir 2 livres/ }));
+
+    expect(window.localStorage.getItem(MOBILE_VIEW_KEY)).toBe("list");
+    expect(window.localStorage.getItem(LIST_PREFERENCES_KEY)).toContain('"view":"grid"');
+  });
+
+  it("gère les bibliothèques, les emplacements et la déconnexion dans l'espace Réglages unifié", async () => {
+    const user = userEvent.setup();
+    const { api } = createApi();
+    render(<App api={api} />);
+
+    await screen.findByRole("heading", { name: "Dune" });
 
     await user.click(screen.getByRole("button", { name: /Réglages/ }));
-    const settings = await screen.findByRole("dialog", { name: "Réglages" });
-    await user.click(
-      within(settings).getByRole("button", { name: "Gérer les bibliothèques" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "Bibliothèques" });
-    expect(within(dialog).getByText("Aucune bibliothèque pour l’instant.")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Nouvelle bibliothèque" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Réglages" })).toBeInTheDocument();
+
+    // Créer une bibliothèque inline
+    await user.click(screen.getByRole("button", { name: "Nouvelle bibliothèque" }));
+    await user.type(screen.getByLabelText("Nom de la nouvelle bibliothèque"), "Essais");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    expect(api.createLibrary).toHaveBeenCalledWith({ name: "Essais" });
+
+    // Onglet Emplacements
+    await user.click(screen.getByRole("tab", { name: "Emplacements" }));
+    expect(screen.getByRole("heading", { name: "Emplacements" })).toBeInTheDocument();
+
+    // Onglet Apparence + déconnexion
+    await user.click(screen.getByRole("tab", { name: "Apparence" }));
+    await user.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1));
+  });
+
+  it("ouvre la fiche, change le statut et ajoute un livre depuis l'en-tête mobile", async () => {
+    const user = userEvent.setup();
+    const { api } = createApi();
+    render(<App api={api} />);
+
+    await screen.findByRole("heading", { name: "Dune" });
+    await user.click(screen.getByRole("button", { name: /Ouvrir la fiche de Dune/ }));
+    expect(screen.getByRole("dialog", { name: "Dune" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fermer la fiche" }));
+
+    await user.click(screen.getByRole("button", { name: "Ajouter un livre" }));
+    const dialog = screen.getByRole("dialog", { name: "Ajouter un livre" });
+    await user.type(within(dialog).getByRole("combobox", { name: /^Titre/ }), "Fondation");
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter le livre" }));
+    await waitFor(() => expect(api.createBook).toHaveBeenCalled());
   });
 });

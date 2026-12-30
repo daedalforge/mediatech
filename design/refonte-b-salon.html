@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="fr" data-theme="carnet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediatech — Proposition B : Salon</title>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("../public/fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("../public/fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
+
+:root{
+  --bg:#F4F0E7; --bg-deep:#E8E1D3; --surface:#FFFDF8; --surface-2:#F6F1E7; --surface-3:#ECE5D7;
+  --ink:#1D241F; --ink-2:#4B544C; --ink-3:#6D746B; --line:#E2DACB; --line-strong:#C8BEAC;
+  --accent:#214D3F; --accent-hover:#17392E; --accent-ink:#FDF8EE; --accent-soft:#E2EDE7;
+  --brass:#B5843D; --danger:#9B3D32; --danger-soft:#F7E7E4;
+  --st-toread-fg:#605C54; --st-toread-bg:#EFECE5;
+  --st-reading-fg:#8C5811; --st-reading-bg:#FAF0DB;
+  --st-read-fg:#2A5C44; --st-read-bg:#E2F0E8;
+  --shadow:0 24px 64px rgba(28,32,26,.14); --shadow-soft:0 10px 28px rgba(28,32,26,.07);
+  --serif:"Instrument Serif", Georgia, serif;
+  --sans:"Instrument Sans", system-ui, -apple-system, sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+[data-theme="clair"]{
+  --bg:#F4F6F6; --bg-deep:#E7ECEA; --surface:#FFFFFF; --surface-2:#F7F9F8; --surface-3:#EAEFED;
+  --ink:#15201C; --ink-2:#3F4E46; --ink-3:#607068; --line:#DFE7E3; --line-strong:#C1CCC6;
+  --accent:#285A77; --accent-hover:#1E475F; --accent-ink:#FFFFFF; --accent-soft:#E3EDF3;
+}
+[data-theme="sombre"]{
+  --bg:#101518; --bg-deep:#0A0E10; --surface:#171F24; --surface-2:#1E282E; --surface-3:#26333B;
+  --ink:#EEF3F5; --ink-2:#BDC9CF; --ink-3:#8A99A1; --line:#29363D; --line-strong:#3E4F58;
+  --accent:#8CC0DF; --accent-hover:#A4CFE8; --accent-ink:#0C161C; --accent-soft:#213440;
+  --brass:#D4AC6D; --danger:#F0A69B; --danger-soft:#3A2320;
+  --st-toread-fg:#C4CDD1; --st-toread-bg:#2A3338;
+  --st-reading-fg:#F2C77A; --st-reading-bg:#3A2F1D;
+  --st-read-fg:#9BD2B5; --st-read-bg:#22382D;
+}
+[data-theme="hiver"]{
+  --bg:#E9F1F4; --bg-deep:#D8E7EC; --surface:#FCFEFF; --surface-2:#F0F7F9; --surface-3:#DDECEF;
+  --ink:#0F2A34; --ink-2:#34525E; --ink-3:#54707B; --line:#CFE1E6; --line-strong:#B0CCD3;
+  --accent:#28606E; --accent-hover:#1E4C58; --accent-ink:#F7FCFD; --accent-soft:#D9EBEF;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%;font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Demo Bar */
+.demo-bar{
+  position:sticky;top:0;z-index:100;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;
+  padding:8px 18px;border-bottom:1px solid rgba(255,255,255,.12);
+  background:#15201C;color:#F0ECE2;font-size:12.5px;
+}
+.demo-bar__left,.demo-bar__right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.demo-bar__back{color:#D7A65A;text-decoration:none;font-weight:500}
+.demo-bar__badge{padding:2px 9px;border-radius:999px;background:rgba(215,166,90,.18);color:#F3D499;font-weight:600;font-size:11.5px}
+.demo-bar__seg{display:inline-flex;padding:2px;border-radius:999px;background:rgba(255,255,255,.08);gap:2px}
+.demo-bar__btn{border:0;background:transparent;color:#C8D1CA;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:500}
+.demo-bar__btn.is-on{background:#F0ECE2;color:#15201C}
+.demo-bar__nav a{color:#B9C4BD;text-decoration:none;padding:3px 8px;border-radius:6px;font-size:12px}
+.demo-bar__nav a.is-current{color:#fff;background:rgba(255,255,255,.15);font-weight:600}
+
+/* Stage */
+.stage{min-height:calc(100vh - 45px)}
+.stage.is-mobile{display:flex;justify-content:center;padding:28px 16px 48px;background:var(--bg-deep)}
+.app-shell{
+  width:100%;min-height:calc(100vh - 45px);background:var(--bg);color:var(--ink);
+  position:relative;display:flex;flex-direction:column;
+}
+.stage.is-mobile .app-shell{
+  width:390px;max-width:100%;height:812px;min-height:0;overflow:hidden;
+  border-radius:42px;border:9px solid #1C211E;box-shadow:0 30px 70px rgba(15,20,18,.30);
+}
+.app-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:96px}
+
+/* Poetic Theme Header with built-in floating search */
+.salon-banner{
+  position:relative;overflow:hidden;padding:34px 24px 30px;border-bottom:1px solid var(--line);
+}
+.stage.is-mobile .salon-banner{padding:24px 16px 20px}
+.salon-banner__bg{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.34;pointer-events:none;
+}
+.salon-banner__veil{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 52%,transparent),color-mix(in srgb,var(--bg) 96%,transparent));
+}
+.salon-banner__inner{position:relative;z-index:2;max-width:1040px;margin:0 auto}
+.salon-greeting{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin-bottom:6px}
+.salon-banner h1{font-family:var(--serif);font-size:clamp(36px,5vw,56px);font-weight:400;line-height:.98;letter-spacing:-.015em}
+.stage.is-mobile .salon-banner h1{font-size:34px}
+.salon-search{
+  margin-top:18px;display:flex;align-items:center;gap:10px;
+  max-width:560px;height:46px;padding:0 16px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--line-strong);box-shadow:var(--shadow-soft);
+}
+.salon-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.salon-search input{flex:1;min-width:0;border:0;background:transparent;font-size:15px;outline:none}
+.salon-search input::placeholder{color:var(--ink-3)}
+.salon-search__clear{border:0;background:var(--surface-2);width:26px;height:26px;border-radius:50%;color:var(--ink-2)}
+
+/* Content wrap */
+.wrap{max-width:1040px;margin:0 auto;padding:26px 24px 20px}
+.stage.is-mobile .wrap{padding:18px 16px 12px}
+
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sec-title{font-family:var(--serif);font-size:28px;font-weight:400;line-height:1.05}
+.sec-sub{font-size:13px;color:var(--ink-3)}
+
+/* NOW READING spotlight cards */
+.now-strip{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;
+  margin-bottom:32px;
+}
+.stage.is-mobile .now-strip{
+  display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;
+  margin:0 -16px 24px;padding:0 16px 6px;scrollbar-width:none;
+}
+.stage.is-mobile .now-strip::-webkit-scrollbar{display:none}
+.now-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:18px;
+  padding:14px;display:flex;gap:15px;align-items:center;
+  box-shadow:var(--shadow-soft);cursor:pointer;transition:transform .18s var(--ease),border-color .18s;
+}
+.stage.is-mobile .now-card{flex:0 0 85%;scroll-snap-align:start}
+.now-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.cover-art{
+  border-radius:8px;overflow:hidden;position:relative;color:#fff;flex:none;
+  display:flex;flex-direction:column;justify-content:space-between;
+  box-shadow:0 8px 20px rgba(0,0,0,.16),inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.cover-art::before{content:"";position:absolute;inset:0 auto 0 0;width:7px;background:rgba(0,0,0,.22)}
+.now-card .cover-art{width:76px;height:112px;padding:10px 8px 8px 12px}
+.now-card .cover-art__t{font-family:var(--serif);font-size:14px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.now-card .cover-art__a{font-size:9.5px;opacity:.82}
+
+.now-card__body{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.now-badge{
+  align-self:flex-start;padding:2px 9px;border-radius:999px;
+  background:var(--st-reading-bg);color:var(--st-reading-fg);font-size:11px;font-weight:600;
+}
+.now-card__title{font-family:var(--serif);font-size:22px;line-height:1.08}
+.now-card__author{font-size:13px;color:var(--ink-2)}
+.now-card__actions{display:flex;align-items:center;gap:8px;margin-top:6px}
+.btn-done{
+  height:32px;padding:0 12px;border-radius:999px;border:0;
+  background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600;
+}
+.btn-done:hover{background:var(--accent-hover)}
+.btn-ghost{
+  height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface-2);font-size:12px;color:var(--ink-2);font-weight:500;
+}
+
+/* Collection shelf tabs — gentle, uncluttered */
+.shelf-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  margin-bottom:16px;
+}
+.shelf-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.shelf-pills::-webkit-scrollbar{display:none}
+.shelf-pill{
+  flex:none;height:35px;padding:0 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:500;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.shelf-pill.is-on{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.loc-select{
+  height:35px;padding:0 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface);font-size:12.5px;color:var(--ink-2);
+}
+
+/* Ultra-clean visual cover cards (breathing room!) */
+.cover-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 18px;
+}
+.stage.is-mobile .cover-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+.shelf-book{
+  display:flex;flex-direction:column;gap:8px;cursor:pointer;text-align:left;
+  border:0;background:transparent;padding:0;
+}
+.shelf-book .cover-art{
+  width:100%;aspect-ratio:2/3;padding:15px 12px 12px 17px;border-radius:10px;
+  transition:transform .2s var(--ease),box-shadow .2s;
+}
+.shelf-book:hover .cover-art{transform:translateY(-4px);box-shadow:0 16px 32px rgba(0,0,0,.22)}
+.shelf-book .cover-art__t{font-family:var(--serif);font-size:20px;line-height:1.05}
+.stage.is-mobile .shelf-book .cover-art__t{font-size:17px}
+.shelf-book .cover-art__a{font-size:11px;opacity:.86}
+.cover-pill{
+  position:absolute;bottom:8px;right:8px;padding:3px 8px;border-radius:999px;
+  font-size:10px;font-weight:700;backdrop-filter:blur(8px);
+}
+.cover-pill--reading{background:rgba(250,240,219,.92);color:#7A4B0A}
+.cover-pill--read{background:rgba(226,240,232,.92);color:#1E4A36}
+.cover-pill--to-read{background:rgba(255,255,255,.85);color:#4A4741}
+.cover-loan{
+  position:absolute;top:8px;left:13px;padding:2px 7px;border-radius:999px;
+  background:rgba(15,20,18,.75);color:#F4DCA8;font-size:9.5px;font-weight:600;
+}
+.cover-loan.is-overdue{background:#9B3D32;color:#fff}
+
+.shelf-book__title{font-family:var(--serif);font-size:18px;line-height:1.12;color:var(--ink)}
+.shelf-book__sub{font-size:12px;color:var(--ink-3);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.shelf-book__star{color:var(--brass);font-weight:600;flex:none}
+
+/* Floating Pill Dock (Desktop centered pill / Mobile bottom dock) */
+.dock-wrap{
+  position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:40;
+}
+.stage.is-mobile .dock-wrap{
+  position:absolute;bottom:0;left:0;right:0;transform:none;
+}
+.dock{
+  display:flex;align-items:center;gap:4px;padding:6px;border-radius:999px;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+  backdrop-filter:blur(16px);border:1px solid var(--line-strong);
+  box-shadow:0 14px 40px rgba(15,22,18,.18);
+}
+.stage.is-mobile .dock{
+  border-radius:0;border:0;border-top:1px solid var(--line);
+  justify-content:space-around;padding:8px 8px 12px;box-shadow:none;
+}
+.dock__btn{
+  border:0;background:transparent;color:var(--ink-2);
+  height:40px;padding:0 15px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;
+  transition:all .15s;
+}
+.dock__btn:hover{color:var(--ink);background:var(--surface-2)}
+.dock__btn.is-on{background:var(--ink);color:var(--surface)}
+.dock__btn--add{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.dock__btn--add:hover{background:var(--accent-hover);color:var(--accent-ink)}
+.stage.is-mobile .dock__btn{
+  flex-direction:column;height:auto;padding:5px 10px;gap:2px;font-size:10.5px;border-radius:12px;
+}
+.stage.is-mobile .dock__btn--add{padding:6px 14px;border-radius:999px}
+
+/* Editorial Book Sheet & Express Add Sheet */
+.overlay{
+  position:fixed;inset:0;z-index:55;background:rgba(15,20,18,.42);backdrop-filter:blur(4px);
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.stage.is-mobile .overlay{position:absolute}
+.overlay.is-open{opacity:1;pointer-events:auto}
+
+.sheet{
+  position:fixed;left:50%;bottom:0;z-index:65;
+  width:min(540px,100%);max-height:90vh;overflow-y:auto;
+  transform:translate(-50%,102%);transition:transform .26s var(--ease);
+  background:var(--surface);border-radius:26px 26px 0 0;border:1px solid var(--line);
+  box-shadow:var(--shadow);
+}
+.stage.is-mobile .sheet{position:absolute;width:100%;max-height:92%;border-radius:24px 24px 0 0}
+.sheet.is-open{transform:translate(-50%,0)}
+.sheet__handle{width:40px;height:4px;border-radius:999px;background:var(--line-strong);margin:10px auto 0}
+.sheet__body{padding:16px 22px 28px}
+
+.ed-hero{
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:14px 12px 20px;margin-bottom:18px;border-radius:18px;background:var(--surface-2);
+  position:relative;
+}
+.ed-hero .cover-art{width:110px;height:162px;padding:12px 10px 10px 15px;margin-bottom:14px}
+.ed-hero .cover-art__t{font-size:17px}
+.ed-hero h2{font-family:var(--serif);font-size:32px;font-weight:400;line-height:1.04}
+.ed-hero p{color:var(--ink-2);font-size:14.5px;margin-top:4px}
+.ed-close{
+  position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+}
+
+.touch-status{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.touch-status button{
+  height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);
+  font-size:13.5px;font-weight:600;color:var(--ink-2);
+}
+.touch-status button.is-on[data-st="to-read"]{background:var(--st-toread-bg);border-color:var(--st-toread-fg);color:var(--st-toread-fg)}
+.touch-status button.is-on[data-st="reading"]{background:var(--st-reading-bg);border-color:var(--st-reading-fg);color:var(--st-reading-fg)}
+.touch-status button.is-on[data-st="read"]{background:var(--st-read-bg);border-color:var(--st-read-fg);color:var(--st-read-fg)}
+
+.stars-big{display:flex;justify-content:center;gap:6px;margin:6px 0 18px}
+.stars-big button{border:0;background:transparent;font-size:30px;color:var(--line-strong);padding:2px 5px}
+.stars-big button.is-on{color:var(--brass)}
+
+.ed-textarea{
+  width:100%;min-height:86px;padding:12px 14px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface-2);font-size:14px;resize:vertical;
+}
+.ed-textarea:focus{background:var(--surface);border-color:var(--accent);outline:none}
+
+details.ed-acc{
+  margin-top:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:12px 14px;
+}
+details.ed-acc summary{
+  cursor:pointer;font-size:14px;font-weight:600;list-style:none;
+  display:flex;align-items:center;justify-content:space-between;
+}
+details.ed-acc[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.field-ctrl{width:100%;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+
+/* Express 3-door Add */
+.doors-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.stage.is-mobile .doors-grid{grid-template-columns:1fr;gap:8px}
+.door-btn{
+  padding:16px 12px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface-2);
+  display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;
+  transition:all .15s;
+}
+.stage.is-mobile .door-btn{flex-direction:row;text-align:left;padding:13px 14px;gap:12px}
+.door-btn:hover,.door-btn.is-on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.door-btn__ico{font-size:22px;line-height:1}
+.door-btn strong{font-size:13.5px;display:block}
+.door-btn small{font-size:11.5px;color:var(--ink-3);font-weight:400}
+
+.quick-cand{
+  display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface-2);margin-top:8px;
+}
+.quick-cand__btn{
+  margin-left:auto;height:34px;padding:0 13px;border-radius:999px;border:0;
+  background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:600;flex:none;
+}
+
+/* Secondary Spaces */
+.space-box{max-width:740px;margin:24px auto;padding:0 20px}
+.card-panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--shadow-soft)}
+.theme-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin-top:12px}
+.theme-c{border:1.5px solid var(--line);border-radius:14px;padding:8px;background:var(--surface-2);text-align:left}
+.theme-c.is-on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.theme-c img{width:100%;aspect-ratio:168/104;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
+
+.toast{
+  position:fixed;top:60px;left:50%;transform:translate(-50%,-12px);opacity:0;pointer-events:none;
+  z-index:95;padding:9px 16px;border-radius:999px;background:var(--ink);color:var(--surface);
+  font-size:13px;font-weight:500;transition:all .2s var(--ease);
+}
+.stage.is-mobile .toast{position:absolute;top:14px}
+.toast.is-show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <div class="demo-bar__left">
+    <a class="demo-bar__back" href="refonte-ux.html">← Comparateur</a>
+    <span class="demo-bar__badge">Proposition B — Salon</span>
+    <span class="demo-bar__nav">
+      <a href="refonte-a-epure.html">A · Épure</a>
+      <a class="is-current" href="refonte-b-salon.html">B · Salon</a>
+      <a href="refonte-c-studio.html">C · Studio</a>
+    </span>
+  </div>
+  <div class="demo-bar__right">
+    <div class="demo-bar__seg">
+      <button class="demo-bar__btn is-on" data-vp="desktop">Desktop</button>
+      <button class="demo-bar__btn" data-vp="mobile">Mobile 390px</button>
+    </div>
+    <div class="demo-bar__seg">
+      <button class="demo-bar__btn is-on" data-th="carnet">Carnet</button>
+      <button class="demo-bar__btn" data-th="clair">Clair</button>
+      <button class="demo-bar__btn" data-th="sombre">Sombre</button>
+      <button class="demo-bar__btn" data-th="hiver">Hiver</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="app-shell">
+    <div class="app-scroll">
+      <!-- SPACE: SALON -->
+      <div id="space-salon">
+        <header class="salon-banner">
+          <img class="salon-banner__bg" id="bannerArt" src="../public/theme-art/carnet.svg" alt="">
+          <div class="salon-banner__veil"></div>
+          <div class="salon-banner__inner">
+            <p class="salon-greeting">Mediatech · Mon salon de lecture</p>
+            <h1 id="salonTitle">Bon retour dans votre carnet.</h1>
+            <div class="salon-search">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="searchInput" type="search" placeholder="Retrouver un livre, un auteur, une étagère…">
+              <button class="salon-search__clear" id="searchClear" hidden>✕</button>
+            </div>
+          </div>
+        </header>
+
+        <main class="wrap">
+          <section id="nowSection">
+            <div class="sec-head">
+              <h2 class="sec-title">En ce moment</h2>
+              <span class="sec-sub" id="nowCount"></span>
+            </div>
+            <div class="now-strip" id="nowStrip"></div>
+          </section>
+
+          <section>
+            <div class="sec-head">
+              <h2 class="sec-title">Sur mes étagères</h2>
+              <span class="sec-sub" id="colCount"></span>
+            </div>
+            <div class="shelf-bar">
+              <div class="shelf-pills" id="shelfPills"></div>
+              <select class="loc-select" id="locFilter" aria-label="Filtrer par lieu">
+                <option value="all">Tous les lieux</option>
+                <option value="Mon carnet">Mon carnet</option>
+                <option value="Mon carnet › Maison › Salon">Salon</option>
+                <option value="Mon carnet › Maison › Bureau">Bureau</option>
+                <option value="Partagée (Camille)">Partagée (Camille)</option>
+              </select>
+            </div>
+            <div class="cover-grid" id="coverGrid"></div>
+          </section>
+        </main>
+      </div>
+
+      <!-- SPACE: LIBRARIAN -->
+      <div id="space-librarian" hidden>
+        <div class="space-box">
+          <div class="card-panel">
+            <h1 style="font-family:var(--serif);font-size:34px;font-weight:400">Le bibliothécaire</h1>
+            <p style="font-size:13.5px;color:var(--ink-3);margin:4px 0 18px">Décrivez une envie de lecture ou retrouvez un livre oublié dans vos bibliothèques.</p>
+            <div id="chatLog" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+              <button class="shelf-pill" style="height:30px;font-size:12px" data-q="Que me conseilles-tu à lire ce soir ?">Idée pour ce soir</button>
+              <button class="shelf-pill" style="height:30px;font-size:12px" data-q="Quels livres ai-je prêtés ?">Mes prêts</button>
+              <button class="shelf-pill" style="height:30px;font-size:12px" data-q="Une BD dans mes bibliothèques">Une BD</button>
+            </div>
+            <form id="chatForm" style="display:flex;gap:8px">
+              <input class="field-ctrl" id="chatIn" placeholder="Votre envie ou question…" style="border-radius:999px">
+              <button class="btn-done" type="submit" style="height:40px;padding:0 18px">Demander</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- SPACE: SETTINGS -->
+      <div id="space-settings" hidden>
+        <div class="space-box">
+          <div class="card-panel" style="margin-bottom:14px">
+            <h1 style="font-family:var(--serif);font-size:34px;font-weight:400">Réglages & ambiance</h1>
+            <p style="font-size:13.5px;color:var(--ink-3);margin-top:4px">Personnalisez votre salon et gérez vos bibliothèques au même endroit.</p>
+            <div class="theme-cards" id="themeCards"></div>
+          </div>
+          <div class="card-panel" style="display:flex;flex-direction:column;gap:12px">
+            <details class="ed-acc" open style="margin-top:0">
+              <summary>📚 Bibliothèques (2) <span>▾</span></summary>
+              <div style="font-size:13.5px;display:flex;flex-direction:column;gap:8px">
+                <div><strong>Mon carnet</strong> · Propriétaire · Par défaut</div>
+                <div><strong>Partagée (Camille)</strong> · Membre · 3 livres</div>
+              </div>
+            </details>
+            <details class="ed-acc" style="margin-top:0">
+              <summary>📍 Emplacements (4) <span>▾</span></summary>
+              <div style="font-size:13px;color:var(--ink-2)">Mon carnet › Maison › Salon › Étagère A & B · Bureau · Partagée › Appartement › Salon</div>
+            </details>
+            <details class="ed-acc" style="margin-top:0">
+              <summary>🤝 Partage & invitations (1 en attente) <span>▾</span></summary>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px">
+                <span>Marc vous invite dans <strong>BD & Mangas</strong></span>
+                <button class="btn-done" onclick="toast('Invitation acceptée !')">Accepter</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Pill Dock -->
+    <div class="dock-wrap">
+      <nav class="dock" aria-label="Navigation principale">
+        <button class="dock__btn is-on" data-sp="salon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Salon
+        </button>
+        <button class="dock__btn dock__btn--add" id="openExpressAdd">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          Ajouter
+        </button>
+        <button class="dock__btn" data-sp="librarian">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          Bibliothécaire
+        </button>
+        <button class="dock__btn" data-sp="settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
+          Réglages
+        </button>
+      </nav>
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div class="sheet" id="bookSheet"><div class="sheet__handle"></div><div class="sheet__body" id="bookSheetBody"></div></div>
+    <div class="sheet" id="addSheet"><div class="sheet__handle"></div><div class="sheet__body" id="addSheetBody"></div></div>
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+const LOCATIONS = [
+  "Mon carnet › Maison › Salon › Étagère A",
+  "Mon carnet › Maison › Salon › Étagère B",
+  "Mon carnet › Maison › Bureau",
+  "Mon carnet › Non rangé",
+  "Partagée (Camille) › Appartement › Salon"
+];
+const BOOKS = [
+  { id:"1", title:"Dune", author:"Frank Herbert", status:"reading", rating:5, location:LOCATIONS[0], tags:["roman","science-fiction"], desc:"Sur Arrakis, Paul Atréides découvre la planète des sables et son destin.", review:"Un souffle épique incomparable.", loan:null, bg:"linear-gradient(155deg,#8C5327,#3B2314)" },
+  { id:"2", title:"La Horde du Contrevent", author:"Alain Damasio", status:"reading", rating:4, location:LOCATIONS[2], tags:["roman","sf"], desc:"Vingt-trois marcheurs remontent le vent depuis leur enfance.", review:"", loan:null, bg:"linear-gradient(155deg,#254E5A,#132A33)" },
+  { id:"3", title:"L'Étranger", author:"Albert Camus", status:"read", rating:5, location:LOCATIONS[0], tags:["roman","classique"], desc:"Aujourd'hui, maman est morte. Ou peut-être hier.", review:"Indémodable.", loan:{ dir:"lent", person:"Thomas", overdue:false }, bg:"linear-gradient(155deg,#2F5B48,#193328)" },
+  { id:"4", title:"Maus", author:"Art Spiegelman", status:"read", rating:5, location:LOCATIONS[4], tags:["bd","histoire"], desc:"L'histoire vraie d'un survivant d'Auschwitz racontée par son fils.", review:"", loan:null, bg:"linear-gradient(155deg,#5A3E36,#291D1A)" },
+  { id:"5", title:"Le Problème à trois corps", author:"Liu Cixin", status:"to-read", rating:null, location:LOCATIONS[1], tags:["roman","science-fiction"], desc:"Un signal interstellaire bouleverse l'avenir de l'humanité.", review:"", loan:null, bg:"linear-gradient(155deg,#2B3B5E,#141D33)" },
+  { id:"6", title:"Sapiens", author:"Yuval Noah Harari", status:"read", rating:4, location:LOCATIONS[2], tags:["essai","histoire"], desc:"Une brève histoire de l'humanité.", review:"", loan:{ dir:"borrowed", person:"Camille", overdue:true }, bg:"linear-gradient(155deg,#8F6C2E,#4A3614)" },
+  { id:"7", title:"Akira — Tome 1", author:"Katsuhiro Ōtomo", status:"to-read", rating:null, location:LOCATIONS[4], tags:["manga","sf"], desc:"Neo-Tokyo en 2019 : motos, pouvoirs psychiques et chaos urbain.", review:"", loan:null, bg:"linear-gradient(155deg,#8A2E2B,#421312)" },
+  { id:"8", title:"Petit Pays", author:"Gaël Faye", status:"read", rating:5, location:LOCATIONS[0], tags:["roman"], desc:"Une enfance au Burundi avant la tempête de 1993.", review:"Magnifique.", loan:null, bg:"linear-gradient(155deg,#5D496E,#2C2038)" },
+  { id:"9", title:"La Peste", author:"Albert Camus", status:"to-read", rating:null, location:LOCATIONS[3], tags:["roman","classique"], desc:"Oran face à l'épidémie.", review:"", loan:null, bg:"linear-gradient(155deg,#4B5842,#232B1E)" },
+  { id:"10", title:"Persepolis", author:"Marjane Satrapi", status:"read", rating:5, location:LOCATIONS[4], tags:["bd"], desc:"L'enfance de Marjane à Téhéran.", review:"", loan:null, bg:"linear-gradient(155deg,#33383B,#171A1C)" },
+  { id:"11", title:"Le Nom du vent", author:"Patrick Rothfuss", status:"to-read", rating:null, location:LOCATIONS[1], tags:["roman","fantasy"], desc:"La légende de Kvothe racontée par lui-même.", review:"", loan:null, bg:"linear-gradient(155deg,#7A3E48,#381920)" },
+  { id:"12", title:"Le Petit Prince", author:"Antoine de Saint-Exupéry", status:"read", rating:5, location:LOCATIONS[0], tags:["classique"], desc:"Dessine-moi un mouton.", review:"", loan:{ dir:"lent", person:"Léa", overdue:false }, bg:"linear-gradient(155deg,#325973,#1A3242)" }
+];
+const CATALOG = [
+  { title:"1984", author:"George Orwell", isbn:"9782070368228", tags:["roman","sf"], desc:"Big Brother vous regarde.", bg:"linear-gradient(155deg,#6E2B2B,#2E1111)" },
+  { title:"Le Hobbit", author:"J.R.R. Tolkien", isbn:"9782266282369", tags:["roman","fantasy"], desc:"L'aventure de Bilbon Sacquet.", bg:"linear-gradient(155deg,#2F5B41,#162E20)" },
+  { title:"Fahrenheit 451", author:"Ray Bradbury", isbn:"9782070415731", tags:["roman","sf"], desc:"La température à laquelle le papier s'enflamme.", bg:"linear-gradient(155deg,#9E4A1C,#4A200B)" }
+];
+const ST_LBL = { "to-read":"À lire", "reading":"En cours", "read":"Lu" };
+
+const S = {
+  books: structuredClone(BOOKS),
+  space: "salon",
+  shelf: "all", // all | to-read | read | loans
+  loc: "all",
+  q: "",
+  theme: "carnet",
+  addMode: "search", // scan | search | manual
+  chat: [{ role:"bot", text:"Bonjour ! Envie d'un conseil pour ce soir ou de retrouver un livre prêté ?", books:[] }]
+};
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("is-show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("is-show"), 2400);
+}
+
+function render(){
+  const q = S.q.trim().toLowerCase();
+  $("#searchClear").hidden = !q;
+
+  // Now Reading strip (hidden while searching so results appear immediately)
+  const reading = S.books.filter(b => b.status === "reading");
+  $("#nowSection").hidden = !!q || reading.length === 0;
+  $("#nowCount").textContent = `${reading.length} en cours`;
+  $("#nowStrip").innerHTML = reading.map(b => `
+    <article class="now-card" data-open="${b.id}">
+      <div class="cover-art" style="background:${b.bg}">
+        <span class="cover-art__t">${b.title}</span>
+        <span class="cover-art__a">${b.author}</span>
+      </div>
+      <div class="now-card__body">
+        <span class="now-badge">En cours</span>
+        <h3 class="now-card__title">${b.title}</h3>
+        <p class="now-card__author">${b.author}</p>
+        <div class="now-card__actions">
+          <button class="btn-done" data-finish="${b.id}">Terminé ✓</button>
+          <button class="btn-ghost" data-open="${b.id}">Fiche</button>
+        </div>
+      </div>
+    </article>`).join("");
+
+  // Shelf pills
+  const pills = [
+    ["all","Tout", S.books.length],
+    ["to-read","À lire", S.books.filter(b=>b.status==="to-read").length],
+    ["read","Lus", S.books.filter(b=>b.status==="read").length],
+    ["loans","Prêts", S.books.filter(b=>b.loan).length]
+  ];
+  $("#shelfPills").innerHTML = pills.map(([k,l,c]) =>
+    `<button class="shelf-pill ${S.shelf===k?"is-on":""}" data-shelf="${k}">${l} <span style="opacity:.65;font-size:12px">${c}</span></button>`
+  ).join("");
+  $$("[data-shelf]").forEach(btn => btn.onclick = () => { S.shelf = btn.dataset.shelf; render(); });
+
+  const list = S.books.filter(b => {
+    if(S.shelf === "loans"){ if(!b.loan) return false; }
+    else if(S.shelf !== "all" && b.status !== S.shelf) return false;
+    if(S.loc !== "all" && !b.location.startsWith(S.loc)) return false;
+    if(q && ![b.title,b.author,b.location,b.tags.join(" "),b.loan?.person??""].join(" ").toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $("#colCount").textContent = `${list.length} livre${list.length>1?"s":""}`;
+
+  $("#coverGrid").innerHTML = list.length ? list.map(b => `
+    <button class="shelf-book" data-open="${b.id}" type="button">
+      <div class="cover-art" style="background:${b.bg}">
+        ${b.loan ? `<span class="cover-loan ${b.loan.overdue?"is-overdue":""}">${b.loan.dir==="lent"?"→ "+b.loan.person:"← "+b.loan.person}</span>` : ""}
+        <span class="cover-art__t">${b.title}</span>
+        <span class="cover-art__a">${b.author}</span>
+        <span class="cover-pill cover-pill--${b.status}">${ST_LBL[b.status]}</span>
+      </div>
+      <span class="shelf-book__title">${b.title}</span>
+      <span class="shelf-book__sub">
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b.author}</span>
+        ${b.rating ? `<span class="shelf-book__star">★ ${b.rating}</span>` : ""}
+      </span>
+    </button>`).join("") : `<p style="grid-column:1/-1;color:var(--ink-3);padding:30px 0;text-align:center">Aucun livre ne correspond à cette sélection.</p>`;
+
+  $$("[data-open]").forEach(el => el.onclick = (e) => {
+    if(e.target.closest("[data-finish]")) return;
+    openBook(el.dataset.open);
+  });
+  $$("[data-finish]").forEach(btn => btn.onclick = (e) => {
+    e.stopPropagation();
+    const b = S.books.find(x => x.id === btn.dataset.finish);
+    if(b){ b.status = "read"; toast(`Bravo ! « ${b.title} » marqué comme lu.`); render(); }
+  });
+}
+
+function closeSheets(){
+  $("#overlay").classList.remove("is-open");
+  $("#bookSheet").classList.remove("is-open");
+  $("#addSheet").classList.remove("is-open");
+}
+
+function openBook(id){
+  const b = S.books.find(x => x.id === id); if(!b) return;
+  $("#bookSheetBody").innerHTML = `
+    <div class="ed-hero">
+      <button class="ed-close" id="clsBook">✕</button>
+      <div class="cover-art" style="background:${b.bg}">
+        <span class="cover-art__t">${b.title}</span>
+        <span class="cover-art__a">${b.author}</span>
+      </div>
+      <h2>${b.title}</h2>
+      <p>${b.author}</p>
+    </div>
+
+    <div class="touch-status">
+      ${["to-read","reading","read"].map(st => `<button data-st="${st}" class="${b.status===st?"is-on":""}">${ST_LBL[st]}</button>`).join("")}
+    </div>
+
+    <div class="stars-big">
+      ${[1,2,3,4,5].map(n => `<button data-star="${n}" class="${(b.rating??0)>=n?"is-on":""}" aria-label="${n} étoiles">★</button>`).join("")}
+    </div>
+
+    <textarea class="ed-textarea" id="edReview" placeholder="Écrire une note personnelle… (sauvegarde automatique)">${b.review}</textarea>
+    <p id="edSaved" style="font-size:11.5px;color:var(--st-read-fg);margin:4px 0 10px;min-height:16px"></p>
+
+    <p style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:8px">${b.desc}</p>
+
+    <details class="ed-acc">
+      <summary><span>📍 Emplacement · ${b.location.split(" › ").slice(-1)[0]}</span><span>▾</span></summary>
+      <select class="field-ctrl" id="edLoc">
+        ${LOCATIONS.map(l => `<option value="${l}" ${b.location===l?"selected":""}>${l}</option>`).join("")}
+      </select>
+    </details>
+
+    <details class="ed-acc">
+      <summary><span>🤝 Prêt · ${b.loan ? (b.loan.dir==="lent"?"Prêté à ":"Emprunté à ")+b.loan.person : "Aucun prêt"}</span><span>▾</span></summary>
+      ${b.loan ? `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:13.5px">${b.loan.dir==="lent"?"Prêté à":"Emprunté à"} <strong>${b.loan.person}</strong></span>
+          <button class="btn-done" id="edReturn">Marquer rendu</button>
+        </div>` : `
+        <div style="display:flex;gap:8px">
+          <input class="field-ctrl" id="edLoanName" placeholder="Prêté à qui ?">
+          <button class="btn-done" id="edAddLoan" style="height:40px;flex:none">Prêter</button>
+        </div>`}
+    </details>
+  `;
+  $("#clsBook").onclick = closeSheets;
+  $$("#bookSheetBody [data-st]").forEach(btn => btn.onclick = () => {
+    b.status = btn.dataset.st; toast(`Statut : ${ST_LBL[b.status]}`); render(); openBook(b.id);
+  });
+  $$("#bookSheetBody [data-star]").forEach(btn => btn.onclick = () => {
+    b.rating = Number(btn.dataset.star); render(); openBook(b.id);
+  });
+  $("#edReview").oninput = e => { b.review = e.target.value; $("#edSaved").textContent = "Enregistré automatiquement ✓"; };
+  $("#edLoc").onchange = e => { b.location = e.target.value; toast("Emplacement mis à jour"); render(); openBook(b.id); };
+  if($("#edReturn")) $("#edReturn").onclick = () => { b.loan = null; toast("Prêt clôturé ✓"); render(); openBook(b.id); };
+  if($("#edAddLoan")) $("#edAddLoan").onclick = () => {
+    const p = $("#edLoanName").value.trim(); if(!p) return;
+    b.loan = { dir:"lent", person:p, overdue:false }; toast(`Prêté à ${p}`); render(); openBook(b.id);
+  };
+
+  $("#overlay").classList.add("is-open");
+  $("#bookSheet").classList.add("is-open");
+}
+
+function openExpressAdd(){
+  $("#addSheetBody").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="font-family:var(--serif);font-size:30px;font-weight:400">Ajouter en 5 secondes</h2>
+      <button class="ed-close" style="position:static" id="clsAdd">✕</button>
+    </div>
+    <div class="doors-grid">
+      <button class="door-btn ${S.addMode==="scan"?"is-on":""}" data-am="scan"><span class="door-btn__ico">📷</span><span><strong>Scanner ISBN</strong><small>Caméra arrière</small></span></button>
+      <button class="door-btn ${S.addMode==="search"?"is-on":""}" data-am="search"><span class="door-btn__ico">🔍</span><span><strong>Chercher</strong><small>BnF & Open Library</small></span></button>
+      <button class="door-btn ${S.addMode==="manual"?"is-on":""}" data-am="manual"><span class="door-btn__ico">✍️</span><span><strong>Saisie libre</strong><small>Titre + statut</small></span></button>
+    </div>
+    <div id="addDoorBody"></div>
+  `;
+  $("#clsAdd").onclick = closeSheets;
+  $$("[data-am]").forEach(b => b.onclick = () => { S.addMode = b.dataset.am; openExpressAdd(); });
+
+  const body = $("#addDoorBody");
+  if(S.addMode === "scan"){
+    body.innerHTML = `
+      <div style="padding:26px 16px;border-radius:16px;background:var(--surface-2);border:1.5px dashed var(--accent);text-align:center">
+        <p style="font-family:var(--serif);font-size:22px">Prêt à scanner le code-barres</p>
+        <p style="font-size:13px;color:var(--ink-3);margin:6px 0 14px">La couverture et le résumé sont récupérés automatiquement.</p>
+        <button class="btn-done" id="simScan" style="height:40px;padding:0 18px">Simuler un scan (1984)</button>
+      </div>`;
+    $("#simScan").onclick = () => addInstant(CATALOG[0]);
+  } else if(S.addMode === "search"){
+    body.innerHTML = `
+      <input class="field-ctrl" id="addQ" placeholder="Tapez un titre ou un auteur (ex : Hobbit, Orwell…)" autofocus>
+      <div id="addRes"></div>`;
+    const draw = (v="") => {
+      const m = CATALOG.filter(c => !v || (c.title+" "+c.author).toLowerCase().includes(v.toLowerCase()));
+      $("#addRes").innerHTML = m.map((c,i) => `
+        <div class="quick-cand">
+          <div style="width:36px;height:52px;border-radius:5px;flex:none;background:${c.bg}"></div>
+          <div style="min-width:0">
+            <strong style="font-family:var(--serif);font-size:19px;font-weight:400;display:block;line-height:1.1">${c.title}</strong>
+            <span style="font-size:12px;color:var(--ink-3)">${c.author}</span>
+          </div>
+          <button class="quick-cand__btn" data-pick="${i}">+ Ajouter</button>
+        </div>`).join("");
+      $$("[data-pick]").forEach(btn => btn.onclick = () => addInstant(m[Number(btn.dataset.pick)]));
+    };
+    draw();
+    $("#addQ").oninput = e => draw(e.target.value);
+  } else {
+    body.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <input class="field-ctrl" id="mTitle" placeholder="Titre du livre (obligatoire)">
+        <input class="field-ctrl" id="mAuthor" placeholder="Auteur (facultatif)">
+        <select class="field-ctrl" id="mStatus">
+          <option value="reading">En cours de lecture</option>
+          <option value="to-read" selected>À lire</option>
+          <option value="read">Déjà lu</option>
+        </select>
+        <button class="btn-done" id="mSave" style="height:42px;margin-top:4px">Ajouter au salon</button>
+      </div>`;
+    $("#mSave").onclick = () => {
+      const t = $("#mTitle").value.trim(); if(!t){ toast("Indiquez un titre"); return; }
+      addInstant({ title:t, author:$("#mAuthor").value.trim()||"Auteur inconnu", tags:["roman"], desc:"", bg:"linear-gradient(155deg,#355C4C,#1B332A)" }, $("#mStatus").value);
+    };
+  }
+
+  $("#overlay").classList.add("is-open");
+  $("#addSheet").classList.add("is-open");
+}
+
+function addInstant(c, status="to-read"){
+  S.books.unshift({
+    id: String(Date.now()), title:c.title, author:c.author, status, rating:null,
+    location:LOCATIONS[0], tags:c.tags, desc:c.desc, review:"", loan:null, bg:c.bg
+  });
+  closeSheets();
+  toast(`« ${c.title} » ajouté à votre salon !`);
+  switchSpace("salon");
+  render();
+}
+
+function renderChat(){
+  $("#chatLog").innerHTML = S.chat.map(m => `
+    <div style="align-self:${m.role==="user"?"flex-end":"flex-start"};max-width:86%;padding:11px 14px;border-radius:16px;background:${m.role==="user"?"var(--accent)":"var(--surface-2)"};color:${m.role==="user"?"var(--accent-ink)":"var(--ink)"};font-size:14px">
+      <div>${m.text}</div>
+      ${m.books?.length ? m.books.map(b => `<button data-cb="${b.id}" style="display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);text-align:left"><span style="width:24px;height:34px;border-radius:3px;background:${b.bg};flex:none"></span><span><strong style="font-family:var(--serif);font-size:17px;font-weight:400;display:block">${b.title}</strong><span style="font-size:11.5px;color:var(--ink-3)">${b.author} · ${ST_LBL[b.status]}</span></span></button>`).join("") : ""}
+    </div>`).join("");
+  $$("[data-cb]").forEach(btn => btn.onclick = () => { switchSpace("salon"); openBook(btn.dataset.cb); });
+}
+
+function ask(q){
+  S.chat.push({ role:"user", text:q });
+  const low = q.toLowerCase();
+  let books = [];
+  let text = "";
+  if(low.includes("prêt")){ books = S.books.filter(b => b.loan); text = "Voici les livres actuellement prêtés ou empruntés :"; }
+  else if(low.includes("bd")){ books = S.books.filter(b => b.tags.includes("bd")); text = "Voici les bandes dessinées de vos bibliothèques :"; }
+  else { books = S.books.filter(b => b.status === "to-read").slice(0,2); text = "Pour ce soir, je vous propose dans votre pile À lire :"; }
+  S.chat.push({ role:"bot", text, books });
+  renderChat();
+}
+
+function renderThemes(){
+  const list = [
+    ["carnet","Carnet","Papier ivoire"],["clair","Clair","Lumière calme"],
+    ["sombre","Sombre","Lecture nocturne"],["hiver","Hiver","Sapins & givre"]
+  ];
+  $("#themeCards").innerHTML = list.map(([id,name,sub]) => `
+    <button class="theme-c ${S.theme===id?"is-on":""}" data-pickth="${id}">
+      <img src="../public/theme-art/${id}.svg" alt="${name}">
+      <strong style="font-family:var(--serif);font-size:19px;font-weight:400;display:block">${name}</strong>
+      <span style="font-size:11.5px;color:var(--ink-3)">${sub}</span>
+    </button>`).join("");
+  $$("[data-pickth]").forEach(b => b.onclick = () => setTheme(b.dataset.pickth));
+}
+
+function switchSpace(sp){
+  S.space = sp;
+  ["salon","librarian","settings"].forEach(k => $(`#space-${k}`).hidden = k !== sp);
+  $$("[data-sp]").forEach(b => b.classList.toggle("is-on", b.dataset.sp === sp));
+  if(sp === "settings") renderThemes();
+  if(sp === "librarian") renderChat();
+}
+
+function setTheme(th){
+  S.theme = th;
+  document.documentElement.dataset.theme = th;
+  $("#bannerArt").src = `../public/theme-art/${th}.svg`;
+  $$("[data-th]").forEach(b => b.classList.toggle("is-on", b.dataset.th === th));
+  if(S.space === "settings") renderThemes();
+}
+
+$$("[data-sp]").forEach(b => b.onclick = () => switchSpace(b.dataset.sp));
+$("#openExpressAdd").onclick = openExpressAdd;
+$("#overlay").onclick = closeSheets;
+$("#searchInput").oninput = e => { S.q = e.target.value; render(); };
+$("#searchClear").onclick = () => { S.q = ""; $("#searchInput").value = ""; render(); };
+$("#locFilter").onchange = e => { S.loc = e.target.value; render(); };
+$("#chatForm").onsubmit = e => { e.preventDefault(); const v = $("#chatIn").value.trim(); if(!v) return; $("#chatIn").value=""; ask(v); };
+$$("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+$$("[data-vp]").forEach(b => b.onclick = () => {
+  $("#stage").classList.toggle("is-mobile", b.dataset.vp === "mobile");
+  $$("[data-vp]").forEach(x => x.classList.toggle("is-on", x === b));
+  closeSheets();
+});
+$$("[data-th]").forEach(b => b.onclick = () => setTheme(b.dataset.th));
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeSheets(); });
+
+render();
+renderChat();
+</script>
+</body>
+</html>

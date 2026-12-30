@@ -14,6 +14,7 @@ async function prepareSettingsPage(page: Page, request: APIRequestContext): Prom
       title: "Dune",
       author: "Frank Herbert",
       status: "read",
+      rating: 5,
       tags: ["classique", "science-fiction"],
     },
   });
@@ -22,45 +23,46 @@ async function prepareSettingsPage(page: Page, request: APIRequestContext): Prom
   await expect(page.getByRole("heading", { name: "Dune" })).toBeVisible();
 }
 
-test.describe("réglages par sujet", () => {
-  test("renomme un tag et ouvre les membres depuis Réglages", async ({ page, request }) => {
+test.describe("réglages unifiés en page", () => {
+  test("affiche la fiche bibliothèque avec stats, renomme un tag et ouvre le partage sans modales empilées", async ({
+    page,
+    request,
+  }) => {
     await prepareSettingsPage(page, request);
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "Réglages" });
-    await expect(settings.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
-    await expect(
-      settings.getByRole("button", { name: "Membres et invitations", exact: true }),
-    ).toBeVisible();
+    await page.getByRole("button", { name: /^Réglages/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await settings.getByRole("button", { name: "Tags", exact: true }).click();
-    const tags = page.getByRole("dialog", { name: "Tags" });
-    await expect(tags).toBeVisible();
-    await expect(tags.getByText("classique")).toBeVisible();
+    // Onglet Bibliothèques → Fiche bibliothèque cliquable avec statistiques
+    await page.getByRole("button", { name: /Ouvrir la fiche de Mon carnet/ }).click();
+    await expect(page.getByRole("heading", { name: "Mon carnet" })).toBeVisible();
+    await expect(page.getByText(/Lus \(100 %\)/)).toBeVisible();
+    await expect(page.getByText("5.0")).toBeVisible();
+
+    // Onglet Tags → renommage inline
+    await page.getByRole("tab", { name: "Tags" }).click();
+    await expect(page.getByText("#classique")).toBeVisible();
     const rename = page.waitForResponse(
       (response) =>
         /\/api\/libraries\/[^/]+\/books\/[^/]+$/.test(response.url()) &&
         response.request().method() === "PATCH" &&
         response.ok(),
     );
-    await tags.getByRole("button", { name: "Renommer le tag classique" }).click();
-    await tags.getByLabel("Nouveau nom pour le tag classique").fill("fiction");
-    await tags.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await page.getByRole("button", { name: "Renommer le tag classique" }).click();
+    await page.getByLabel("Nouveau nom pour le tag classique").fill("fiction");
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await rename;
-    await expect(tags.getByText("Le tag classique a été renommé en fiction.")).toBeVisible();
-    await tags.getByRole("button", { name: "Fermer", exact: true }).click();
-    await expect(page.locator(".book-item").filter({ hasText: "Dune" })).toContainText("fiction");
+    await expect(page.getByRole("button", { name: /Voir les livres avec le tag #?fiction/ })).toBeVisible();
 
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    await page
-      .getByRole("dialog", { name: "Réglages" })
-      .getByRole("button", { name: "Membres et invitations", exact: true })
-      .click();
-    const members = page.getByRole("dialog", { name: "Membres et invitations" });
-    await expect(members).toBeVisible();
-    await expect(members.getByText("Carnet privé")).toBeVisible();
-    await members.getByRole("button", { name: "Gérer les membres de Mon carnet" }).click();
-    const share = page.getByRole("dialog", { name: "Partager «\u00A0Mon carnet\u00A0»" });
-    await expect(share).toBeVisible();
-    await share.getByRole("button", { name: "Fermer", exact: true }).first().click();
+    // Onglet Partage → accès direct à la fiche bibliothèque
+    await page.getByRole("tab", { name: /^Partage/ }).click();
+    const sharingPanel = page.getByRole("tabpanel");
+    await expect(sharingPanel.getByText("Compte réglages")).toBeVisible();
+    await sharingPanel.getByRole("button", { name: /Ouvrir la fiche/ }).click();
+    await expect(page.getByRole("heading", { name: "Mon carnet" })).toBeVisible();
+
+    // Retour au Carnet : le tag renommé est bien visible sur la carte
+    await page.getByRole("button", { name: "Carnet", exact: true }).click();
+    await expect(page.locator(".book-item").filter({ hasText: "Dune" })).toContainText("fiction");
   });
 });
