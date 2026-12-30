@@ -208,6 +208,23 @@ async function openScanner(harness: Harness): Promise<void> {
   await waitFor(() => expect(harness.startScan).toHaveBeenCalledTimes(1));
 }
 
+describe("BookFormDialog — focus initial", () => {
+  it("place le focus initial sur le bouton de scan ISBN à l'ajout pour ne pas ouvrir le clavier", () => {
+    renderForm([]);
+
+    expect(
+      screen.getByRole("button", { name: /Scanner l’ISBN avec la caméra/ }),
+    ).toHaveFocus();
+    expect(screen.getByLabelText("Titre")).not.toHaveFocus();
+  });
+
+  it("conserve le focus initial sur le champ Titre en modification", () => {
+    renderForm([], { mode: "edit", book: BOOK });
+
+    expect(screen.getByLabelText("Titre")).toHaveFocus();
+  });
+});
+
 describe("BookFormDialog — scan d'ISBN", () => {
   it("préremplit le formulaire quand l'ISBN scanné donne un seul résultat", async () => {
     const harness = renderForm([LA_PESTE]);

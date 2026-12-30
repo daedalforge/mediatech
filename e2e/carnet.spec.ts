@@ -20,6 +20,9 @@ async function openAddDialog(page: Page) {
   await page.getByRole("button", { name: "Ajouter un livre" }).click();
   const dialog = page.getByRole("dialog", { name: "Ajouter un livre" });
   await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: /Scanner l’ISBN avec la caméra/ }),
+  ).toBeFocused();
   return dialog;
 }
 
@@ -373,6 +376,7 @@ test.describe("carnet authentifié", () => {
 
     await panel.getByRole("button", { name: "Modifier" }).click();
     const editDialog = page.getByRole("dialog", { name: "Modifier le livre" });
+    await expect(editDialog.getByLabel("Titre", { exact: true })).toBeFocused();
     await expect(editDialog.getByLabel("Titre", { exact: true })).toHaveValue("La Peste");
     await expect(editDialog.getByRole("searchbox")).toHaveCount(0);
     await editDialog.getByLabel("Titre", { exact: true }).fill("La Peste (relu)");
